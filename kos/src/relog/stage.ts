@@ -1,6 +1,10 @@
 import { ref, onValue } from "firebase/database";
 import { db } from "../firebase";
 import { AVATARS, avatarUrl } from "../protocols/model";
+import { smokeLayer } from "../protocols/smoke";
+import { clampToHold, normalizeTimeline, type Timeline } from "../protocols/timeline";
+import { TimelineView } from "../protocols/timelineView";
+import { serverNow } from "./serverTime";
 
 // Scène des protocoles sur l'overlay (1920 × 1080) : l'avatar entre dans un
 // fumigène, « parle » (bouche qui s'ouvre et se ferme) pendant la voix, puis
@@ -9,7 +13,13 @@ import { AVATARS, avatarUrl } from "../protocols/model";
 
 interface StageState {
   seq: number;
-  phase: "in" | "speak" | "idle" | "out";
+  phase: "in" | "speak" | "idle" | "out" | "timeline";
+  /** Timeline jouée (phase « timeline »). */
+  tl?: unknown;
+  /** Reprise : instant timeline `from` à l'heure serveur `at`. */
+  seg?: { from: number; at: number };
+  /** Une voix est en cours : la timeline attend. */
+  hold?: boolean;
   avatar?: string;
   x?: number;
   y?: number;
@@ -44,65 +54,6 @@ function injectStyleOnce() {
   s.id = "kos-stage-style";
   s.textContent = STYLE;
   document.head.appendChild(s);
-}
-
-/** Fumigène en particules (pas de vidéo à fond vert). */
-function smokeLayer(canvas: HTMLCanvasElement) {
-  const ctx = canvas.getContext("2d")!;
-  canvas.width = 1920;
-  canvas.height = 1080;
-  type P = { x: number; y: number; vx: number; vy: number; r: number; grow: number; life: number; max: number; tint: number };
-  let parts: P[] = [];
-  let raf = 0;
-  const tick = () => {
-    ctx.clearRect(0, 0, 1920, 1080);
-    parts = parts.filter((p) => p.life < p.max);
-    for (const p of parts) {
-      p.life++;
-      p.x += p.vx;
-      p.y += p.vy;
-      p.vx *= 0.97;
-      p.vy *= 0.97;
-      p.r += p.grow;
-      const k = p.life / p.max;
-      const a = (k < 0.15 ? k / 0.15 : 1 - (k - 0.15) / 0.85) * 0.55;
-      const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.r);
-      const c = p.tint ? "180, 235, 255" : "235, 240, 248";
-      g.addColorStop(0, `rgba(${c}, ${a})`);
-      g.addColorStop(1, `rgba(${c}, 0)`);
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    raf = parts.length ? requestAnimationFrame(tick) : 0;
-  };
-  return {
-    /** Nuage qui recouvre la zone donnée (la partie visible de l'avatar). */
-    puff(left: number, top: number, right: number, bottom: number) {
-      const w = Math.max(80, right - left);
-      const h = Math.max(80, bottom - top);
-      const n = Math.round(40 + (w * h) / 9000);
-      for (let i = 0; i < Math.min(n, 110); i++) {
-        const ang = Math.random() * Math.PI * 2;
-        const sp = 1.5 + Math.random() * 5;
-        // Plus dense vers le bas, comme une fumée qui monte du sol.
-        const fy = 1 - Math.random() ** 1.6;
-        parts.push({
-          x: left + Math.random() * w,
-          y: top + fy * h,
-          vx: Math.cos(ang) * sp,
-          vy: Math.sin(ang) * sp * 0.5 - 1.8,
-          r: w * (0.1 + Math.random() * 0.12),
-          grow: 1 + Math.random() * 1.6,
-          life: 0,
-          max: 55 + Math.random() * 50,
-          tint: Math.random() < 0.25 ? 1 : 0,
-        });
-      }
-      if (!raf) raf = requestAnimationFrame(tick);
-    },
-  };
 }
 
 export function mountStage(root: HTMLElement, actorId: string) {
@@ -202,7 +153,49 @@ export function mountStage(root: HTMLElement, actorId: string) {
     cap = null;
   }
 
+  // ----- Timelines (tous les protocoles passent par là désormais) -----
+  const tlRoot = document.createElement("div");
+  tlRoot.style.cssText = "position:absolute;inset:0";
+  root.appendChild(tlRoot);
+  const view = new TimelineView(tlRoot);
+  let tlSeq = -1;
+  let tl: Timeline | null = null;
+  let tlState: StageState | null = null;
+  let raf = 0;
+
+  const frame = () => {
+    raf = 0;
+    const s = tlState;
+    if (!s || !tl) return;
+    const seg = s.seg ?? { from: 0, at: serverNow() };
+    const t = clampToHold(tl, seg.from, seg.from + Math.max(0, serverNow() - seg.at), !!s.hold);
+    view.render(t, { talking: !!s.hold, caption: s.hold && s.caption ? { who: s.who ?? "", text: s.text ?? "" } : null, fx: true });
+    raf = requestAnimationFrame(frame);
+  };
+
+  function applyTimeline(s: StageState | null) {
+    if (!s || s.phase !== "timeline") {
+      if (tl) view.clear();
+      tl = null;
+      tlState = null;
+      tlSeq = -1;
+      cancelAnimationFrame(raf);
+      raf = 0;
+      return;
+    }
+    if (s.seq !== tlSeq) {
+      exitNow();
+      tlSeq = s.seq;
+      tl = normalizeTimeline(s.tl);
+      view.load(tl);
+    }
+    tlState = s;
+    if (!raf) raf = requestAnimationFrame(frame);
+  }
+
   function apply(s: StageState | null) {
+    applyTimeline(s);
+    if (s?.phase === "timeline") return;
     if (!s) {
       if (el && current?.phase !== "out") leave({ ...(current ?? { seq: 0, phase: "out" }), phase: "out", smoke: true });
       setTimeout(() => !current && exitNow(), 700);

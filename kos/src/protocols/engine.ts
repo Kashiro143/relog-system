@@ -149,6 +149,7 @@ export class ProtocolEngine {
           y: step.y,
           scale: step.scale,
           smoke: step.smoke,
+          flip: step.flip !== false,
         });
         return sleep(900);
       case "speak": {

@@ -18,19 +18,21 @@ interface StageState {
   who?: string;
   smoke?: boolean;
   caption?: boolean;
+  flip?: boolean;
 }
 
 const STYLE = `
 .kos-stage { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
-.kos-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.kos-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 2; }
 .kos-stage .av { position: absolute; transform-origin: 50% 100%; will-change: transform; }
 .kos-stage .av img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.kos-stage .av.flip img { transform: scaleX(-1); }
 .kos-stage .av img.talk { opacity: 0; }
 .kos-stage .av.mouth img.talk { opacity: 1; }
 .kos-stage .av.mouth img.idle { opacity: 0; }
 .kos-stage .av.speaking { animation: kos-bob 0.42s ease-in-out infinite alternate; }
 @keyframes kos-bob { from { transform: translateY(0) rotate(-0.6deg); } to { transform: translateY(-6px) rotate(0.6deg); } }
-.kos-stage .cap { position: absolute; max-width: 620px; padding: 14px 18px 12px; background: rgba(3, 8, 50, 0.92); color: #eef2ff; font: 600 26px/1.3 "Inter", "Segoe UI", sans-serif; opacity: 0; transform: translateY(10px); transition: opacity 0.25s, transform 0.25s; }
+.kos-stage .cap { position: absolute; z-index: 3; max-width: 620px; padding: 14px 18px 12px; background: rgba(3, 8, 50, 0.92); color: #eef2ff; font: 600 26px/1.3 "Inter", "Segoe UI", sans-serif; opacity: 0; transform: translateY(10px); transition: opacity 0.25s, transform 0.25s; }
 .kos-stage .cap::after { content: ""; position: absolute; inset: 5px -5px -5px 5px; border: 2px solid rgba(0, 212, 255, 0.75); border-left: 0; border-top: 0; }
 .kos-stage .cap.on { opacity: 1; transform: none; }
 .kos-stage .cap b { position: absolute; left: 0; top: -22px; background: #000; color: #fff; font: 400 13px "MADE Outer Sans Alt", "Michroma", sans-serif; letter-spacing: 3px; padding: 4px 12px; text-transform: uppercase; }
@@ -76,19 +78,25 @@ function smokeLayer(canvas: HTMLCanvasElement) {
     raf = parts.length ? requestAnimationFrame(tick) : 0;
   };
   return {
-    puff(cx: number, cy: number, w: number) {
-      for (let i = 0; i < 46; i++) {
+    /** Nuage qui recouvre la zone donnée (la partie visible de l'avatar). */
+    puff(left: number, top: number, right: number, bottom: number) {
+      const w = Math.max(80, right - left);
+      const h = Math.max(80, bottom - top);
+      const n = Math.round(40 + (w * h) / 9000);
+      for (let i = 0; i < Math.min(n, 110); i++) {
         const ang = Math.random() * Math.PI * 2;
-        const sp = 2 + Math.random() * 7;
+        const sp = 1.5 + Math.random() * 5;
+        // Plus dense vers le bas, comme une fumée qui monte du sol.
+        const fy = 1 - Math.random() ** 1.6;
         parts.push({
-          x: cx + (Math.random() - 0.5) * w * 0.6,
-          y: cy + (Math.random() - 0.5) * w * 0.25,
+          x: left + Math.random() * w,
+          y: top + fy * h,
           vx: Math.cos(ang) * sp,
-          vy: Math.sin(ang) * sp * 0.6 - 2.5,
-          r: 30 + Math.random() * 50,
-          grow: 1.2 + Math.random() * 1.8,
+          vy: Math.sin(ang) * sp * 0.5 - 1.8,
+          r: w * (0.1 + Math.random() * 0.12),
+          grow: 1 + Math.random() * 1.6,
           life: 0,
-          max: 50 + Math.random() * 45,
+          max: 55 + Math.random() * 50,
           tint: Math.random() < 0.25 ? 1 : 0,
         });
       }
@@ -117,6 +125,18 @@ export function mountStage(root: HTMLElement, actorId: string) {
     return { x: s.x ?? 63, y: s.y ?? 790, w };
   };
 
+  /** Partie de l'image occupée par le cookie (le reste est transparent). */
+  const BODY = { l: 0.14, t: 0.08, r: 0.84, b: 0.95 };
+  function puffOn(s: StageState) {
+    const { x, y, w } = geom(s);
+    const l = s.flip === false ? BODY.l : 1 - BODY.r;
+    const r = s.flip === false ? BODY.r : 1 - BODY.l;
+    const top = Math.max(0, y + w * BODY.t);
+    const bottom = Math.min(1080, y + w * BODY.b);
+    if (bottom - top < 40) return;
+    smoke.puff(x + w * l, top, x + w * r, bottom);
+  }
+
   function stopMouth() {
     clearTimeout(mouthTimer);
     el?.classList.remove("mouth", "speaking");
@@ -137,7 +157,7 @@ export function mountStage(root: HTMLElement, actorId: string) {
     const av = AVATARS[s.avatar ?? ""] ?? AVATARS["cookie-sub"];
     const { x, y, w } = geom(s);
     el = document.createElement("div");
-    el.className = "av";
+    el.className = s.flip === false ? "av" : "av flip";
     Object.assign(el.style, { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${w}px` });
     el.innerHTML = `<img class="idle" alt="" /><img class="talk" alt="" />`;
     el.querySelector<HTMLImageElement>(".idle")!.src = avatarUrl(av.idle);
@@ -152,7 +172,7 @@ export function mountStage(root: HTMLElement, actorId: string) {
       ],
       { duration: 750, easing: "cubic-bezier(.2,.8,.3,1)", fill: "both" },
     );
-    if (s.smoke) smoke.puff(x + w / 2, Math.min(1040, y + w * 0.75), w);
+    if (s.smoke) puffOn(s);
     cap = document.createElement("div");
     cap.className = "cap";
     cap.innerHTML = `<b></b><span></span>`;
@@ -164,8 +184,8 @@ export function mountStage(root: HTMLElement, actorId: string) {
     stopMouth();
     cap?.classList.remove("on");
     if (!el) return;
-    const { x, y, w } = geom(s);
-    if (s.smoke) smoke.puff(x + w / 2, Math.min(1040, y + w * 0.75), w);
+    const { y } = geom(s);
+    if (s.smoke) puffOn(s);
     anim?.cancel();
     anim = el.animate([{ transform: "translateY(0)" }, { transform: `translateY(${1080 - y + 60}px) scale(0.92)` }], {
       duration: 650,
@@ -182,8 +202,7 @@ export function mountStage(root: HTMLElement, actorId: string) {
     cap = null;
   }
 
-  onValue(ref(db, `relog/stage/${actorId}`), (snap) => {
-    const s = snap.val() as StageState | null;
+  function apply(s: StageState | null) {
     if (!s) {
       if (el && current?.phase !== "out") leave({ ...(current ?? { seq: 0, phase: "out" }), phase: "out", smoke: true });
       setTimeout(() => !current && exitNow(), 700);
@@ -206,5 +225,8 @@ export function mountStage(root: HTMLElement, actorId: string) {
       cap?.classList.remove("on");
     } else if (s.phase === "out" && current?.phase !== "out") leave(s);
     current = s;
-  });
+  }
+
+  onValue(ref(db, `relog/stage/${actorId}`), (snap) => apply(snap.val() as StageState | null));
+  return { apply };
 }

@@ -510,6 +510,9 @@
           "caption": {
             ".validate": "newData.isBoolean()"
           },
+          "flip": {
+            ".validate": "newData.isBoolean()"
+          },
           "$other": {
             ".validate": false
           }

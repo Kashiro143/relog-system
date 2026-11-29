@@ -17,7 +17,7 @@ export type Who = "all" | "subs" | "vip" | "mods" | "broadcaster";
 
 export type Step =
   /** Fait apparaître un avatar à l'écran (avec fumigène). */
-  | { type: "avatar-in"; avatar: string; x: number; y: number; scale: number; smoke: boolean }
+  | { type: "avatar-in"; avatar: string; x: number; y: number; scale: number; smoke: boolean; /** Miroir gauche/droite (absent = oui). */ flip?: boolean }
   /** Lit un texte en TTS ; l'avatar à l'écran parle pendant ce temps. */
   | { type: "speak"; text: string; voice: string; rate: number; pitch: number; caption: boolean }
   /** Fait repartir l'avatar (avec fumigène). */
@@ -55,7 +55,7 @@ export function cookieTtsProtocol(id: string): Protocol {
     enabled: true,
     trigger: { kind: "reward", rewardId: "", label: "Cookie TTS" },
     steps: [
-      { type: "avatar-in", avatar: "cookie-sub", x: 63, y: 790, scale: 0.55, smoke: true },
+      { type: "avatar-in", avatar: "cookie-sub", x: 63, y: 790, scale: 0.55, smoke: true, flip: true },
       { type: "wait", ms: 700 },
       { type: "speak", text: "{message}", voice: DEFAULT_VOICE, rate: 1, pitch: 1, caption: true },
       { type: "wait", ms: 500 },
@@ -89,7 +89,7 @@ export const STEP_LABELS: Record<Step["type"], string> = {
 export function newStep(type: Step["type"]): Step {
   switch (type) {
     case "avatar-in":
-      return { type, avatar: "cookie-sub", x: 63, y: 790, scale: 0.55, smoke: true };
+      return { type, avatar: "cookie-sub", x: 63, y: 790, scale: 0.55, smoke: true, flip: true };
     case "speak":
       return { type, text: "{message}", voice: DEFAULT_VOICE, rate: 1, pitch: 1, caption: true };
     case "avatar-out":

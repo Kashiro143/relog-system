@@ -338,6 +338,8 @@ function renderSteps() {
       num("y", "y", -500, 1580);
       num("taille", "scale", 0.1, 3, 0.05);
       check("fumigène", "smoke");
+      if (s.flip === undefined) s.flip = true;
+      check("miroir", "flip");
     } else if (s.type === "speak") {
       const t = document.createElement("input");
       t.className = "wide";

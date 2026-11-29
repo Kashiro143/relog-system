@@ -563,6 +563,87 @@
             ".validate": false
           }
         }
+      },
+      "knet": {
+        ".read": true,
+        "seq": {
+          ".write": "(auth != null && auth.token.email_verified == true && root.child('auth/invites').child(auth.token.email.toLowerCase().replace('.', ',')).exists())",
+          ".validate": "newData.isNumber() && newData.val() == (data.exists() ? data.val() : 0) + 1"
+        },
+        "posts": {
+          "$id": {
+            ".write": "(auth != null && auth.token.email_verified == true && root.child('auth/owner').val() == auth.token.email.toLowerCase().replace('.', ',')) || ((auth != null && auth.token.email_verified == true && root.child('auth/invites').child(auth.token.email.toLowerCase().replace('.', ',')).exists()) && ((!data.exists() && newData.child('ch').val() == root.child('auth/invites').child(auth.token.email.toLowerCase().replace('.', ',')).child('actorId').val()) || (data.exists() && data.child('ch').val() == root.child('auth/invites').child(auth.token.email.toLowerCase().replace('.', ',')).child('actorId').val())))",
+            ".validate": "newData.hasChildren(['n', 'ch', 'user', 'text', 'at', 'kind', 'state'])",
+            "n": {
+              ".validate": "newData.isNumber() && (!data.exists() || newData.val() == data.val())"
+            },
+            "ch": {
+              ".validate": "newData.isString() && (!data.exists() || newData.val() == data.val()) && root.child('registry/users').child(newData.val()).child('name').exists()"
+            },
+            "user": {
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40"
+            },
+            "login": {
+              ".validate": "newData.isString() && newData.val().matches(/^[a-z0-9_]{1,25}$/)"
+            },
+            "color": {
+              ".validate": "newData.isString() && newData.val().matches(/^#[0-9a-fA-F]{6}$/)"
+            },
+            "text": {
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 280"
+            },
+            "at": {
+              ".validate": "newData.isNumber() && newData.val() <= now && (!data.exists() || newData.val() == data.val())"
+            },
+            "kind": {
+              ".validate": "newData.val() == 'chat' || newData.val() == 'transmission'"
+            },
+            "state": {
+              ".validate": "newData.val() == 'pending' || newData.val() == 'live'"
+            },
+            "spoiler": {
+              ".validate": "newData.isBoolean()"
+            },
+            "pinned": {
+              ".validate": "newData.isNumber() && newData.val() <= now"
+            },
+            "up": {
+              ".write": "(auth != null && auth.token.email_verified == true && root.child('auth/invites').child(auth.token.email.toLowerCase().replace('.', ',')).exists())",
+              ".validate": "newData.isNumber() && newData.val() == (data.exists() ? data.val() : 0) + 1 && root.child('relog/knet/posts').child($id).exists()"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        },
+        "votes": {
+          "$id": {
+            "$login": {
+              ".write": "(auth != null && auth.token.email_verified == true && root.child('auth/invites').child(auth.token.email.toLowerCase().replace('.', ',')).exists()) && !data.exists()",
+              ".validate": "newData.val() == true && $login.matches(/^[a-z0-9_]{1,25}$/)"
+            }
+          }
+        },
+        "settings": {
+          "$actor": {
+            ".write": "auth != null && auth.token.email_verified == true && root.child('auth/invites').child(auth.token.email.toLowerCase().replace('.', ',')).child('actorId').val() == $actor",
+            "validation": {
+              ".validate": "newData.isBoolean()"
+            },
+            "overlay": {
+              ".validate": "newData.isBoolean()"
+            },
+            "scope": {
+              ".validate": "newData.val() == 'all' || newData.val() == 'mine'"
+            },
+            "command": {
+              ".validate": "newData.isString() && newData.val().matches(/^![a-z0-9_]{1,15}$/)"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        }
       }
     },
     "live_data": {

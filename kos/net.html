@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>K-NET // Réseau du virus</title>
+    <link rel="stylesheet" href="/src/theme.css" />
+    <style>
+      .page { max-width: 720px; }
+      .page-head code { color: var(--accent-neon); font-family: var(--font-mono); }
+      .bar { display: flex; flex-wrap: wrap; gap: 6px; }
+      .bar:empty { display: none; }
+      .chip { padding: 5px 11px; font: 600 12px var(--font-mono); background: rgba(0, 0, 0, 0.35); border: 1px solid var(--border-strong); color: var(--text-dim); box-shadow: none; }
+      .chip.on { color: #00102a; background: var(--c, var(--accent-neon)); border-color: var(--c, var(--accent-neon)); }
+      .chip.tag { color: var(--accent-neon); border-color: rgba(var(--accent-rgb), 0.5); }
+      .chip.tag.on { color: #00102a; background: var(--accent-neon); }
+      .feed { display: grid; gap: 10px; }
+      .post { padding: 12px 14px 12px 16px; background: var(--panel-bg); border-left: 3px solid var(--c, var(--accent-neon)); }
+      .post.tx { background: linear-gradient(90deg, rgba(var(--crgb), 0.2), var(--panel-bg) 70%); }
+      .post.pin { border: 1px solid var(--c); border-left-width: 3px; }
+      .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12px; color: var(--text-dim); margin-bottom: 4px; }
+      .u { font-weight: 700; color: var(--uc, #fff); font-size: 14.5px; }
+      .souche { font: 600 10px var(--font-mono); letter-spacing: 1px; text-transform: uppercase; padding: 1px 6px; color: #00102a; background: var(--c); }
+      .lab { font: 400 10px var(--font-display); letter-spacing: 2px; color: #fff; }
+      .n { margin-left: auto; font-family: var(--font-mono); }
+      .up { font: 600 12px var(--font-mono); color: var(--status-online); }
+      .txt { font-size: 15px; line-height: 1.45; overflow-wrap: anywhere; }
+      .txt em { font-style: normal; color: var(--accent-neon); font-weight: 700; }
+      .spoil { cursor: pointer; }
+      .spoil .txt { filter: blur(7px); user-select: none; }
+      .spoil .reveal { display: inline-block; margin-top: 6px; font: 600 12px var(--font-mono); color: var(--warn); }
+      .help { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.6; color: var(--text-dim); }
+      .help code { color: var(--accent-neon); font-family: var(--font-mono); }
+    </style>
+  </head>
+  <body>
+    <main class="page">
+      <header class="page-head">
+        <h1>📡 K-NET</h1>
+        <p>Le réseau du virus Re:log : les messages des chats de tout le collectif et les transmissions des streamers. Pour poster, tape <code>!knet ton message</code> dans le chat d'un membre en live.</p>
+      </header>
+      <div class="bar" id="souches"></div>
+      <div class="bar" id="tags"></div>
+      <div class="feed" id="feed"><p class="empty">Connexion au réseau…</p></div>
+      <section class="panel">
+        <h4>Commandes du chat</h4>
+        <ul class="help">
+          <li><code>!knet ton message</code> : poster (le streamer peut valider avant l'affichage)</li>
+          <li><code>!spoil ton message</code> : poster un spoiler, flouté jusqu'au clic ici</li>
+          <li><code>!up 12</code> : soutenir le post n° 12</li>
+          <li><code>#tag</code> : les tags les plus cités passent en tendance</li>
+        </ul>
+      </section>
+    </main>
+    <script type="module" src="/src/pages/net.ts"></script>
+  </body>
+</html>

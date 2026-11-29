@@ -23,6 +23,7 @@ const docks = [
   { name: "K-OS GIF", url: appUrl("relog.html") },
   { name: "K-OS Salons", url: appUrl("room.html") },
   { name: "K-OS Watch-party", url: appUrl("watch.html") },
+  { name: "K-OS K-NET", url: appUrl("knet.html") },
 ];
 for (const d of docks) {
   const row = document.createElement("div");

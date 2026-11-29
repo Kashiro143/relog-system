@@ -538,3 +538,53 @@ describe("lien d'invitation (nouveau streamer)", () => {
     await assertSucceeds(f.ref().update(claim("abc123", "ami6")));
   });
 });
+
+describe("K-NET (réseau du collectif)", () => {
+  const TS = { ".sv": "timestamp" };
+  const post = (over = {}) => ({ n: 1, ch: "Reindal", user: "Viewer42", login: "viewer42", color: "#ff00aa", text: "le virus #infecte", at: TS, kind: "chat", state: "pending", ...over });
+
+  test("le dock d'un membre publie les messages de SA chaîne ; tout le monde lit", async () => {
+    const r = as("r", REINDAL);
+    await assertSucceeds(r.ref("relog/knet/seq").set(1));
+    await assertFails(r.ref("relog/knet/seq").set(5)); // +1 seulement
+    await assertSucceeds(r.ref("relog/knet/posts/p1").set(post()));
+    await assertFails(r.ref("relog/knet/posts/p2").set(post({ ch: "Titou" }))); // pas sa chaîne
+    await assertFails(r.ref("relog/knet/posts/p3").set(post({ text: "x".repeat(300) })));
+    await assertFails(r.ref("relog/knet/posts/p4").set(post({ kind: "pub" })));
+    await assertFails(r.ref("relog/knet/posts/p5").set(post({ hack: 1 })));
+    await assertFails(as("s", STRANGER).ref("relog/knet/posts/p6").set(post()));
+    await assertFails(anon().ref("relog/knet/posts/p7").set(post()));
+    await assertSucceeds(anon().ref("relog/knet/posts").get());
+  });
+
+  test("modération : le membre de la chaîne ou le propriétaire valide, épingle, supprime", async () => {
+    await env.withSecurityRulesDisabled((ctx) => ctx.database().ref("relog/knet/posts/p1").set({ ...post(), at: 1 }));
+    const r = as("r", REINDAL);
+    await assertSucceeds(r.ref("relog/knet/posts/p1/state").set("live"));
+    await assertSucceeds(r.ref("relog/knet/posts/p1/pinned").set(TS));
+    await assertFails(r.ref("relog/knet/posts/p1/ch").set("Kashiro")); // pas de changement de souche
+    await assertSucceeds(as("k", OWNER).ref("relog/knet/posts/p1/pinned").remove());
+    await env.withSecurityRulesDisabled((ctx) => ctx.database().ref("relog/knet/posts/p9").set({ ...post({ ch: "Titou" }), at: 1 }));
+    await assertFails(r.ref("relog/knet/posts/p9").remove()); // post d'une autre chaîne
+    await assertSucceeds(as("k", OWNER).ref("relog/knet/posts/p9").remove());
+    await assertSucceeds(r.ref("relog/knet/posts/p1").remove());
+  });
+
+  test("votes : un seul vote par pseudo, compteur +1", async () => {
+    await env.withSecurityRulesDisabled((ctx) => ctx.database().ref("relog/knet/posts/p1").set({ ...post({ ch: "Titou" }), at: 1 }));
+    const r = as("r", REINDAL);
+    await assertSucceeds(r.ref("relog/knet/votes/p1/viewer42").set(true));
+    await assertFails(r.ref("relog/knet/votes/p1/viewer42").set(true)); // déjà voté
+    await assertSucceeds(r.ref("relog/knet/posts/p1/up").set(1));
+    await assertFails(r.ref("relog/knet/posts/p1/up").set(10));
+    await assertFails(r.ref("relog/knet/posts/inexistant/up").set(1));
+    await assertFails(anon().ref("relog/knet/votes/p1/autre").set(true));
+  });
+
+  test("réglages K-NET : chacun les siens", async () => {
+    const r = as("r", REINDAL);
+    await assertSucceeds(r.ref("relog/knet/settings/Reindal").set({ validation: true, overlay: true, scope: "all", command: "!knet" }));
+    await assertFails(r.ref("relog/knet/settings/Reindal/scope").set("monde"));
+    await assertFails(r.ref("relog/knet/settings/Titou/overlay").set(false));
+  });
+});

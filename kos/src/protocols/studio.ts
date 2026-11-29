@@ -1,0 +1,706 @@
+import { AVATARS } from "./model";
+import { EASES, normalizeTimeline, sample, upsertKey, type Ease, type Key, type Layer, type Timeline, type TlAction } from "./timeline";
+import { TimelineView } from "./timelineView";
+
+// Studio : l'éditeur visuel d'une timeline. On place la tête de lecture, on
+// glisse un élément sur l'écran, et une image clé est créée à cet instant
+// (auto-clé). La molette change la taille, Alt + molette la rotation.
+
+export interface StudioOptions {
+  title: string;
+  timeline: Timeline;
+  voices: () => SpeechSynthesisVoice[];
+  testText: () => string;
+  onSave: (tl: Timeline) => Promise<void>;
+  onTest: (tl: Timeline) => void;
+}
+
+type Sel = { layer?: string; key?: Key; action?: string };
+
+const STYLE = `
+.studio { position: fixed; inset: 0; z-index: 2000; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; background: var(--bg-deep, #020652); color: var(--text-main, #eef2ff); font: 13px var(--font-ui, sans-serif); }
+.studio[hidden] { display: none; }
+.studio .st-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 14px; background: #000; border-bottom: 1px solid var(--border-strong); }
+.studio .st-head h2 { margin: 0 12px 0 0; font: 400 15px var(--font-display, sans-serif); letter-spacing: 2px; text-transform: uppercase; }
+.studio .st-time { font: 600 14px var(--font-mono, monospace); color: var(--accent-neon); min-width: 92px; }
+.studio .st-fb { margin-left: auto; font-size: 12px; color: var(--text-dim); }
+.studio .st-main { display: grid; grid-template-columns: 210px minmax(0, 1fr) 270px; min-height: 0; }
+.studio .st-side { padding: 12px; overflow-y: auto; display: grid; align-content: start; gap: 10px; background: var(--panel-bg); border-right: 1px solid var(--border); }
+.studio .st-props { border-right: 0; border-left: 1px solid var(--border); }
+.studio .st-side h3 { margin: 6px 0 0; font: 400 11px var(--font-display, sans-serif); letter-spacing: 2px; color: var(--text-faint); text-transform: uppercase; }
+.studio .st-side label { display: grid; gap: 3px; font-size: 12px; color: var(--text-dim); }
+.studio .st-side label.row { display: flex; align-items: center; gap: 8px; }
+.studio .st-side .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.studio .st-side input:not([type="checkbox"]), .studio .st-side select { width: 100%; min-width: 0; box-sizing: border-box; }
+.studio .st-side .two > label { min-width: 0; }
+.studio .st-layers { display: grid; gap: 4px; }
+.studio .st-layer { display: flex; align-items: center; gap: 6px; padding: 6px 8px; background: var(--panel-bg-alt); border-left: 2px solid transparent; cursor: pointer; }
+.studio .st-layer.on { border-left-color: var(--accent-neon); background: var(--accent-low); }
+.studio .st-layer span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.studio .st-layer button { padding: 0 6px; min-height: 22px; font-size: 11px; }
+.studio .st-center { position: relative; display: grid; place-items: center; padding: 14px; min-width: 0; min-height: 0; }
+.studio .st-screen { position: relative; width: 100%; max-height: 100%; aspect-ratio: 16 / 9; overflow: hidden; outline: 1px solid var(--border-strong);
+  background: repeating-conic-gradient(#11163a 0 25%, #0b0f2c 0 50%) 0 0 / 40px 40px; }
+.studio .st-canvas { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; }
+.studio .st-hint { position: absolute; left: 14px; bottom: 14px; font-size: 11px; color: var(--text-faint); pointer-events: none; }
+.studio .st-tl { background: #000; border-top: 1px solid var(--border-strong); padding: 8px 14px 12px; user-select: none; }
+.studio .st-tlbar { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; font-size: 12px; color: var(--text-dim); }
+.studio .st-tlbar input { width: 70px; }
+.studio .st-grid { display: grid; grid-template-columns: 150px minmax(0, 1fr); row-gap: 3px; max-height: 210px; overflow-y: auto; }
+.studio .st-name { padding: 4px 8px; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text-dim); cursor: pointer; }
+.studio .st-name.on { color: #fff; }
+.studio .st-track { position: relative; height: 26px; background: rgba(255, 255, 255, 0.04); }
+.studio .st-track.ruler { height: 22px; cursor: ew-resize; background: transparent; border-bottom: 1px solid var(--border); }
+.studio .st-tick { position: absolute; top: 0; bottom: 0; border-left: 1px solid rgba(140, 165, 255, 0.25); font: 10px var(--font-mono, monospace); color: var(--text-faint); padding-left: 3px; }
+.studio .st-bar { position: absolute; top: 11px; height: 4px; background: rgba(0, 212, 255, 0.35); }
+.studio .st-key { position: absolute; top: 6px; width: 14px; height: 14px; margin-left: -7px; transform: rotate(45deg); background: var(--accent-neon); border: 2px solid #000; cursor: grab; }
+.studio .st-key.on { background: #fff; box-shadow: 0 0 0 2px var(--accent-neon); }
+.studio .st-act { position: absolute; top: 2px; height: 22px; margin-left: -2px; padding: 0 8px 0 6px; border-left: 3px solid var(--warn); background: rgba(255, 204, 51, 0.15); font-size: 11px; line-height: 22px; white-space: nowrap; cursor: grab; }
+.studio .st-act.smoke { border-left-color: #c4cdf3; background: rgba(196, 205, 243, 0.15); }
+.studio .st-act.on { outline: 1px solid #fff; }
+.studio .st-head-line { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: #ff5470; pointer-events: none; z-index: 5; }
+`;
+
+function injectStyleOnce() {
+  if (document.getElementById("studio-style")) return;
+  const s = document.createElement("style");
+  s.id = "studio-style";
+  s.textContent = STYLE;
+  document.head.appendChild(s);
+}
+
+const fmt = (ms: number) => `${(ms / 1000).toFixed(2).padStart(5, "0")} s`;
+const uid = () => Math.random().toString(36).slice(2, 8);
+
+export function openStudio(opts: StudioOptions) {
+  injectStyleOnce();
+  const tl: Timeline = normalizeTimeline(structuredClone(opts.timeline));
+  let t = 0;
+  let sel: Sel = {};
+  let playing = false;
+  let dirty = false;
+
+  const root = document.createElement("div");
+  root.className = "studio";
+  root.innerHTML = `
+    <div class="st-head">
+      <h2></h2>
+      <button class="btn-sm" data-a="play">▶ Lecture</button>
+      <button class="btn-sm" data-a="start" title="Revenir au début">⏮</button>
+      <span class="st-time"></span>
+      <button class="btn-sm" data-a="test" title="Joue la timeline sur ton overlay OBS">📺 Tester sur l'overlay</button>
+      <span class="st-fb" aria-live="polite"></span>
+      <button class="primary btn-sm" data-a="save">Enregistrer</button>
+      <button class="btn-sm" data-a="close">Fermer</button>
+    </div>
+    <div class="st-main">
+      <aside class="st-side">
+        <h3>Ajouter</h3>
+        <label>Avatar<select data-f="new-avatar"></select></label>
+        <button class="btn-sm" data-a="add-avatar">+ Avatar</button>
+        <button class="btn-sm" data-a="add-text">+ Texte</button>
+        <button class="btn-sm" data-a="add-speak">+ Parler (TTS)</button>
+        <button class="btn-sm" data-a="add-smoke">+ Fumigène</button>
+        <h3>Éléments (devant en bas)</h3>
+        <div class="st-layers"></div>
+      </aside>
+      <div class="st-center">
+        <div class="st-screen"><div class="st-canvas"></div></div>
+        <div class="st-hint">Glisser = déplacer · molette = taille · Alt + molette = rotation · flèches = 1 px (Maj : 10) · Suppr = effacer · Espace = lecture</div>
+      </div>
+      <aside class="st-side st-props"></aside>
+    </div>
+    <div class="st-tl">
+      <div class="st-tlbar">Durée <input type="number" min="0.5" max="120" step="0.5" data-f="length" /> s <span class="hint">· glisse les losanges et les actions pour changer leur moment · clic sur la règle = déplacer la tête de lecture</span></div>
+      <div class="st-grid"></div>
+    </div>`;
+  document.body.appendChild(root);
+  document.body.style.overflow = "hidden";
+
+  const q = <T extends HTMLElement = HTMLElement>(s: string) => root.querySelector(s) as T;
+  q("h2").textContent = `Studio · ${opts.title}`;
+  const fbEl = q(".st-fb");
+  const screen = q(".st-screen");
+  const canvas = q(".st-canvas");
+  const view = new TimelineView(canvas, { editable: true });
+  const grid = q(".st-grid");
+  const props = q(".st-props");
+  const lengthInp = q<HTMLInputElement>('[data-f="length"]');
+  for (const [id, a] of Object.entries(AVATARS)) q<HTMLSelectElement>('[data-f="new-avatar"]').appendChild(new Option(a.label, id));
+
+  function feedback(text: string) {
+    fbEl.textContent = text;
+    setTimeout(() => fbEl.textContent === text && (fbEl.textContent = ""), 3000);
+  }
+
+  // ---------- Échelle de l'écran ----------
+  let scale = 0.5;
+  const fit = () => {
+    scale = screen.clientWidth / 1920;
+    canvas.style.transform = `scale(${scale})`;
+  };
+  new ResizeObserver(fit).observe(screen);
+
+  const layerById = (id?: string) => tl.layers.find((l) => l.id === id);
+  const actionById = (id?: string) => tl.actions.find((a) => a.id === id);
+  const span = () => tl.length + 1000;
+  const changed = () => {
+    dirty = true;
+    tl.length = Math.max(tl.length, ...tl.actions.map((a) => a.t), ...tl.layers.flatMap((l) => l.keys.map((k) => k.t)));
+  };
+
+  // ---------- Rendu ----------
+  function renderScreen(fx = false, talking = false) {
+    view.render(t, { talking, fx, caption: talking ? { who: "Test", text: opts.testText() } : null });
+    for (const l of tl.layers) view.layerEl(l.id)?.classList.toggle("sel", sel.layer === l.id);
+    q(".st-time").textContent = fmt(t);
+    const head = grid.querySelectorAll<HTMLElement>(".st-head-line");
+    head.forEach((h) => (h.style.left = `${(t / span()) * 100}%`));
+  }
+
+  function rebuild() {
+    view.load(tl);
+    renderLayers();
+    renderTimeline();
+    renderProps();
+    renderScreen();
+  }
+
+  function renderLayers() {
+    const box = q(".st-layers");
+    box.replaceChildren();
+    tl.layers.forEach((l, i) => {
+      const row = document.createElement("div");
+      row.className = `st-layer${sel.layer === l.id ? " on" : ""}`;
+      const name = document.createElement("span");
+      name.textContent = l.name;
+      row.appendChild(name);
+      const mk = (label: string, title: string, fn: () => void, dis = false) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "btn-sm";
+        b.textContent = label;
+        b.title = title;
+        b.disabled = dis;
+        b.addEventListener("click", (e) => {
+          e.stopPropagation();
+          fn();
+          changed();
+          rebuild();
+        });
+        row.appendChild(b);
+      };
+      mk("↑", "Mettre derrière", () => ([tl.layers[i - 1], tl.layers[i]] = [tl.layers[i], tl.layers[i - 1]]), i === 0);
+      mk("↓", "Mettre devant", () => ([tl.layers[i + 1], tl.layers[i]] = [tl.layers[i], tl.layers[i + 1]]), i === tl.layers.length - 1);
+      mk("✕", "Supprimer l'élément", () => {
+        tl.layers.splice(i, 1);
+        tl.actions = tl.actions.filter((a) => a.type !== "smoke" || a.layer !== l.id);
+        sel = {};
+      });
+      row.addEventListener("click", () => select({ layer: l.id }));
+      box.appendChild(row);
+    });
+    if (!tl.layers.length) box.innerHTML = `<span class="hint">Aucun élément : ajoute un avatar.</span>`;
+  }
+
+  // ---------- Timeline (pistes) ----------
+  function timeToPct(ms: number) {
+    return `${(ms / span()) * 100}%`;
+  }
+  function trackTime(track: HTMLElement, clientX: number, snap: boolean) {
+    const r = track.getBoundingClientRect();
+    let ms = Math.max(0, ((clientX - r.left) / r.width) * span());
+    if (snap) ms = Math.round(ms / 50) * 50;
+    return Math.round(ms);
+  }
+
+  /** Glisser horizontal générique (losanges, actions, règle). */
+  function dragX(el: HTMLElement, track: HTMLElement, onMove: (ms: number, ev: PointerEvent) => void, onEnd?: () => void) {
+    el.addEventListener("pointerdown", (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      el.setPointerCapture(ev.pointerId);
+      const move = (e: PointerEvent) => onMove(trackTime(track, e.clientX, !e.shiftKey), e);
+      const up = () => {
+        el.removeEventListener("pointermove", move);
+        el.removeEventListener("pointerup", up);
+        onEnd?.();
+      };
+      el.addEventListener("pointermove", move);
+      el.addEventListener("pointerup", up);
+      onMove(trackTime(track, ev.clientX, !ev.shiftKey), ev);
+    });
+  }
+
+  function renderTimeline() {
+    lengthInp.value = String(Math.round(tl.length / 100) / 10);
+    grid.replaceChildren();
+    const addRow = (label: string, on: boolean, onName: (() => void) | null, cls = "") => {
+      const name = document.createElement("div");
+      name.className = `st-name${on ? " on" : ""}`;
+      name.textContent = label;
+      if (onName) name.addEventListener("click", onName);
+      const track = document.createElement("div");
+      track.className = `st-track ${cls}`.trim();
+      const head = document.createElement("div");
+      head.className = "st-head-line";
+      track.appendChild(head);
+      grid.append(name, track);
+      return track;
+    };
+
+    // Règle graduée : cliquer / glisser = déplacer la tête de lecture.
+    const ruler = addRow("", false, null, "ruler");
+    const stepMs = span() > 12000 ? 2000 : span() > 6000 ? 1000 : 500;
+    for (let ms = 0; ms <= span(); ms += stepMs) {
+      const tick = document.createElement("div");
+      tick.className = "st-tick";
+      tick.style.left = timeToPct(ms);
+      tick.textContent = `${ms / 1000}s`;
+      ruler.appendChild(tick);
+    }
+    dragX(ruler, ruler, (ms) => {
+      stop();
+      t = Math.min(ms, tl.length);
+      renderScreen();
+    });
+
+    for (const l of tl.layers) {
+      const track = addRow(l.name, sel.layer === l.id, () => select({ layer: l.id }));
+      if (l.keys.length) {
+        const bar = document.createElement("div");
+        bar.className = "st-bar";
+        bar.style.left = timeToPct(l.keys[0].t);
+        bar.style.right = "0";
+        track.appendChild(bar);
+      }
+      for (const k of l.keys) {
+        const d = document.createElement("div");
+        d.className = `st-key${sel.key === k ? " on" : ""}`;
+        d.style.left = timeToPct(k.t);
+        d.title = `Image clé · ${fmt(k.t)} · ${EASES[k.ease]}`;
+        dragX(
+          d,
+          track,
+          (ms) => {
+            if (sel.key !== k) select({ layer: l.id, key: k }, false);
+            k.t = ms;
+            t = ms;
+            d.style.left = timeToPct(ms);
+            l.keys.sort((a, b) => a.t - b.t);
+            changed();
+            renderScreen();
+          },
+          () => {
+            renderTimeline();
+            renderProps();
+          },
+        );
+        track.appendChild(d);
+      }
+      // Clic sur la piste vide = aller à ce moment et sélectionner l'élément.
+      track.addEventListener("pointerdown", (ev) => {
+        if (ev.target !== track) return;
+        stop();
+        t = Math.min(trackTime(track, ev.clientX, !ev.shiftKey), tl.length);
+        select({ layer: l.id });
+      });
+    }
+
+    const acts = addRow("Actions", false, null);
+    for (const a of tl.actions) {
+      const d = document.createElement("div");
+      d.className = `st-act ${a.type}${sel.action === a.id ? " on" : ""}`;
+      d.style.left = timeToPct(a.t);
+      d.textContent = a.type === "speak" ? "🗣 Parler" : "💨 Fumigène";
+      dragX(
+        d,
+        acts,
+        (ms) => {
+          if (sel.action !== a.id) select({ action: a.id }, false);
+          a.t = ms;
+          t = ms;
+          d.style.left = timeToPct(ms);
+          changed();
+          renderScreen();
+        },
+        () => {
+          tl.actions.sort((x, y) => x.t - y.t);
+          renderTimeline();
+          renderProps();
+        },
+      );
+      acts.appendChild(d);
+    }
+    renderScreen();
+  }
+
+  lengthInp.addEventListener("change", () => {
+    const v = Math.max(0.5, Math.min(120, Number(lengthInp.value) || 1));
+    const end = Math.max(0, ...tl.actions.map((a) => a.t), ...tl.layers.flatMap((l) => l.keys.map((k) => k.t)));
+    tl.length = Math.max(Math.round(v * 1000), end);
+    dirty = true;
+    t = Math.min(t, tl.length);
+    renderTimeline();
+  });
+
+  // ---------- Propriétés ----------
+  function field(label: string, value: string | number, onInput: (v: string) => void, type = "number", attrs: Record<string, string> = {}) {
+    const l = document.createElement("label");
+    l.textContent = label;
+    const inp = document.createElement("input");
+    inp.type = type;
+    inp.value = String(value);
+    for (const [k, v] of Object.entries(attrs)) inp.setAttribute(k, v);
+    inp.addEventListener("input", () => {
+      onInput(inp.value);
+      changed();
+      renderScreen();
+    });
+    inp.addEventListener("change", () => {
+      renderTimeline();
+      renderLayers();
+    });
+    l.appendChild(inp);
+    return l;
+  }
+  function checkbox(label: string, value: boolean, onChange: (v: boolean) => void) {
+    const l = document.createElement("label");
+    l.className = "row";
+    const inp = document.createElement("input");
+    inp.type = "checkbox";
+    inp.checked = value;
+    inp.addEventListener("change", () => {
+      onChange(inp.checked);
+      changed();
+      rebuild();
+    });
+    l.append(inp, label);
+    return l;
+  }
+  function select_(label: string, options: [string, string][], value: string, onChange: (v: string) => void) {
+    const l = document.createElement("label");
+    l.textContent = label;
+    const s = document.createElement("select");
+    for (const [v, txt] of options) s.appendChild(new Option(txt, v));
+    if (![...s.options].some((o) => o.value === value)) s.appendChild(new Option(value, value));
+    s.value = value;
+    s.addEventListener("change", () => {
+      onChange(s.value);
+      changed();
+      rebuild();
+    });
+    l.appendChild(s);
+    return l;
+  }
+  const h3 = (text: string) => {
+    const h = document.createElement("h3");
+    h.textContent = text;
+    return h;
+  };
+  const two = (...els: HTMLElement[]) => {
+    const d = document.createElement("div");
+    d.className = "two";
+    d.append(...els);
+    return d;
+  };
+
+  function renderProps() {
+    props.replaceChildren();
+    const a = actionById(sel.action);
+    if (a) return actionProps(a);
+    const l = layerById(sel.layer);
+    if (!l) {
+      props.innerHTML = `<h3>Propriétés</h3><p class="hint">Clique un élément sur l'écran ou dans la liste. Place la tête de lecture sur la timeline puis glisse l'élément : une image clé (◆) est créée à cet instant.</p>`;
+      return;
+    }
+    props.append(h3("Élément"), field("Nom", l.name, (v) => (l.name = v.slice(0, 40)), "text"));
+    if (l.kind === "avatar") props.append(select_("Avatar", Object.entries(AVATARS).map(([id, av]) => [id, av.label]), l.src ?? "cookie-sub", (v) => (l.src = v)));
+    else props.append(field("Texte ({message}, {pseudo})", l.text ?? "", (v) => (l.text = v.slice(0, 300)), "text"), field("Couleur", l.color ?? "#ffffff", (v) => (l.color = v), "color"));
+    props.append(field("Largeur de base (px)", Math.round(l.width), (v) => (l.width = Math.max(20, Math.min(3000, Number(v) || 100))), "number", { min: "20", max: "3000" }));
+    props.append(checkbox("miroir", !!l.flip, (v) => (l.flip = v)), checkbox("parle pendant la voix", !!l.talk, (v) => (l.talk = v)));
+
+    const k = sel.key && l.keys.includes(sel.key) ? sel.key : l.keys.find((q) => Math.abs(q.t - t) <= 20);
+    props.append(h3(k ? `Image clé · ${fmt(k.t)}` : "Image clé"));
+    if (!k) {
+      const p = document.createElement("p");
+      p.className = "hint";
+      p.textContent = l.keys.length ? "Pas d'image clé à cet instant : déplace l'élément ou clique « + Image clé »." : "Cet élément n'a pas encore d'image clé : il n'apparaîtra pas. Glisse-le sur l'écran.";
+      const b = document.createElement("button");
+      b.className = "btn-sm";
+      b.type = "button";
+      b.textContent = "+ Image clé ici";
+      b.addEventListener("click", () => {
+        sel.key = upsertKey(l, t, {});
+        changed();
+        rebuild();
+      });
+      props.append(p, b);
+      return;
+    }
+    const set = (key: keyof Key) => (v: string) => ((k as any)[key] = Number(v) || 0);
+    props.append(
+      two(field("x", Math.round(k.x), set("x")), field("y", Math.round(k.y), set("y"))),
+      two(field("taille", k.scale, (v) => (k.scale = Math.max(0.01, Number(v) || 1)), "number", { step: "0.05" }), field("rotation °", Math.round(k.rot), set("rot"))),
+      field("opacité", k.opacity, (v) => (k.opacity = Math.max(0, Math.min(1, Number(v)))), "range", { min: "0", max: "1", step: "0.05" }),
+      field("moment (ms)", k.t, (v) => {
+        k.t = Math.max(0, Math.round(Number(v) || 0));
+        l.keys.sort((x, y) => x.t - y.t);
+        t = k.t;
+      }),
+      select_("Vers la clé suivante", Object.entries(EASES) as [Ease, string][], k.ease, (v) => (k.ease = v as Ease)),
+    );
+    const del = document.createElement("button");
+    del.className = "btn-sm danger";
+    del.type = "button";
+    del.textContent = "Supprimer cette image clé";
+    del.addEventListener("click", () => deleteSelected());
+    props.append(del);
+  }
+
+  function actionProps(a: TlAction) {
+    props.append(h3(a.type === "speak" ? `Parler · ${fmt(a.t)}` : `Fumigène · ${fmt(a.t)}`));
+    if (a.type === "speak") {
+      props.append(field("Texte ({message}, {pseudo})", a.text, (v) => (a.text = v.slice(0, 500)), "text"));
+      const voices = opts.voices();
+      props.append(select_("Voix", (voices.length ? voices.map((v) => v.name) : [a.voice]).map((n) => [n, n.replace(/^Microsoft /, "")]), a.voice, (v) => (a.voice = v)));
+      props.append(two(field("vitesse", a.rate, (v) => (a.rate = Number(v) || 1), "number", { step: "0.1", min: "0.5", max: "2" }), field("hauteur", a.pitch, (v) => (a.pitch = Number(v) || 1), "number", { step: "0.1", min: "0", max: "2" })));
+      props.append(checkbox("bulle de texte", a.caption, (v) => (a.caption = v)));
+      const p = document.createElement("p");
+      p.className = "hint";
+      p.textContent = "La timeline s'arrête ici pendant la voix, puis reprend. Dans l'aperçu, la voix est remplacée par 2 s de bouche qui bouge.";
+      props.append(p);
+    } else {
+      props.append(select_("Sur l'élément", [["", "Centre de l'écran"], ...tl.layers.map((l) => [l.id, l.name] as [string, string])], a.layer ?? "", (v) => (a.layer = v || undefined)));
+    }
+    props.append(field("moment (ms)", a.t, (v) => ((a.t = Math.max(0, Math.round(Number(v) || 0))), (t = a.t))));
+    const del = document.createElement("button");
+    del.className = "btn-sm danger";
+    del.type = "button";
+    del.textContent = "Supprimer l'action";
+    del.addEventListener("click", () => deleteSelected());
+    props.append(del);
+  }
+
+  function select(s: Sel, full = true) {
+    sel = s;
+    if (s.key) t = s.key.t;
+    if (s.action) t = actionById(s.action)?.t ?? t;
+    if (full) {
+      renderLayers();
+      renderTimeline();
+    }
+    renderProps();
+    renderScreen();
+  }
+
+  function deleteSelected() {
+    const l = layerById(sel.layer);
+    if (sel.action) {
+      tl.actions = tl.actions.filter((a) => a.id !== sel.action);
+      sel = {};
+    } else if (l && sel.key) {
+      l.keys = l.keys.filter((k) => k !== sel.key);
+      sel = { layer: l.id };
+    } else return;
+    changed();
+    rebuild();
+  }
+
+  // ---------- Glisser sur l'écran (auto-clé) ----------
+  screen.addEventListener("pointerdown", (ev) => {
+    const el = (ev.target as HTMLElement).closest<HTMLElement>(".tl-el");
+    const l = layerById(el?.dataset.id);
+    if (!el || !l) {
+      select({});
+      return;
+    }
+    ev.preventDefault();
+    stop();
+    const start = sample(l, t) ?? l.keys[0];
+    if (!start) return;
+    const sx = ev.clientX;
+    const sy = ev.clientY;
+    let key: Key | null = null;
+    sel = { layer: l.id };
+    el.setPointerCapture(ev.pointerId);
+    const move = (e: PointerEvent) => {
+      let dx = (e.clientX - sx) / scale;
+      let dy = (e.clientY - sy) / scale;
+      if (e.shiftKey) Math.abs(dx) > Math.abs(dy) ? (dy = 0) : (dx = 0);
+      key = upsertKey(l, t, { x: Math.round(start.x + dx), y: Math.round(start.y + dy) });
+      sel.key = key;
+      changed();
+      renderScreen();
+    };
+    const up = () => {
+      el.removeEventListener("pointermove", move);
+      el.removeEventListener("pointerup", up);
+      renderLayers();
+      renderTimeline();
+      renderProps();
+    };
+    el.addEventListener("pointermove", move);
+    el.addEventListener("pointerup", up);
+    renderLayers();
+    renderProps();
+    renderScreen();
+  });
+
+  screen.addEventListener(
+    "wheel",
+    (ev) => {
+      const l = layerById(sel.layer);
+      if (!l) return;
+      ev.preventDefault();
+      const p = sample(l, t) ?? l.keys[0];
+      if (!p) return;
+      const up = ev.deltaY < 0;
+      sel.key = ev.altKey ? upsertKey(l, t, { rot: Math.round(p.rot + (up ? 5 : -5)) }) : upsertKey(l, t, { scale: Math.max(0.05, Math.round(p.scale * (up ? 1.05 : 1 / 1.05) * 100) / 100) });
+      changed();
+      renderScreen();
+      renderPropsSoon();
+    },
+    { passive: false },
+  );
+  let propsTimer: ReturnType<typeof setTimeout> | undefined;
+  const renderPropsSoon = () => {
+    clearTimeout(propsTimer);
+    propsTimer = setTimeout(() => {
+      renderProps();
+      renderTimeline();
+    }, 150);
+  };
+
+  // ---------- Ajouter ----------
+  function addLayer(l: Layer) {
+    upsertKey(l, t, { x: 960, y: 600, scale: 1, rot: 0, opacity: 1 });
+    tl.layers.push(l);
+    changed();
+    select({ layer: l.id, key: l.keys[0] });
+    rebuild();
+  }
+  const on = (a: string, fn: () => void) => q(`[data-a="${a}"]`).addEventListener("click", fn);
+  on("add-avatar", () => {
+    const src = q<HTMLSelectElement>('[data-f="new-avatar"]').value;
+    addLayer({ id: `l${uid()}`, name: AVATARS[src]?.label ?? "Avatar", kind: "avatar", src, width: 784, flip: true, talk: true, keys: [], effects: [] });
+  });
+  on("add-text", () => addLayer({ id: `l${uid()}`, name: "Texte", kind: "text", text: "{message}", width: 900, keys: [], effects: [] }));
+  on("add-speak", () => {
+    const voice = opts.voices().find((v) => /Henri/.test(v.name))?.name ?? "Microsoft Henri Online (Natural) - French (France)";
+    const a: TlAction = { id: `a${uid()}`, t, type: "speak", text: "{message}", voice, rate: 1, pitch: 1, caption: true };
+    tl.actions.push(a);
+    tl.actions.sort((x, y) => x.t - y.t);
+    changed();
+    select({ action: a.id });
+  });
+  on("add-smoke", () => {
+    const a: TlAction = { id: `a${uid()}`, t, type: "smoke", layer: sel.layer ?? tl.layers[0]?.id };
+    tl.actions.push(a);
+    tl.actions.sort((x, y) => x.t - y.t);
+    changed();
+    select({ action: a.id });
+  });
+
+  // ---------- Lecture d'aperçu ----------
+  let raf = 0;
+  function play() {
+    if (t >= tl.length) t = 0;
+    playing = true;
+    q('[data-a="play"]').textContent = "⏸ Pause";
+    let last = performance.now();
+    let holdUntil = 0;
+    const held = new Set<string>();
+    const tick = (now: number) => {
+      if (!playing) return;
+      if (holdUntil) {
+        if (now < holdUntil) {
+          renderScreen(true, true);
+          raf = requestAnimationFrame(tick);
+          last = now;
+          return;
+        }
+        holdUntil = 0;
+      }
+      const next = t + (now - last);
+      last = now;
+      const speak = tl.actions.find((a) => a.type === "speak" && a.t > t - 1 && a.t <= next && !held.has(a.id));
+      if (speak) {
+        held.add(speak.id);
+        t = speak.t;
+        holdUntil = now + 2000;
+      } else t = Math.min(next, tl.length);
+      renderScreen(true, false);
+      if (t >= tl.length) return stop();
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+  }
+  function stop() {
+    if (!playing) return;
+    playing = false;
+    cancelAnimationFrame(raf);
+    q('[data-a="play"]').textContent = "▶ Lecture";
+    renderScreen();
+    renderProps();
+  }
+  on("play", () => (playing ? stop() : play()));
+  on("start", () => {
+    stop();
+    t = 0;
+    renderScreen();
+    renderProps();
+  });
+
+  // ---------- Clavier ----------
+  const onKey = (ev: KeyboardEvent) => {
+    const tag = (ev.target as HTMLElement).tagName;
+    if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
+    if (ev.key === " ") {
+      ev.preventDefault();
+      playing ? stop() : play();
+    } else if (ev.key === "Delete" || ev.key === "Backspace") {
+      ev.preventDefault();
+      deleteSelected();
+    } else if (ev.key.startsWith("Arrow")) {
+      const l = layerById(sel.layer);
+      const p = l && (sample(l, t) ?? l.keys[0]);
+      if (!l || !p) return;
+      ev.preventDefault();
+      const d = ev.shiftKey ? 10 : 1;
+      const dx = ev.key === "ArrowLeft" ? -d : ev.key === "ArrowRight" ? d : 0;
+      const dy = ev.key === "ArrowUp" ? -d : ev.key === "ArrowDown" ? d : 0;
+      sel.key = upsertKey(l, t, { x: p.x + dx, y: p.y + dy });
+      changed();
+      renderScreen();
+      renderPropsSoon();
+    } else if (ev.key === "Escape") close();
+  };
+  document.addEventListener("keydown", onKey);
+
+  // ---------- Enregistrer / tester / fermer ----------
+  on("save", async () => {
+    try {
+      await opts.onSave(structuredClone(tl));
+      dirty = false;
+      feedback("Enregistré ✓");
+    } catch {
+      feedback("Enregistrement refusé.");
+    }
+  });
+  on("test", () => {
+    opts.onTest(structuredClone(tl));
+    feedback("Envoyé sur l'overlay ▶");
+  });
+  function close() {
+    if (dirty && !confirm("Fermer sans enregistrer les changements ?")) return;
+    stop();
+    document.removeEventListener("keydown", onKey);
+    document.body.style.overflow = "";
+    root.remove();
+  }
+  on("close", close);
+
+  fit();
+  rebuild();
+}

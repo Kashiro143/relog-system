@@ -49,6 +49,9 @@
       .capture { padding: 10px 12px; border-left: 2px solid var(--accent-neon); background: var(--accent-low); font-size: 13px; }
       .capture[hidden] { display: none; }
       .test-row { display: flex; gap: 8px; }
+      .mode-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 12px; background: var(--accent-low); border-left: 2px solid var(--accent-neon); }
+      .mode-row .hint { flex: 1; min-width: 200px; }
+      #steps-zone[hidden] { display: none; }
       .test-row input { flex: 1; min-width: 0; }
     </style>
   </head>
@@ -99,10 +102,17 @@
                 <div class="field"><label for="e-cooldown">Délai entre deux déclenchements (s)</label><input id="e-cooldown" type="number" min="0" max="3600" /></div>
                 <div class="field"><label for="e-max">Longueur max. du message lu</label><input id="e-max" type="number" min="10" max="500" /></div>
               </div>
-              <div class="field"><span class="field-label">Étapes</span><div class="steps" id="steps"></div></div>
-              <div class="btn-row">
-                <select id="add-step" aria-label="Étape à ajouter"></select>
-                <button type="button" class="btn-sm" id="add-step-btn">+ Ajouter l'étape</button>
+              <div class="mode-row">
+                <span class="hint" id="mode-state"></span>
+                <button type="button" class="btn-sm primary" id="studio-open">🎬 Studio timeline</button>
+                <button type="button" class="btn-sm" id="mode-simple" hidden>Revenir au mode simple</button>
+              </div>
+              <div id="steps-zone" class="stack" style="gap:8px">
+                <div class="field"><span class="field-label">Étapes</span><div class="steps" id="steps"></div></div>
+                <div class="btn-row">
+                  <select id="add-step" aria-label="Étape à ajouter"></select>
+                  <button type="button" class="btn-sm" id="add-step-btn">+ Ajouter l'étape</button>
+                </div>
               </div>
               <div class="btn-row">
                 <button type="submit" class="primary">Enregistrer</button>

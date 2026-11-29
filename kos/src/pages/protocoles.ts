@@ -5,6 +5,8 @@ import { requireMember, blockPage } from "../auth";
 import { watchActors } from "../registry";
 import { connectChat, type ChatConnection } from "../twitch/chat";
 import { ProtocolEngine, type EngineLog } from "../protocols/engine";
+import { normalizeTimeline, stepsToTimeline } from "../protocols/timeline";
+import { openStudio } from "../protocols/studio";
 import {
   AVATARS,
   DEFAULT_VOICE,
@@ -258,8 +260,46 @@ function openEditor(p: Protocol) {
   $<HTMLInputElement>("e-users").value = t.kind === "users" ? t.users.join(", ") : "";
   showTrigger();
   renderSteps();
+  showMode();
   form.scrollIntoView({ block: "nearest", behavior: "smooth" });
 }
+
+/** Mode simple (liste d'étapes) ou timeline (studio). */
+function showMode() {
+  const tlMode = editing?.mode === "timeline";
+  $("steps-zone").hidden = tlMode;
+  $("mode-simple").hidden = !tlMode;
+  $("mode-state").textContent = tlMode
+    ? "Mode timeline : la mise en scène se règle dans le studio. La liste d'étapes est gardée de côté."
+    : "Mode simple : une liste d'étapes. Le studio permet d'aller plus loin (placement à la souris, images clés).";
+}
+
+$("mode-simple").addEventListener("click", () => {
+  if (!editing) return;
+  editing.mode = "steps";
+  showMode();
+  fb("e-fb", "ok", "Mode simple : pense à enregistrer.");
+});
+
+$("studio-open").addEventListener("click", () => {
+  if (!editing) return;
+  const p = editing;
+  const tl = p.mode === "timeline" && p.timeline ? normalizeTimeline(p.timeline) : stepsToTimeline(p.steps);
+  openStudio({
+    title: $<HTMLInputElement>("e-name").value.trim() || p.name,
+    timeline: tl,
+    voices: () => voices,
+    testText: () => $<HTMLInputElement>("test-text").value,
+    onTest: (t) => engine.trigger({ ...p, mode: "timeline", timeline: t, cooldown: 0 }, "Test", $<HTMLInputElement>("test-text").value),
+    onSave: async (t) => {
+      p.mode = "timeline";
+      p.timeline = t;
+      const saved = protocols[p.id] ?? p;
+      await set(ref(db, `relog/protocols/${me}/list/${p.id}`), JSON.parse(JSON.stringify({ ...saved, mode: "timeline", timeline: t })));
+      if (editing === p) showMode();
+    },
+  });
+});
 
 function showTrigger() {
   const kind = $<HTMLSelectElement>("e-trigger").value;
@@ -420,7 +460,7 @@ form.addEventListener("submit", async (e) => {
     maxChars: Math.max(10, Math.min(500, Number($<HTMLInputElement>("e-max").value) || 250)),
   };
   try {
-    await set(ref(db, `relog/protocols/${me}/list/${p.id}`), p);
+    await set(ref(db, `relog/protocols/${me}/list/${p.id}`), JSON.parse(JSON.stringify(p)));
     fb("e-fb", "ok", "Protocole enregistré ✓");
     editing = null;
     form.hidden = true;

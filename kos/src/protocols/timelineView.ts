@@ -1,6 +1,6 @@
 import { AVATARS, avatarUrl } from "./model";
 import { smokeLayer } from "./smoke";
-import { AVATAR_BODY, sample, type Layer, type Pose, type Timeline } from "./timeline";
+import { AVATAR_BODY, sample, type Layer, type Pose, type Timeline, type TlAction } from "./timeline";
 
 // Rendu d'une timeline dans un écran 1920 × 1080 (DOM). Utilisé tel quel par
 // l'overlay OBS et par l'aperçu du studio : ce qu'on voit dans l'éditeur est
@@ -58,6 +58,14 @@ export function layerBox(l: Layer, p: Pose) {
   const bl = l.flip ? 1 - AVATAR_BODY.r : AVATAR_BODY.l;
   const br = l.flip ? 1 - AVATAR_BODY.l : AVATAR_BODY.r;
   return { left: left + w * bl, top: top + h * AVATAR_BODY.t, right: left + w * br, bottom: top + h * AVATAR_BODY.b };
+}
+
+/** Zone couverte par un fumigène : l'élément visé, ou sa zone libre. */
+export function smokeBox(tl: Timeline, a: Extract<TlAction, { type: "smoke" }>) {
+  const l = a.layer ? tl.layers.find((q) => q.id === a.layer) : undefined;
+  const p = l && (sample(l, a.t + 400) ?? sample(l, a.t));
+  if (l && p) return layerBox(l, p);
+  return { left: a.x - a.w / 2, top: a.y - a.h / 2, right: a.x + a.w / 2, bottom: a.y + a.h / 2 };
 }
 
 export class TimelineView {
@@ -146,18 +154,22 @@ export class TimelineView {
     }
     if (live.fx && this.lastT >= 0) {
       for (const a of this.tl.actions) {
-        if (a.type !== "smoke" || !(a.t > this.lastT && a.t <= t)) continue;
-        const l = this.tl.layers.find((q) => q.id === a.layer);
-        const p = l && (sample(l, a.t + 400) ?? sample(l, a.t));
-        if (l && p) {
-          const b = layerBox(l, p);
-          this.smoke.puff(Math.max(0, b.left), Math.max(0, b.top), Math.min(1920, b.right), Math.min(1080, b.bottom));
-        } else this.smoke.puff(760, 380, 1160, 700);
+        if (a.type === "smoke" && a.t > this.lastT && a.t <= t) this.puff(a);
       }
     }
     this.lastT = t;
     this.setTalking(live.talking);
     this.setCaption(t, live.caption ?? null);
+  }
+
+  /** Joue un fumigène (aussi utilisé par le bouton « Essayer » du studio). */
+  puff(a: Extract<TlAction, { type: "smoke" }>) {
+    const b = smokeBox(this.tl, a);
+    this.smoke.puff(Math.max(0, b.left), Math.max(0, b.top), Math.min(1920, b.right), Math.min(1080, b.bottom), a);
+  }
+
+  clearSmoke() {
+    this.smoke.clear();
   }
 
   private setTalking(on: boolean) {

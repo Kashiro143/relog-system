@@ -74,3 +74,17 @@ test("upsertKey : met à jour une clé proche, sinon insère dans l'ordre", () =
   assert.deepEqual(l.keys.map((q) => q.t), [0, 500, 1000]);
   assert.equal(l.keys[1].x, 5);
 });
+
+test("normalizeTimeline : fumigène avec réglages par défaut et bornes", () => {
+  const tl = normalizeTimeline({ actions: [{ id: "f", t: 100, type: "smoke" }, { id: "g", t: 200, type: "smoke", dur: 99999, density: -4, color: "rouge", motion: "danse" }] });
+  const [f, g] = tl.actions;
+  assert.equal(f.type, "smoke");
+  if (f.type !== "smoke" || g.type !== "smoke") return;
+  assert.equal(f.dur, 1600);
+  assert.equal(f.motion, "rise");
+  assert.equal(f.layer, undefined);
+  assert.equal(g.dur, 20000);
+  assert.equal(g.density, 0.1);
+  assert.equal(g.color, "#ebf0f8");
+  assert.equal(g.motion, "rise");
+});

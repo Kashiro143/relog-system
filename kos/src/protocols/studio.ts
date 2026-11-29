@@ -1,6 +1,7 @@
 import { AVATARS } from "./model";
-import { EASES, normalizeTimeline, sample, upsertKey, type Ease, type Key, type Layer, type Timeline, type TlAction } from "./timeline";
-import { TimelineView } from "./timelineView";
+import { EASES, normalizeTimeline, sample, smokeAt, upsertKey, type Ease, type Key, type Layer, type Timeline, type TlAction } from "./timeline";
+import { TimelineView, smokeBox } from "./timelineView";
+import { SMOKE_MOTIONS, type SmokeMotion } from "./smoke";
 
 // Studio : l'éditeur visuel d'une timeline. On place la tête de lecture, on
 // glisse un élément sur l'écran, et une image clé est créée à cet instant
@@ -58,6 +59,11 @@ const STYLE = `
 .studio .st-act { position: absolute; top: 2px; height: 22px; margin-left: -2px; padding: 0 8px 0 6px; border-left: 3px solid var(--warn); background: rgba(255, 204, 51, 0.15); font-size: 11px; line-height: 22px; white-space: nowrap; cursor: grab; }
 .studio .st-act.smoke { border-left-color: #c4cdf3; background: rgba(196, 205, 243, 0.15); }
 .studio .st-act.on { outline: 1px solid #fff; }
+.studio .st-act.smoke { overflow: hidden; text-overflow: ellipsis; box-sizing: border-box; min-width: 18px; }
+.studio .st-res { position: absolute; right: 0; top: 0; bottom: 0; width: 7px; cursor: ew-resize; background: rgba(255, 255, 255, 0.35); }
+.studio .st-zone { position: absolute; z-index: 700; border: 3px dashed #c4cdf3; background: rgba(196, 205, 243, 0.08); pointer-events: auto; cursor: move; box-sizing: border-box; }
+.studio .st-zone::before { content: "zone du fumigène"; position: absolute; left: 6px; top: 4px; font: 600 22px var(--font-ui, sans-serif); color: #c4cdf3; }
+.studio .st-zone i { position: absolute; right: -10px; bottom: -10px; width: 20px; height: 20px; background: #c4cdf3; cursor: nwse-resize; }
 .studio .st-head-line { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: #ff5470; pointer-events: none; z-index: 5; }
 `;
 
@@ -154,9 +160,59 @@ export function openStudio(opts: StudioOptions) {
     view.render(t, { talking, fx, caption: talking ? { who: "Test", text: opts.testText() } : null });
     for (const l of tl.layers) view.layerEl(l.id)?.classList.toggle("sel", sel.layer === l.id);
     q(".st-time").textContent = fmt(t);
+    renderZone();
     const head = grid.querySelectorAll<HTMLElement>(".st-head-line");
     head.forEach((h) => (h.style.left = `${(t / span()) * 100}%`));
   }
+
+  // Cadre de la zone libre du fumigène sélectionné (déplaçable à la souris).
+  const zone = document.createElement("div");
+  zone.className = "st-zone";
+  zone.innerHTML = "<i></i>";
+  canvas.appendChild(zone);
+  function renderZone() {
+    const a = actionById(sel.action);
+    if (!a || a.type !== "smoke" || a.layer) {
+      zone.style.display = "none";
+      return;
+    }
+    const b = smokeBox(tl, a);
+    Object.assign(zone.style, { display: "", left: `${b.left}px`, top: `${b.top}px`, width: `${b.right - b.left}px`, height: `${b.bottom - b.top}px` });
+  }
+  zone.addEventListener("pointerdown", (ev) => {
+    const a = actionById(sel.action);
+    if (!a || a.type !== "smoke") return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    const resize = (ev.target as HTMLElement).tagName === "I";
+    const sx = ev.clientX;
+    const sy = ev.clientY;
+    const start = { x: a.x, y: a.y, w: a.w, h: a.h };
+    zone.setPointerCapture(ev.pointerId);
+    const move = (e: PointerEvent) => {
+      const dx = (e.clientX - sx) / scale;
+      const dy = (e.clientY - sy) / scale;
+      if (resize) {
+        // Le coin bas-droit s'étire, le coin haut-gauche reste en place.
+        a.w = Math.max(40, Math.round(start.w + dx));
+        a.h = Math.max(40, Math.round(start.h + dy));
+        a.x = Math.round(start.x - start.w / 2 + a.w / 2);
+        a.y = Math.round(start.y - start.h / 2 + a.h / 2);
+      } else {
+        a.x = Math.round(start.x + dx);
+        a.y = Math.round(start.y + dy);
+      }
+      changed();
+      renderZone();
+    };
+    const up = () => {
+      zone.removeEventListener("pointermove", move);
+      zone.removeEventListener("pointerup", up);
+      renderProps();
+    };
+    zone.addEventListener("pointermove", move);
+    zone.addEventListener("pointerup", up);
+  });
 
   function rebuild() {
     view.load(tl);
@@ -275,6 +331,7 @@ export function openStudio(opts: StudioOptions) {
         track.appendChild(bar);
       }
       for (const k of l.keys) {
+        let grab: number | null = null;
         const d = document.createElement("div");
         d.className = `st-key${sel.key === k ? " on" : ""}`;
         d.style.left = timeToPct(k.t);
@@ -284,6 +341,8 @@ export function openStudio(opts: StudioOptions) {
           track,
           (ms) => {
             if (sel.key !== k) select({ layer: l.id, key: k }, false);
+            if (grab === null) grab = ms - k.t;
+            ms = Math.max(0, ms - grab);
             k.t = ms;
             t = ms;
             d.style.left = timeToPct(ms);
@@ -292,6 +351,7 @@ export function openStudio(opts: StudioOptions) {
             renderScreen();
           },
           () => {
+            grab = null;
             renderTimeline();
             renderProps();
           },
@@ -308,16 +368,51 @@ export function openStudio(opts: StudioOptions) {
     }
 
     const acts = addRow("Actions", false, null);
+    // Actions qui se chevauchent : rangées sur plusieurs lignes.
+    const laneEnd: number[] = [];
+    const laneOf = new Map<string, number>();
     for (const a of tl.actions) {
+      const end = a.t + (a.type === "smoke" ? a.dur : span() * 0.09);
+      let lane = laneEnd.findIndex((e) => e <= a.t);
+      if (lane < 0) lane = laneEnd.push(0) - 1;
+      laneEnd[lane] = end;
+      laneOf.set(a.id, lane);
+    }
+    acts.style.height = `${Math.max(1, laneEnd.length) * 26}px`;
+    for (const a of tl.actions) {
+      let grab: number | null = null;
       const d = document.createElement("div");
       d.className = `st-act ${a.type}${sel.action === a.id ? " on" : ""}`;
       d.style.left = timeToPct(a.t);
+      d.style.top = `${2 + (laneOf.get(a.id) ?? 0) * 26}px`;
       d.textContent = a.type === "speak" ? "🗣 Parler" : "💨 Fumigène";
+      if (a.type === "smoke") {
+        // Barre aussi longue que la fumée ; la poignée de droite règle la durée.
+        d.style.width = `${(a.dur / span()) * 100}%`;
+        d.title = `Fumigène · ${fmt(a.dur)}`;
+        const res = document.createElement("span");
+        res.className = "st-res";
+        res.title = "Glisser pour changer la durée";
+        dragX(
+          res,
+          acts,
+          (ms) => {
+            if (sel.action !== a.id) select({ action: a.id }, false);
+            a.dur = Math.max(200, Math.min(20000, ms - a.t));
+            d.style.width = `${(a.dur / span()) * 100}%`;
+            changed();
+          },
+          () => renderProps(),
+        );
+        d.appendChild(res);
+      }
       dragX(
         d,
         acts,
         (ms) => {
           if (sel.action !== a.id) select({ action: a.id }, false);
+          if (grab === null) grab = ms - a.t;
+          ms = Math.max(0, ms - grab);
           a.t = ms;
           t = ms;
           d.style.left = timeToPct(ms);
@@ -325,6 +420,7 @@ export function openStudio(opts: StudioOptions) {
           renderScreen();
         },
         () => {
+          grab = null;
           tl.actions.sort((x, y) => x.t - y.t);
           renderTimeline();
           renderProps();
@@ -350,8 +446,8 @@ export function openStudio(opts: StudioOptions) {
     l.textContent = label;
     const inp = document.createElement("input");
     inp.type = type;
-    inp.value = String(value);
     for (const [k, v] of Object.entries(attrs)) inp.setAttribute(k, v);
+    inp.value = String(value);
     inp.addEventListener("input", () => {
       onInput(inp.value);
       changed();
@@ -471,7 +567,29 @@ export function openStudio(opts: StudioOptions) {
       p.textContent = "La timeline s'arrête ici pendant la voix, puis reprend. Dans l'aperçu, la voix est remplacée par 2 s de bouche qui bouge.";
       props.append(p);
     } else {
-      props.append(select_("Sur l'élément", [["", "Centre de l'écran"], ...tl.layers.map((l) => [l.id, l.name] as [string, string])], a.layer ?? "", (v) => (a.layer = v || undefined)));
+      props.append(select_("Où", [["", "Zone libre (cadre à placer)"], ...tl.layers.map((l) => [l.id, `Sur « ${l.name} »`] as [string, string])], a.layer ?? "", (v) => (a.layer = v || undefined)));
+      if (!a.layer) {
+        const hint = document.createElement("p");
+        hint.className = "hint";
+        hint.textContent = "Glisse le cadre pointillé sur l'écran ; le carré du coin change sa taille.";
+        props.append(hint, two(field("x", Math.round(a.x), (v) => (a.x = Number(v) || 0)), field("y", Math.round(a.y), (v) => (a.y = Number(v) || 0))), two(field("largeur", Math.round(a.w), (v) => (a.w = Math.max(40, Number(v) || 40))), field("hauteur", Math.round(a.h), (v) => (a.h = Math.max(40, Number(v) || 40)))));
+      }
+      props.append(
+        field("durée (ms)", a.dur, (v) => (a.dur = Math.max(200, Math.min(20000, Number(v) || 1600))), "number", { min: "200", max: "20000", step: "100" }),
+        field("quantité", a.density, (v) => (a.density = Number(v)), "range", { min: "0.1", max: "3", step: "0.1" }),
+        field("taille des nuages", a.size, (v) => (a.size = Number(v)), "range", { min: "0.2", max: "4", step: "0.1" }),
+        field("opacité", a.opacity, (v) => (a.opacity = Number(v)), "range", { min: "0.05", max: "1", step: "0.05" }),
+        two(field("couleur", a.color, (v) => (a.color = v), "color"), select_("mouvement", Object.entries(SMOKE_MOTIONS) as [SmokeMotion, string][], a.motion, (v) => (a.motion = v as SmokeMotion))),
+      );
+      const tryB = document.createElement("button");
+      tryB.className = "btn-sm";
+      tryB.type = "button";
+      tryB.textContent = "💨 Essayer";
+      tryB.addEventListener("click", () => {
+        view.clearSmoke();
+        view.puff(a);
+      });
+      props.append(tryB);
     }
     props.append(field("moment (ms)", a.t, (v) => ((a.t = Math.max(0, Math.round(Number(v) || 0))), (t = a.t))));
     const del = document.createElement("button");
@@ -595,7 +713,7 @@ export function openStudio(opts: StudioOptions) {
     select({ action: a.id });
   });
   on("add-smoke", () => {
-    const a: TlAction = { id: `a${uid()}`, t, type: "smoke", layer: sel.layer ?? tl.layers[0]?.id };
+    const a = smokeAt(`a${uid()}`, t, sel.layer ?? tl.layers[0]?.id);
     tl.actions.push(a);
     tl.actions.sort((x, y) => x.t - y.t);
     changed();

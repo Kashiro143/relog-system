@@ -1,4 +1,5 @@
 import type { Step } from "./model.ts";
+import { SMOKE_DEFAULTS, SMOKE_MOTIONS, type SmokeOptions } from "./smoke.ts";
 
 // Timeline des protocoles : des calques (avatars, textes…) animés par images
 // clés, et une piste d'actions (parler, fumigène…). Logique pure, sans DOM :
@@ -57,7 +58,17 @@ export interface Layer {
 
 export type TlAction =
   | { id: string; t: number; type: "speak"; text: string; voice: string; rate: number; pitch: number; caption: boolean }
-  | { id: string; t: number; type: "smoke"; layer?: string };
+  | ({
+      id: string;
+      t: number;
+      type: "smoke";
+      /** Sur un élément ; sinon, zone libre (centre x/y, taille w/h). */
+      layer?: string;
+      x: number;
+      y: number;
+      w: number;
+      h: number;
+    } & SmokeOptions);
 
 export interface Timeline {
   /** Durée hors pauses voix (ms). */
@@ -156,7 +167,22 @@ export function normalizeTimeline(raw: unknown): Timeline {
       const base = { id: String(a.id ?? `a${i}`), t: num(a.t, 0) };
       if (a.type === "speak")
         return { ...base, type: "speak", text: String(a.text ?? "{message}"), voice: String(a.voice ?? ""), rate: num(a.rate, 1), pitch: num(a.pitch, 1), caption: a.caption !== false };
-      if (a.type === "smoke") return { ...base, type: "smoke", layer: typeof a.layer === "string" ? a.layer : undefined };
+      if (a.type === "smoke")
+        return {
+          ...base,
+          type: "smoke",
+          layer: typeof a.layer === "string" && a.layer ? a.layer : undefined,
+          x: num(a.x, 960),
+          y: num(a.y, 540),
+          w: Math.max(40, num(a.w, 500)),
+          h: Math.max(40, num(a.h, 400)),
+          dur: Math.max(200, Math.min(20000, num(a.dur, SMOKE_DEFAULTS.dur))),
+          density: Math.max(0.1, Math.min(3, num(a.density, SMOKE_DEFAULTS.density))),
+          size: Math.max(0.2, Math.min(4, num(a.size, SMOKE_DEFAULTS.size))),
+          color: typeof a.color === "string" && /^#[0-9a-f]{6}$/i.test(a.color) ? a.color : SMOKE_DEFAULTS.color,
+          opacity: Math.max(0, Math.min(1, num(a.opacity, SMOKE_DEFAULTS.opacity))),
+          motion: typeof a.motion === "string" && a.motion in SMOKE_MOTIONS ? (a.motion as SmokeOptions["motion"]) : SMOKE_DEFAULTS.motion,
+        };
       return null;
     })
     .filter((a): a is TlAction => !!a)
@@ -169,6 +195,11 @@ function endOf(layers: Layer[], actions: TlAction[]) {
   for (const l of layers) for (const k of l.keys) end = Math.max(end, k.t);
   for (const a of actions) end = Math.max(end, a.t);
   return end;
+}
+
+/** Fumigène réglé par défaut. */
+export function smokeAt(id: string, t: number, layer?: string): TlAction {
+  return { id, t, type: "smoke", layer, x: 960, y: 540, w: 500, h: 400, ...SMOKE_DEFAULTS };
 }
 
 /**
@@ -207,13 +238,13 @@ export function stepsToTimeline(steps: Step[]): Timeline {
         effects: [],
       };
       layers.push(cur);
-      if (s.smoke) actions.push({ id: `a${n++}`, t: T + 120, type: "smoke", layer: cur.id });
+      if (s.smoke) actions.push(smokeAt(`a${n++}`, T + 120, cur.id));
       T += 900;
     } else if (s.type === "avatar-out") {
       if (cur) {
         const p = sample(cur, T) ?? { x: 960, y: 540, scale: 1, rot: 0, opacity: 1 };
         cur.keys.push({ ...pick(p), t: T, ease: "in" }, { ...pick(p), t: T + 650, y: 1080 + cur.width / 2 + 60, scale: 0.92, ease: "linear" });
-        if (s.smoke) actions.push({ id: `a${n++}`, t: T, type: "smoke", layer: cur.id });
+        if (s.smoke) actions.push(smokeAt(`a${n++}`, T, cur.id));
         cur = null;
       }
       T += 1100;

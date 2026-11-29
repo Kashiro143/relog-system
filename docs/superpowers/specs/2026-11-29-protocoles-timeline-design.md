@@ -85,6 +85,11 @@ sur l'overlay OBS.
   mais un élément qui doit rester d'une scène à l'autre devient compliqué.
 - **Choix de Kashiro : garder le mode simple et ajouter A à côté**, en
   continuité (conversion simple → timeline).
+- **Un seul moteur** (validé après relecture) : le mode simple garde son
+  écran, mais sa liste d'étapes est traduite en timeline au déclenchement.
+  Un seul moteur, un seul rendu ; chaque action n'est codée qu'une fois.
+- Écarté : piloter les sources OBS (façon Move Source de SAMMI) — moins
+  fluide, effets limités, dépend de la config OBS.
 
 ## Conception
 
@@ -135,8 +140,9 @@ pauses : tout ce qui est placé après `t` arrive après la voix.
   pendant une voix.
 - L'overlay calcule lui-même chaque image (requestAnimationFrame) à partir
   de `seg` : rendu fluide, pas de flux image par image dans Firebase.
-- Le mode simple continue d'utiliser les phases actuelles (`in`, `speak`,
-  `idle`, `out`) sans changement.
+- Le mode simple est traduit en timeline au déclenchement (même rendu).
+  L'overlay garde la lecture des anciennes phases (`in`, `speak`, `idle`,
+  `out`) le temps de la transition.
 - « Tout couper » vide la scène comme aujourd'hui.
 
 ### Médias (images/GIF)
@@ -203,10 +209,15 @@ dupliquer avant).
 Découpage des fichiers, rendu (DOM + Web Animations ou canvas), forme
 exacte des courbes et des effets, raccourcis supplémentaires.
 
-## Livraison par étapes
+## Livraison par étapes (le plus risqué d'abord)
 
-1. Nouvelles étapes du mode simple (son, Terminal, OBS) + médias.
-2. Moteur et rendu timeline sur l'overlay (+ conversion).
-3. Éditeur visuel (écran, timeline, auto-clé, préréglages, effets).
+1. Tranche complète : modèle timeline, traduction simple → timeline,
+   moteur, rendu sur l'overlay, éditeur minimal (écran, glisser, images
+   clés, lecture d'aperçu) avec le cookie. Kashiro l'essaie et réagit.
+2. Actions : son (IndexedDB), Terminal, OBS ; médias images/GIF.
+3. Effets, préréglages, poignées, finitions.
+
+Médias dans Firebase : pragmatique à cette échelle (quelques images, un
+overlay), pas prévu pour des centaines de GIF.
 
 Chaque étape : testée dans l'aperçu, règles + tests, commit, déploiement.

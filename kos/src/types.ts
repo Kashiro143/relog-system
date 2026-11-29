@@ -16,6 +16,8 @@ export interface Actor {
   currentMode: string;
   status: "online" | "offline";
   permissions: Permissions;
+  /** Nom de chaîne Twitch (minuscules), renseigné par le membre. */
+  twitch?: string;
 }
 
 export interface ModuleDefinition {

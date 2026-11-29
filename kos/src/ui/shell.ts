@@ -92,6 +92,7 @@ export function mountShell(member: Member, onSignOut: () => void) {
     { page: "room", href: "room.html", icon: "🎨", label: "Salons", title: "Dessiner, écrire, poser des GIF ensemble" },
     { page: "watch", href: "watch.html", icon: "📺", label: "Watch-party", title: "Regarder une vidéo ensemble, sur le stream de tout le salon" },
   ];
+  if (me) reLog.push({ page: "protocoles", href: "protocoles.html", icon: "⚙", label: "Protocoles", title: "Tes automatisations : Cookie TTS, commandes, mises en scène" });
   if (me) reLog.push({ page: "player", href: `player.html?u=${encodeURIComponent(me)}`, icon: "🎮", label: "Mon player", title: "Ton module actuel et ton bouton panique" });
   const owner: NavItem[] = member.isOwner
     ? [

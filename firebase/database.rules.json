@@ -33,6 +33,10 @@
           "color": {
             ".write": "(auth != null && auth.token.email_verified == true && root.child('auth/invites').child(auth.token.email.toLowerCase().replace('.', ',')).child('actorId').val() == $actor)",
             ".validate": "newData.isString() && newData.val().matches(/^#[0-9a-fA-F]{6}$/)"
+          },
+          "twitch": {
+            ".write": "(auth != null && auth.token.email_verified == true && root.child('auth/invites').child(auth.token.email.toLowerCase().replace('.', ',')).child('actorId').val() == $actor)",
+            ".validate": "newData.isString() && newData.val().matches(/^[a-z0-9_]{3,25}$/)"
           }
         }
       },
@@ -456,6 +460,55 @@
           },
           "motion": {
             ".validate": "newData.val() == 'full' || newData.val() == 'reduced'"
+          },
+          "$other": {
+            ".validate": false
+          }
+        }
+      },
+      "protocols": {
+        "$actor": {
+          ".read": "(auth != null && auth.token.email_verified == true && root.child('auth/invites').child(auth.token.email.toLowerCase().replace('.', ',')).child('actorId').val() == $actor)",
+          ".write": "(auth != null && auth.token.email_verified == true && root.child('auth/invites').child(auth.token.email.toLowerCase().replace('.', ',')).child('actorId').val() == $actor)"
+        }
+      },
+      "stage": {
+        "$actor": {
+          ".read": true,
+          ".write": "(auth != null && auth.token.email_verified == true && root.child('auth/invites').child(auth.token.email.toLowerCase().replace('.', ',')).child('actorId').val() == $actor)",
+          ".validate": "newData.hasChildren(['seq', 'phase', 'ts'])",
+          "seq": {
+            ".validate": "newData.isNumber()"
+          },
+          "phase": {
+            ".validate": "newData.val() == 'in' || newData.val() == 'speak' || newData.val() == 'idle' || newData.val() == 'out'"
+          },
+          "ts": {
+            ".validate": "newData.isNumber() && newData.val() <= now"
+          },
+          "avatar": {
+            ".validate": "newData.isString() && newData.val().length <= 40"
+          },
+          "x": {
+            ".validate": "newData.isNumber() && newData.val() >= -500 && newData.val() <= 2420"
+          },
+          "y": {
+            ".validate": "newData.isNumber() && newData.val() >= -500 && newData.val() <= 1580"
+          },
+          "scale": {
+            ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() <= 3"
+          },
+          "text": {
+            ".validate": "newData.isString() && newData.val().length <= 500"
+          },
+          "who": {
+            ".validate": "newData.isString() && newData.val().length <= 40"
+          },
+          "smoke": {
+            ".validate": "newData.isBoolean()"
+          },
+          "caption": {
+            ".validate": "newData.isBoolean()"
           },
           "$other": {
             ".validate": false

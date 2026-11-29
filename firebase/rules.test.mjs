@@ -452,3 +452,21 @@ describe("compte et préférences", () => {
     await assertFails(db.ref("registry/users/Reindal/currentMode").set("idle")); // reste au propriétaire
   });
 });
+
+describe("protocoles (automatisations) et scène", () => {
+  test("chacun gère ses protocoles en privé ; sa scène est lue par son overlay", async () => {
+    const TS = { ".sv": "timestamp" };
+    const db = as("r", REINDAL);
+    await assertSucceeds(db.ref("relog/protocols/Reindal/p1").set({ name: "Cookie TTS", steps: [{ type: "speak" }] }));
+    await assertSucceeds(db.ref("relog/protocols/Reindal").get());
+    await assertFails(db.ref("relog/protocols/Titou/p1").set({ name: "x" }));
+    await assertFails(anon().ref("relog/protocols/Reindal").get());
+    await assertSucceeds(db.ref("relog/stage/Reindal").set({ seq: 1, phase: "in", ts: TS, avatar: "cookie-sub", x: 67, y: 790, scale: 0.55, smoke: true }));
+    await assertSucceeds(db.ref("relog/stage/Reindal").update({ phase: "speak", text: "salut", who: "viewer", caption: true }));
+    await assertFails(db.ref("relog/stage/Reindal").update({ phase: "danse" }));
+    await assertFails(db.ref("relog/stage/Titou").set({ seq: 1, phase: "in", ts: TS }));
+    await assertSucceeds(anon().ref("relog/stage/Reindal").get());
+    await assertSucceeds(db.ref("registry/users/Reindal/twitch").set("reindal_test"));
+    await assertFails(db.ref("registry/users/Reindal/twitch").set("Pas Une Chaîne!"));
+  });
+});

@@ -17,6 +17,7 @@ export default defineConfig({
         obs: resolve(root, "obs.html"),
         voir: resolve(root, "voir.html"),
         compte: resolve(root, "compte.html"),
+        protocoles: resolve(root, "protocoles.html"),
         player: resolve(root, "player.html"),
         login: resolve(root, "login.html"),
         relog: resolve(root, "relog.html"),

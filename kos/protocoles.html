@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>K-OS // PROTOCOLES</title>
+    <link rel="stylesheet" href="/src/theme.css" />
+    <style>
+      .page { max-width: 1280px; }
+      .layout { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 22px; align-items: start; }
+      @media (max-width: 1000px) { .layout { grid-template-columns: 1fr; } }
+      .stack { display: grid; gap: 22px; }
+      .warn { padding: 10px 12px; border-left: 2px solid var(--warn); background: rgba(255, 204, 51, 0.08); font-size: 13px; }
+      .warn[hidden] { display: none; }
+      .status-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+      .pill { font: 12px var(--font-mono); padding: 3px 10px; border: 1px solid var(--border-strong); color: var(--text-dim); }
+      .pill.ok { color: var(--status-online); border-color: var(--status-online); }
+      .pill.bad { color: var(--status-offline); border-color: var(--status-offline); }
+      .chan { display: flex; gap: 8px; }
+      .chan input { flex: 1; min-width: 0; font-family: var(--font-mono); }
+      .queue { display: grid; gap: 4px; font: 12px var(--font-mono); }
+      .queue .now { color: var(--accent-neon); }
+      .log { max-height: 260px; overflow-y: auto; display: grid; gap: 2px; font: 11.5px/1.45 var(--font-mono); color: var(--text-dim); }
+      .log .trigger { color: #fff; }
+      .log .done { color: var(--status-online); }
+      .log .skip, .log .info { color: var(--warn); }
+      .log .error { color: #ff8297; }
+      .plist { display: grid; gap: 10px; }
+      .proto { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 14px; align-items: center; padding: 12px 14px; background: var(--panel-bg-alt); border-left: 2px solid var(--accent-neon); }
+      .proto.off { border-left-color: var(--text-faint); opacity: 0.7; }
+      .proto .nm { font-weight: 700; font-size: 15px; }
+      .proto .tr { grid-column: 2; font: 12px var(--font-mono); color: var(--text-dim); }
+      .proto .tr.missing { color: var(--warn); }
+      .proto .acts { grid-row: span 2; display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+      .proto .sw { grid-row: span 2; }
+      .editor { display: grid; gap: 14px; padding: 16px; border: 1px dashed var(--border-strong); }
+      .editor[hidden] { display: none; }
+      .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+      .steps { display: grid; gap: 8px; counter-reset: st; }
+      .step { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 8px 10px; align-items: start; padding: 10px; background: rgba(0, 0, 0, 0.3); border: 1px solid var(--border); }
+      .step::before { counter-increment: st; content: counter(st); font: 600 13px var(--font-mono); color: var(--accent-neon); padding-top: 6px; }
+      .step .body { display: grid; gap: 8px; }
+      .step .body b { font-size: 13px; }
+      .step .fields { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 12px; }
+      .step .fields label { display: inline-flex; align-items: center; gap: 6px; color: var(--text-dim); }
+      .step .fields input[type="number"] { width: 80px; }
+      .step .fields input.wide { min-width: 240px; flex: 1; }
+      .step .ctl { display: flex; gap: 4px; }
+      .capture { padding: 10px 12px; border-left: 2px solid var(--accent-neon); background: var(--accent-low); font-size: 13px; }
+      .capture[hidden] { display: none; }
+      .test-row { display: flex; gap: 8px; }
+      .test-row input { flex: 1; min-width: 0; }
+    </style>
+  </head>
+  <body>
+    <main class="page">
+      <header class="page-head">
+        <h1>⚙ Protocoles</h1>
+        <p>Tes automatisations : une récompense ou une commande du chat déclenche une mise en scène sur ton overlay. Garde cette page ouverte dans <b>Microsoft Edge</b> pendant ton live : c'est elle qui lit les voix.</p>
+      </header>
+
+      <div class="layout">
+        <div class="stack">
+          <section class="panel">
+            <h4>Mes protocoles</h4>
+            <div class="plist" id="plist"></div>
+            <div class="btn-row" style="margin-top:14px">
+              <select id="new-tpl" aria-label="Modèle du nouveau protocole">
+                <option value="cookie">Cookie TTS (récompense)</option>
+                <option value="tts">TTS par commande (!tts)</option>
+                <option value="empty">Protocole vide</option>
+              </select>
+              <button class="primary btn-sm" id="new-proto">+ Nouveau protocole</button>
+            </div>
+
+            <form class="editor" id="editor" hidden>
+              <div class="grid2">
+                <div class="field"><label for="e-name">Nom</label><input id="e-name" maxlength="40" required /></div>
+                <div class="field"><label for="e-trigger">Déclencheur</label>
+                  <select id="e-trigger">
+                    <option value="reward">Récompense de points de chaîne (avec texte)</option>
+                    <option value="command">Commande du chat</option>
+                    <option value="users">Messages de certaines personnes</option>
+                  </select>
+                </div>
+              </div>
+              <div id="t-reward" class="stack" style="gap:8px">
+                <div class="btn-row"><span class="hint" id="reward-state"></span><button type="button" class="btn-sm" id="reward-link">🎯 Lier la récompense</button></div>
+                <div class="capture" id="capture" hidden>En attente : <b>utilise la récompense maintenant sur ta chaîne</b>, en tapant un texte. Le K-OS la reconnaîtra.<button type="button" class="btn-sm" id="capture-cancel" style="margin-left:10px">Annuler</button></div>
+              </div>
+              <div id="t-command" class="grid2" hidden>
+                <div class="field"><label for="e-cmd">Commande</label><input id="e-cmd" placeholder="!tts" /></div>
+                <div class="field"><label for="e-who">Qui peut l'utiliser</label>
+                  <select id="e-who"><option value="broadcaster">Moi seulement</option><option value="mods">Modérateurs</option><option value="vip">VIP et modos</option><option value="subs">Abonnés, VIP, modos</option><option value="all">Tout le monde</option></select>
+                </div>
+              </div>
+              <div id="t-users" class="field" hidden><label for="e-users">Pseudos (séparés par des virgules)</label><input id="e-users" placeholder="ximieart, autre_pseudo" /></div>
+              <div class="grid2">
+                <div class="field"><label for="e-cooldown">Délai entre deux déclenchements (s)</label><input id="e-cooldown" type="number" min="0" max="3600" /></div>
+                <div class="field"><label for="e-max">Longueur max. du message lu</label><input id="e-max" type="number" min="10" max="500" /></div>
+              </div>
+              <div class="field"><span class="field-label">Étapes</span><div class="steps" id="steps"></div></div>
+              <div class="btn-row">
+                <select id="add-step" aria-label="Étape à ajouter"></select>
+                <button type="button" class="btn-sm" id="add-step-btn">+ Ajouter l'étape</button>
+              </div>
+              <div class="btn-row">
+                <button type="submit" class="primary">Enregistrer</button>
+                <button type="button" id="e-cancel">Annuler</button>
+                <span class="feedback push" id="e-fb" aria-live="polite"></span>
+              </div>
+            </form>
+          </section>
+
+          <section class="panel">
+            <h4>Filtre des messages</h4>
+            <div class="field"><label for="banned">Mots remplacés par « [DONNÉES CORROMPUES] » (un par ligne)</label><textarea id="banned" class="mono" rows="4"></textarea></div>
+            <p class="hint">Les liens sont toujours remplacés par « lien ». Chaque protocole coupe aussi les messages trop longs.</p>
+            <div class="btn-row"><button class="btn-sm" id="banned-save">Enregistrer le filtre</button><span class="feedback" id="banned-fb"></span></div>
+          </section>
+        </div>
+
+        <div class="stack">
+          <section class="panel">
+            <h4>Moteur</h4>
+            <div class="stack" style="gap:12px">
+              <div class="warn" id="edge-warn" hidden>Ce navigateur n'a pas les voix naturelles « Online (Natural) ». Ouvre cette page dans <b>Microsoft Edge</b> pour avoir la voix Henri, comme avec SAMMI.</div>
+              <div class="field"><label for="chan">Ta chaîne Twitch</label><div class="chan"><input id="chan" placeholder="kashiro143" autocomplete="off" /><button class="btn-sm" id="chan-save">Connecter</button></div></div>
+              <div class="status-row"><span class="pill" id="chat-pill">chat : —</span><span class="pill" id="voice-pill">voix : —</span></div>
+              <div class="field"><div class="field-row"><label class="field-label" for="vol">Volume de la voix</label><output id="vol-out"></output></div><input type="range" id="vol" min="0" max="100" step="5" value="100" /></div>
+              <div class="btn-row"><button id="pause">⏸ Mettre en pause</button><button class="danger push" id="stop">■ Tout couper</button></div>
+              <div class="field"><span class="field-label">File d'attente</span><div class="queue" id="queue"><span class="hint">Vide.</span></div></div>
+            </div>
+          </section>
+
+          <section class="panel">
+            <h4>Tester</h4>
+            <div class="stack" style="gap:10px">
+              <select id="test-proto" aria-label="Protocole à tester"></select>
+              <div class="test-row"><input id="test-text" value="Ceci est un test du K-OS, le virus Kashiro vous salue." aria-label="Texte de test" /><button class="primary btn-sm" id="test-go">▶ Tester</button></div>
+              <p class="hint">Le test joue la mise en scène sur ton overlay OBS, comme une vraie récompense.</p>
+            </div>
+          </section>
+
+          <section class="panel">
+            <h4>Journal</h4>
+            <div class="log" id="log"></div>
+          </section>
+        </div>
+      </div>
+    </main>
+    <script type="module" src="/src/pages/protocoles.ts"></script>
+  </body>
+</html>

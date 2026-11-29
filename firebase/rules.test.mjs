@@ -465,6 +465,13 @@ describe("protocoles (automatisations) et scène", () => {
     await assertSucceeds(db.ref("relog/stage/Reindal").update({ phase: "speak", text: "salut", who: "viewer", caption: true }));
     await assertFails(db.ref("relog/stage/Reindal").update({ phase: "danse" }));
     await assertFails(db.ref("relog/stage/Reindal").update({ flip: "oui" }));
+    // Timeline (studio et mode simple traduit) : copie de la timeline, reprise, pause voix.
+    const tl = { length: 3000, layers: [{ id: "l0", kind: "avatar", src: "cookie-sub", width: 700, keys: [{ t: 0, x: 400, y: 900, scale: 1, rot: 0, opacity: 1, ease: "back" }] }], actions: [{ id: "a0", t: 900, type: "speak", text: "{message}" }] };
+    await assertSucceeds(db.ref("relog/stage/Reindal").set({ seq: 2, phase: "timeline", ts: TS, tl, seg: { from: 0, at: TS }, hold: false }));
+    await assertSucceeds(db.ref("relog/stage/Reindal").update({ hold: true, seg: { from: 900, at: TS }, text: "salut", who: "viewer", caption: true }));
+    await assertFails(db.ref("relog/stage/Reindal").update({ seg: { from: "début", at: TS } }));
+    await assertFails(db.ref("relog/stage/Reindal").update({ seg: { from: 0 } }));
+    await assertFails(db.ref("relog/stage/Reindal").update({ hold: "oui" }));
     await assertFails(db.ref("relog/stage/Titou").set({ seq: 1, phase: "in", ts: TS }));
     await assertSucceeds(anon().ref("relog/stage/Reindal").get());
     await assertSucceeds(db.ref("registry/users/Reindal/twitch").set("reindal_test"));

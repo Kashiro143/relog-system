@@ -1,7 +1,8 @@
 import { ref, set, update, remove, serverTimestamp } from "firebase/database";
 import { db } from "../firebase";
 import type { ChatMessage } from "../twitch/chat";
-import { fill, type Protocol, type Step, type Who } from "./model";
+import { fill, type Protocol, type Who } from "./model";
+import { normalizeTimeline, stepsToTimeline, type Timeline, type TlAction } from "./timeline";
 
 // Moteur des protocoles : reçoit les messages du chat, trouve les protocoles
 // déclenchés, les met en file (un à la fois), lit la voix dans CE navigateur
@@ -43,7 +44,7 @@ export class ProtocolEngine {
   private running: Job | null = null;
   private lastRun = new Map<string, number>();
   private runToken = 0;
-  private seq = 0;
+  private seq = Date.now() % 1e9;
   private stageRef;
   /** Prochaine récompense avec texte reçue : sert à lier un protocole à sa récompense. */
   captureReward: ((rewardId: string, sample: ChatMessage) => void) | null = null;
@@ -119,11 +120,8 @@ export class ProtocolEngine {
     const token = ++this.runToken;
     this.log("run", `▶ ${job.protocol.name} · ${job.user}`);
     try {
-      for (const step of job.protocol.steps) {
-        if (token !== this.runToken) return;
-        await this.runStep(step, job, token);
-      }
-      this.log("done", `✓ ${job.protocol.name} terminé`);
+      await this.playTimeline(this.buildTimeline(job), job, token);
+      if (token === this.runToken) this.log("done", `✓ ${job.protocol.name} terminé`);
     } catch (e) {
       this.log("error", `Erreur dans « ${job.protocol.name} » : ${(e as Error).message}`);
     } finally {
@@ -135,41 +133,45 @@ export class ProtocolEngine {
     }
   }
 
-  private async runStep(step: Step, job: Job, token: number) {
-    switch (step.type) {
-      case "wait":
-        return sleep(step.ms);
-      case "avatar-in":
-        await set(this.stageRef, {
-          seq: ++this.seq,
-          phase: "in",
-          ts: serverTimestamp(),
-          avatar: step.avatar,
-          x: step.x,
-          y: step.y,
-          scale: step.scale,
-          smoke: step.smoke,
-          flip: step.flip !== false,
-        });
-        return sleep(900);
-      case "speak": {
-        const text = fill(step.text, { message: job.message, user: job.user });
-        if (!text.trim()) return;
-        await update(this.stageRef, { phase: "speak", text: text.slice(0, 500), who: job.user.slice(0, 40), caption: step.caption }).catch(() => {});
-        await this.say(text, step, token);
-        if (token === this.runToken) await update(this.stageRef, { phase: "idle" }).catch(() => {});
-        return;
-      }
-      case "avatar-out":
-        await update(this.stageRef, { phase: "out", smoke: step.smoke }).catch(() => {});
-        await sleep(1100);
-        if (token === this.runToken) await remove(this.stageRef).catch(() => {});
-        return;
+  /** Tout protocole devient une timeline : le mode simple est traduit ici. */
+  private buildTimeline(job: Job): Timeline {
+    const p = job.protocol;
+    const tl = p.mode === "timeline" ? normalizeTimeline(p.timeline) : stepsToTimeline(p.steps);
+    const vars = { message: job.message, user: job.user };
+    for (const l of tl.layers) if (l.text) l.text = fill(l.text, vars).slice(0, 500);
+    for (const a of tl.actions) if (a.type === "speak") a.text = fill(a.text, vars);
+    return tl;
+  }
+
+  /**
+   * Publie la timeline pour l'overlay et joue les voix à leur instant : chaque
+   * « parler » suspend la timeline (hold) jusqu'à la fin de la voix.
+   */
+  private async playTimeline(tl: Timeline, job: Job, token: number) {
+    await set(this.stageRef, { seq: ++this.seq, phase: "timeline", ts: serverTimestamp(), tl: JSON.parse(JSON.stringify(tl)), seg: { from: 0, at: serverTimestamp() }, hold: false });
+    let cur = 0;
+    for (const a of tl.actions) {
+      if (token !== this.runToken) return;
+      if (a.type !== "speak") continue;
+      await sleep(Math.max(0, a.t - cur));
+      cur = a.t;
+      if (token !== this.runToken) return;
+      await this.speakAction(a, job, token);
     }
+    await sleep(Math.max(0, tl.length - cur) + 300);
+    if (token === this.runToken) await remove(this.stageRef).catch(() => {});
+  }
+
+  private async speakAction(a: Extract<TlAction, { type: "speak" }>, job: Job, token: number) {
+    const text = a.text.trim();
+    if (!text) return;
+    await update(this.stageRef, { hold: true, seg: { from: a.t, at: serverTimestamp() }, text: text.slice(0, 500), who: job.user.slice(0, 40), caption: a.caption }).catch(() => {});
+    await this.say(text, a, token);
+    if (token === this.runToken) await update(this.stageRef, { hold: false, seg: { from: a.t, at: serverTimestamp() } }).catch(() => {});
   }
 
   /** Lit le texte et attend la fin réelle de la voix (avec une limite de sécurité). */
-  private say(text: string, step: Extract<Step, { type: "speak" }>, token: number): Promise<void> {
+  private say(text: string, step: { voice: string; rate: number; pitch: number }, token: number): Promise<void> {
     return new Promise((resolve) => {
       if (!("speechSynthesis" in window)) {
         this.log("error", "Ce navigateur ne sait pas lire à voix haute.");

@@ -35,6 +35,10 @@ export interface Protocol {
   cooldown: number;
   /** Longueur maximale du message lu (caractères). */
   maxChars: number;
+  /** « steps » (liste simple, par défaut) ou « timeline » (studio). */
+  mode?: "steps" | "timeline";
+  /** Timeline du studio (mode « timeline »). */
+  timeline?: unknown;
 }
 
 /** Avatars disponibles : image bouche fermée + bouche ouverte (1425 × 1425). */

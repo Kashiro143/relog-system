@@ -527,7 +527,7 @@
             ".validate": "newData.isNumber()"
           },
           "phase": {
-            ".validate": "newData.val() == 'in' || newData.val() == 'speak' || newData.val() == 'idle' || newData.val() == 'out'"
+            ".validate": "newData.val() == 'in' || newData.val() == 'speak' || newData.val() == 'idle' || newData.val() == 'out' || newData.val() == 'timeline'"
           },
           "ts": {
             ".validate": "newData.isNumber() && newData.val() <= now"
@@ -554,6 +554,18 @@
             ".validate": "newData.isBoolean()"
           },
           "caption": {
+            ".validate": "newData.isBoolean()"
+          },
+          "tl": {
+            ".validate": "newData.hasChildren()"
+          },
+          "seg": {
+            ".validate": "newData.hasChildren(['from', 'at'])",
+            "from": { ".validate": "newData.isNumber() && newData.val() >= 0" },
+            "at": { ".validate": "newData.isNumber() && newData.val() <= now" },
+            "$other": { ".validate": false }
+          },
+          "hold": {
             ".validate": "newData.isBoolean()"
           },
           "flip": {

@@ -653,3 +653,17 @@ describe("K-NET (réseau du collectif)", () => {
     await assertFails(r.ref("relog/knet/settings/Titou/overlay").set(false));
   });
 });
+
+describe("disposition de l'overlay", () => {
+  test("chacun place ses blocs ; l'overlay lit sans compte", async () => {
+    const r = as("r", REINDAL);
+    await assertSucceeds(r.ref("relog/layout/Reindal/principal/knet").set({ x: 1400, y: 90, w: 470, h: 700, s: 1 }));
+    await assertSucceeds(r.ref("relog/layout/Reindal/bureau/signal").set({ x: 0, y: 600, w: 1300, h: 400, s: 0.8, hidden: true }));
+    await assertFails(r.ref("relog/layout/Reindal/principal/knet").set({ x: 1400, y: 90, w: 5000, h: 700, s: 1 }));
+    await assertFails(r.ref("relog/layout/Reindal/principal/knet").set({ x: 1400, y: 90, w: 470, h: 700, s: 1, couleur: "rouge" }));
+    await assertFails(r.ref("relog/layout/Reindal/Mauvais Profil/knet").set({ x: 0, y: 0, w: 470, h: 700, s: 1 }));
+    await assertFails(r.ref("relog/layout/Titou/principal/knet").set({ x: 0, y: 0, w: 470, h: 700, s: 1 }));
+    await assertFails(anon().ref("relog/layout/Reindal/principal/knet").set({ x: 0, y: 0, w: 470, h: 700, s: 1 }));
+    await assertSucceeds(anon().ref("relog/layout/Reindal/principal").get());
+  });
+});

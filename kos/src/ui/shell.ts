@@ -116,6 +116,7 @@ export function mountShell(member: Member, onSignOut: () => void) {
     <div class="links">
       ${link({ page: "index", href: "", icon: "🏠", label: "Accueil", title: "Accueil et liens OBS" })}
       ${me ? link({ page: "obs", href: "obs.html", icon: "🧩", label: "Installer OBS", title: "Ajouter le K-OS dans tes scènes OBS automatiquement" }) : ""}
+      ${me ? link({ page: "disposition", href: "disposition.html", icon: "🧭", label: "Disposition", title: "Placer chaque bloc de l'overlay (K-NET, Terminal, GIF) sur ton stream" }) : ""}
       <span class="sep"></span><span class="grp">Re:log</span>
       ${reLog.map(link).join("")}
       ${owner.length ? `<span class="sep"></span><span class="grp">Gestion</span>${owner.map(link).join("")}` : ""}

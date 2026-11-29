@@ -107,6 +107,39 @@
       }
     },
     "relog": {
+      "layout": {
+        "$actor": {
+          ".read": true,
+          ".write": "auth != null && auth.token.email_verified == true && root.child('auth/invites').child(auth.token.email.toLowerCase().replace('.', ',')).child('actorId').val() == $actor",
+          "$profile": {
+            ".validate": "$profile.matches(/^[a-z0-9_-]{1,20}$/)",
+            "$block": {
+              ".validate": "$block.matches(/^[a-z0-9_-]{1,20}$/) && newData.hasChildren(['x', 'y', 'w', 'h', 's'])",
+              "x": {
+                ".validate": "newData.isNumber() && newData.val() >= -1920 && newData.val() <= 1920"
+              },
+              "y": {
+                ".validate": "newData.isNumber() && newData.val() >= -1080 && newData.val() <= 1080"
+              },
+              "w": {
+                ".validate": "newData.isNumber() && newData.val() >= 40 && newData.val() <= 1920"
+              },
+              "h": {
+                ".validate": "newData.isNumber() && newData.val() >= 40 && newData.val() <= 1080"
+              },
+              "s": {
+                ".validate": "newData.isNumber() && newData.val() >= 0.3 && newData.val() <= 3"
+              },
+              "hidden": {
+                ".validate": "newData.isBoolean()"
+              },
+              "$other": {
+                ".validate": false
+              }
+            }
+          }
+        }
+      },
       "overlay": {
         ".read": true,
         "$actor": {

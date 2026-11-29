@@ -5,11 +5,14 @@ import { mountGifDisplay } from "../relog/gifDisplay";
 import { mountRoomDisplay } from "../relog/roomDisplay";
 import { mountStage } from "../relog/stage";
 import { mountKnetDisplay } from "../knet/knetDisplay";
+import { mountLayout } from "../layout/layout";
 
 const container = document.getElementById("module-container") as HTMLIFrameElement;
 // ?module=0 : le module (ex. équipe PokeMMO) est affiché par sa propre source OBS (module.html).
-const withModule = new URLSearchParams(location.search).get("module") !== "0";
-const kernel = new Kernel("overlay", { container, modules: withModule });
+const params = new URLSearchParams(location.search);
+const withModule = params.get("module") !== "0";
+// ?preview=1 : aperçu dans la page Disposition, ne signale pas la présence du membre.
+const kernel = new Kernel("overlay", { container, modules: withModule, presence: params.get("preview") !== "1" });
 
 if (kernel.actorId) {
   const collective = document.getElementById("collective-layer")!;
@@ -18,6 +21,12 @@ if (kernel.actorId) {
   mountStage(document.getElementById("stage-layer")!, kernel.actorId);
   mountKnetDisplay(document.getElementById("knet-layer")!, kernel.actorId);
   const gifs = mountGifDisplay(document.getElementById("gif-layer")!, kernel.actorId);
+  // Position de chaque bloc selon la disposition du profil (?disp=…), réglée dans disposition.html.
+  mountLayout(kernel.actorId, {
+    knet: document.getElementById("knet-layer"),
+    signal: document.getElementById("signal-layer"),
+    gifs: document.getElementById("gif-layer"),
+  });
   watchMuted(kernel.actorId, (muted) => {
     collective.style.display = muted ? "none" : "";
     gifs.setMuted(muted);

@@ -6,7 +6,7 @@ import { pinnedOf, trending, watchPosts, watchSettings, DEFAULT_SETTINGS, type K
 // Sobre par défaut : il disparaît quand personne n'a posté depuis 5 minutes.
 
 const STYLE = `
-.knet-ov { position: absolute; right: 36px; top: 96px; width: 470px; display: grid; gap: 10px; font: 500 19px/1.35 "Inter", "Segoe UI", sans-serif; color: #eef2ff; transition: opacity .5s, transform .5s; }
+.knet-ov { position: absolute; left: 0; top: 0; width: 100%; max-height: 100%; overflow: hidden; align-content: start; display: grid; gap: 10px; font: 500 19px/1.35 "Inter", "Segoe UI", sans-serif; color: #eef2ff; transition: opacity .5s, transform .5s; }
 .knet-ov.off { opacity: 0; transform: translateX(30px); }
 .knet-ov .hd { display: flex; align-items: center; gap: 12px; }
 .knet-ov .hd b { background: #000; color: #fff; font: 400 15px "MADE Outer Sans Alt", "Michroma", sans-serif; letter-spacing: 4px; padding: 6px 14px; }

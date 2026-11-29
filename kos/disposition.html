@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>K-OS // DISPOSITION</title>
+    <link rel="stylesheet" href="/src/theme.css" />
+    <style>
+      .page { max-width: 1500px; }
+      .layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 22px; align-items: start; }
+      @media (max-width: 1100px) { .layout { grid-template-columns: 1fr; } }
+      .stack { display: grid; gap: 16px; }
+      .bar { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; }
+      .seg { display: inline-flex; gap: 2px; padding: 3px; background: rgba(0, 0, 0, 0.4); border: 1px solid var(--border); }
+      .seg button { padding: 6px 12px; font-size: 12px; border: 0; background: transparent; box-shadow: none; }
+      .seg button.on { background: var(--accent-low); color: #fff; box-shadow: inset 0 -2px 0 var(--accent-neon); }
+      .bar .lab { font: 400 10px var(--font-display); letter-spacing: 1.5px; text-transform: uppercase; color: var(--text-dim); }
+
+      /* Scène 1920 × 1080 mise à l'échelle */
+      .stage-wrap { position: relative; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; background: #070b2a; border: 1px solid var(--border-strong); user-select: none; touch-action: none; }
+      .stage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; background:
+        linear-gradient(rgba(140, 165, 255, 0.07) 1px, transparent 1px) 0 0 / 120px 120px,
+        linear-gradient(90deg, rgba(140, 165, 255, 0.07) 1px, transparent 1px) 0 0 / 120px 120px,
+        radial-gradient(120% 90% at 20% 10%, #1b2a5a, #070b2a 70%); }
+      /* Même color-scheme que la page de l'overlay, sinon Chrome lui met un fond blanc opaque. */
+      .stage iframe { position: absolute; inset: 0; width: 1920px; height: 1080px; border: 0; pointer-events: none; background: transparent; color-scheme: normal; }
+      .stage iframe[hidden] { display: none; }
+      .safe { position: absolute; inset: 36px; border: 2px dashed rgba(255, 255, 255, 0.12); pointer-events: none; }
+      .ghost { position: absolute; border: 3px dashed rgba(255, 204, 51, 0.55); background: rgba(255, 204, 51, 0.06); pointer-events: none; }
+      .ghost b { position: absolute; left: 10px; top: 8px; font: 600 22px var(--font-mono); color: rgba(255, 204, 51, 0.8); }
+      .blk { position: absolute; border: 3px solid var(--c); background: rgba(var(--crgb), 0.12); cursor: grab; }
+      .blk.sel { box-shadow: 0 0 0 3px #fff, 0 0 30px rgba(var(--crgb), 0.6); z-index: 5; }
+      .blk.drag { cursor: grabbing; }
+      .blk.bad { border-style: dashed; background: rgba(255, 84, 112, 0.18); border-color: var(--status-offline); }
+      .blk.off { opacity: 0.35; border-style: dotted; }
+      .blk .tag { position: absolute; left: calc(-3px + var(--tx, 0px)); top: -40px; padding: 6px 14px; background: var(--c); color: #00102a; font: 400 20px var(--font-display); letter-spacing: 2px; white-space: nowrap; }
+      .blk .dim { position: absolute; right: 8px; bottom: 6px; font: 600 18px var(--font-mono); color: #fff; text-shadow: 0 0 4px #000; }
+      .blk.full .tag { top: calc(10px + var(--ty, 0px)); left: calc(10px + var(--tx, 0px)); }
+      .blk .rs { position: absolute; right: -14px; bottom: -14px; width: 28px; height: 28px; background: #fff; border: 4px solid var(--c); cursor: nwse-resize; }
+      .guide { position: absolute; background: #ff5fd2; pointer-events: none; z-index: 9; }
+      .guide.v { width: 2px; top: 0; bottom: 0; }
+      .guide.h { height: 2px; left: 0; right: 0; }
+
+      /* Liste des blocs */
+      .blist { display: grid; gap: 8px; }
+      .brow { display: grid; gap: 8px; padding: 10px 12px; background: var(--panel-bg-alt); border-left: 3px solid var(--c); cursor: pointer; }
+      .brow.sel { background: rgba(var(--crgb), 0.14); }
+      .brow .top { display: flex; align-items: center; gap: 8px; }
+      .brow .top b { font-size: 14px; }
+      .brow .top .push { margin-left: auto; display: flex; gap: 4px; }
+      .brow small { color: var(--text-dim); font-size: 12px; }
+      .brow .warn { color: #ff8297; font-size: 12px; }
+      .nums { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+      .nums label { display: grid; gap: 2px; font: 10px var(--font-mono); color: var(--text-dim); }
+      .nums input { width: 100%; font: 12px var(--font-mono); padding: 4px 6px; }
+      .scale { display: flex; align-items: center; gap: 8px; font: 12px var(--font-mono); color: var(--text-dim); }
+      .scale input { flex: 1; }
+      .url { display: flex; gap: 6px; }
+      .url input { flex: 1; min-width: 0; font: 11px var(--font-mono); }
+    </style>
+  </head>
+  <body>
+    <main class="page">
+      <header class="page-head">
+        <h1>🧭 Disposition de l'overlay</h1>
+        <p>Fais glisser chaque bloc là où tu le veux sur ton stream, et tire le coin blanc pour le redimensionner. Les bords s'aimantent entre eux. Ton OBS se met à jour en direct.</p>
+      </header>
+
+      <div class="layout">
+        <div class="stack">
+          <div class="bar">
+            <span class="lab">Profil</span><div class="seg" id="profiles"></div>
+            <span class="lab">Repère</span><div class="seg" id="ghosts"></div>
+            <label class="check"><input type="checkbox" id="live" checked /> Aperçu en direct</label>
+            <label class="check"><input type="checkbox" id="snap" checked /> Aimanter</label>
+          </div>
+          <div class="stage-wrap" id="wrap"><div class="stage" id="stage"><iframe id="preview" title="Aperçu de ton overlay"></iframe><div class="safe"></div></div></div>
+          <p class="hint" id="profile-hint" style="margin:0"></p>
+        </div>
+
+        <div class="stack">
+          <section class="panel">
+            <h4>Blocs</h4>
+            <div class="blist" id="blist"></div>
+            <div class="btn-row" style="margin-top:12px"><button class="btn-sm" id="reset-all">Tout remettre par défaut</button></div>
+          </section>
+          <section class="panel">
+            <h4>Adresse de la source</h4>
+            <p class="hint" style="margin:0 0 8px" id="url-hint"></p>
+            <div class="url"><input id="url" readonly /><button class="btn-sm" id="url-copy">Copier</button></div>
+          </section>
+        </div>
+      </div>
+    </main>
+    <script type="module" src="/src/pages/disposition.ts"></script>
+  </body>
+</html>

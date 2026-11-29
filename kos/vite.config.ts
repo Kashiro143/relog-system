@@ -19,6 +19,7 @@ export default defineConfig({
         compte: resolve(root, "compte.html"),
         protocoles: resolve(root, "protocoles.html"),
         rejoindre: resolve(root, "rejoindre.html"),
+        disposition: resolve(root, "disposition.html"),
         knet: resolve(root, "knet.html"),
         net: resolve(root, "net.html"),
         player: resolve(root, "player.html"),

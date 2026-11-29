@@ -74,7 +74,8 @@ const state = {
   gif: null as GifMedia | null,
   selectedItem: null as string | null,
 };
-const undoStack: string[] = [];
+/** Chaque entrée : les chemins créés par un geste (un long trait = plusieurs segments). */
+const undoStack: string[][] = [];
 
 const myColor = () => actors[me!]?.color || "#00d4ff";
 const myName = () => actors[me!]?.name || me!;
@@ -274,7 +275,7 @@ function renderTools() {
 function renderHint() {
   const hints: Record<Tool, string> = {
     pen: "Dessine sur le tableau : chaque participant le voit sur son stream.",
-    shape: "Clique-glisse pour tracer la forme choisie (flèche, ligne, rectangle, cercle).",
+    shape: "Clique-glisse pour tracer la forme choisie. Maj : carré / cercle parfaits, lignes calées tous les 15°.",
     eraser: "Passe la gomme sur ce que tu veux effacer (traits, formes, textes, GIF de tout le monde).",
     laser: "Maintiens le clic pour pointer : rien n'est conservé.",
     text: "Clique où écrire, tape ton texte puis Entrée.",
@@ -317,8 +318,11 @@ $("fades").addEventListener("click", (e) => {
 
 const currentColor = () => state.color || myColor();
 
+/** Rectangle de la scène, gardé pendant un geste (évite un recalcul de mise en page par point). */
+let gestureRect: DOMRect | null = null;
+
 function toBoard(e: PointerEvent | MouseEvent) {
-  const r = stage.getBoundingClientRect();
+  const r = gestureRect ?? stage.getBoundingClientRect();
   return {
     x: Math.max(0, Math.min(SCALE, Math.round(((e.clientX - r.left) / r.width) * SCALE))),
     y: Math.max(0, Math.min(SCALE, Math.round(((e.clientY - r.top) / r.height) * SCALE))),
@@ -327,20 +331,27 @@ function toBoard(e: PointerEvent | MouseEvent) {
 
 // --- Stylo ---
 
-let drawing: { id: string; points: number[]; flushTimer: ReturnType<typeof setTimeout> | null } | null = null;
+let drawing: { id: string; grp: string; points: number[]; flushTimer: ReturnType<typeof setTimeout> | null; tail: number[] } | null = null;
 
 function localStroke(): Stroke | null {
   if (!drawing) return null;
-  return { id: drawing.id, by: me!, color: currentColor(), width: SIZES.pen[state.size], points: drawing.points, fade: state.fade, done: false };
+  // La queue prédite (où le stylet va être) n'est qu'affichée, jamais envoyée.
+  const points = drawing.tail.length ? [...drawing.points, ...drawing.tail] : drawing.points;
+  return { id: drawing.id, by: me!, color: currentColor(), width: SIZES.pen[state.size], points, fade: state.fade, done: false };
 }
 
-function beginStroke(x: number, y: number) {
+/** Écart minimal entre deux points enregistrés, en pixels à l'écran : précis sans alourdir. */
+const MIN_STEP_PX = 1.5;
+
+function beginStroke(x: number, y: number, continueGroup = false) {
   const id = newStrokeId(myRoom!);
-  drawing = { id, points: [x, y], flushTimer: null };
-  startStroke(myRoom!, id, { by: me!, color: currentColor(), width: SIZES.pen[state.size], points: [x, y], fade: state.fade }).catch(() =>
+  const grp = continueGroup && drawing ? drawing.grp : id;
+  drawing = { id, grp, points: [x, y], flushTimer: null, tail: [] };
+  startStroke(myRoom!, id, { by: me!, color: currentColor(), width: SIZES.pen[state.size], points: [x, y], fade: state.fade, ...(grp !== id ? { grp } : {}) }).catch(() =>
     showError("Transmission refusée : rejoins d'abord ce salon."),
   );
-  undoStack.push(`strokes/${id}`);
+  if (continueGroup && undoStack.length) undoStack[undoStack.length - 1].push(`strokes/${id}`);
+  else undoStack.push([`strokes/${id}`]);
   view.setLocalStroke(localStroke());
 }
 
@@ -353,18 +364,18 @@ function flushStroke() {
 function addPoint(x: number, y: number) {
   if (!drawing) return;
   const p = drawing.points;
-  const dx = x - p[p.length - 2], dy = y - p[p.length - 1];
-  if (dx * dx + dy * dy < 400) return; // ~0,2 % de la largeur : évite les points inutiles
+  const r = gestureRect ?? stage.getBoundingClientRect();
+  const dx = ((x - p[p.length - 2]) / SCALE) * r.width, dy = ((y - p[p.length - 1]) / SCALE) * r.height;
+  if (dx * dx + dy * dy < MIN_STEP_PX * MIN_STEP_PX) return;
   p.push(x, y);
   if (pointsLength(p) > MAX_POINTS_CHARS) {
-    // Trait trop long : on le termine et on enchaîne sur un nouveau, sans coupure visible.
+    // Trait trop long : on termine ce segment et on enchaîne sur un nouveau, sans coupure visible.
     const last = p.slice(-2);
     finishStroke(myRoom!, drawing.id, p).catch(() => {});
     if (drawing.flushTimer) clearTimeout(drawing.flushTimer);
-    beginStroke(last[0], last[1]);
+    beginStroke(last[0], last[1], true);
     return;
   }
-  view.setLocalStroke(localStroke());
   if (!drawing.flushTimer) drawing.flushTimer = setTimeout(flushStroke, 60);
 }
 
@@ -392,12 +403,41 @@ function beginShape(x: number, y: number) {
   startStroke(myRoom!, id, { by: me!, color: currentColor(), width: SIZES.pen[state.size], points: shaping.points, fade: state.fade, shape: state.shape }).catch(() =>
     showError("Transmission refusée : rejoins d'abord ce salon."),
   );
-  undoStack.push(`strokes/${id}`);
+  undoStack.push([`strokes/${id}`]);
   view.setLocalStroke(shapeStroke());
 }
 
+/**
+ * Maj enfoncée : carré / cercle parfaits, lignes et flèches calées tous les 15°.
+ * Calcul en pixels, la scène n'étant pas carrée en unités 0..10000.
+ */
+function constrain(x0: number, y0: number, x: number, y: number): [number, number] {
+  const r = gestureRect ?? stage.getBoundingClientRect();
+  const sx = r.width / SCALE, sy = r.height / SCALE;
+  const dx = (x - x0) * sx, dy = (y - y0) * sy;
+  let ex: number, ey: number;
+  if (state.shape === "rect" || state.shape === "ellipse") {
+    const side = Math.max(Math.abs(dx), Math.abs(dy));
+    ex = Math.sign(dx || 1) * side;
+    ey = Math.sign(dy || 1) * side;
+  } else {
+    const step = Math.PI / 12;
+    const a = Math.round(Math.atan2(dy, dx) / step) * step;
+    const len = Math.hypot(dx, dy);
+    ex = Math.cos(a) * len;
+    ey = Math.sin(a) * len;
+  }
+  const clamp = (v: number) => Math.max(0, Math.min(SCALE, Math.round(v)));
+  return [clamp(x0 + ex / sx), clamp(y0 + ey / sy)];
+}
+
+let shiftDown = false;
+let lastShapePos: [number, number] | null = null;
+
 function moveShape(x: number, y: number) {
   if (!shaping) return;
+  lastShapePos = [x, y];
+  if (shiftDown) [x, y] = constrain(shaping.points[0], shaping.points[1], x, y);
   shaping.points = [shaping.points[0], shaping.points[1], x, y];
   view.setLocalStroke(shapeStroke());
   if (!shaping.timer)
@@ -412,6 +452,8 @@ function endShape() {
   if (!shaping) return;
   if (shaping.timer) clearTimeout(shaping.timer);
   const [x0, y0, x1, y1] = shaping.points;
+  // Simple clic sans glisser : rien à annuler non plus.
+  if (Math.abs(x1 - x0) + Math.abs(y1 - y0) < 60) undoStack.pop();
   // Simple clic sans glisser : on n'en garde rien.
   if (Math.abs(x1 - x0) + Math.abs(y1 - y0) < 60) removeContent(myRoom!, [`strokes/${shaping.id}`]).catch(() => {});
   else finishStroke(myRoom!, shaping.id, shaping.points).catch(() => {});
@@ -452,6 +494,15 @@ function eraseAt(e: PointerEvent) {
     if (!erased.has(path) && box && e.clientX >= box.left && e.clientX <= box.right && e.clientY >= box.top && e.clientY <= box.bottom) paths.push(path);
   }
   if (!paths.length) return;
+  // Un long trait découpé s'efface d'un coup, tous segments compris.
+  const groups = new Set(paths.filter((p) => p.startsWith("strokes/")).map((p) => {
+    const s = strokes.get(p.slice("strokes/".length));
+    return s?.grp ?? s?.id;
+  }));
+  for (const s of strokes.values()) {
+    const path = `strokes/${s.id}`;
+    if (!erased.has(path) && !paths.includes(path) && groups.has(s.grp ?? s.id)) paths.push(path);
+  }
   paths.forEach((p) => erased.add(p));
   removeContent(myRoom, paths).catch(() => showError("Effacement refusé."));
 }
@@ -500,7 +551,7 @@ function openTextInput(x: number, y: number) {
     if (!text || !myRoom) return;
     try {
       const id = await addItem(myRoom, { type: "text", by: me!, color: currentColor(), x, y, size: SIZES.text[state.size], text, fade: state.fade });
-      undoStack.push(`items/${id}`);
+      undoStack.push([`items/${id}`]);
     } catch {
       showError("Texte refusé.");
     }
@@ -532,7 +583,7 @@ async function placeGif(x: number, y: number) {
   if (!state.gif || !myRoom) return showError("Choisis d'abord un GIF ci-dessous.");
   try {
     const id = await addItem(myRoom, { type: "gif", by: me!, color: currentColor(), x, y, size: SIZES.gif[state.size], url: state.gif.url, sticker: !!state.gif.sticker, fade: state.fade });
-    undoStack.push(`items/${id}`);
+    undoStack.push([`items/${id}`]);
     pushRecent(state.gif);
     picker.refresh();
   } catch {
@@ -544,6 +595,8 @@ async function placeGif(x: number, y: number) {
 
 capture.addEventListener("pointerdown", (e) => {
   if (!myRoom || e.button !== 0) return;
+  gestureRect = stage.getBoundingClientRect();
+  shiftDown = e.shiftKey;
   const { x, y } = toBoard(e);
   if (state.tool === "pen") {
     capture.setPointerCapture(e.pointerId);
@@ -570,6 +623,8 @@ capture.addEventListener("pointerdown", (e) => {
 });
 
 capture.addEventListener("pointermove", (e) => {
+  if (!drawing && !shaping && !erasing && !lasering) return;
+  shiftDown = e.shiftKey;
   const events = e.getCoalescedEvents?.() ?? [e];
   for (const ev of events.length ? events : [e]) {
     const { x, y } = toBoard(ev);
@@ -578,9 +633,27 @@ capture.addEventListener("pointermove", (e) => {
     else if (erasing) eraseAt(ev);
     else if (lasering) moveLaser(x, y);
   }
+  if (drawing) {
+    // Prédiction du navigateur : le trait colle au stylet malgré la latence d'affichage.
+    drawing.tail = (e.getPredictedEvents?.() ?? []).slice(0, 2).flatMap((ev) => {
+      const p = toBoard(ev);
+      return [p.x, p.y];
+    });
+    view.setLocalStroke(localStroke());
+  }
 });
 
+// Maj pressée ou relâchée en plein tracé de forme : on recale tout de suite.
+for (const type of ["keydown", "keyup"] as const)
+  document.addEventListener(type, (e) => {
+    if (e.key !== "Shift" || !shaping || !lastShapePos) return;
+    shiftDown = type === "keydown";
+    moveShape(...lastShapePos);
+  });
+
 const release = () => {
+  gestureRect = null;
+  lastShapePos = null;
   if (drawing) endStroke();
   if (shaping) endShape();
   erasing = false;
@@ -625,7 +698,7 @@ $("view").addEventListener("pointerdown", (e) => {
 });
 
 document.addEventListener("keydown", (e) => {
-  if ((e.target as HTMLElement).closest("input, textarea")) return;
+  if (e.target instanceof Element && e.target.closest("input, textarea, select")) return;
   if ((e.key === "Delete" || e.key === "Backspace") && state.selectedItem && myRoom) {
     removeContent(myRoom, [`items/${state.selectedItem}`]).catch(() => showError("Suppression refusée."));
     state.selectedItem = null;
@@ -641,11 +714,12 @@ document.addEventListener("keydown", (e) => {
 function undo() {
   if (!myRoom) return;
   while (undoStack.length) {
-    const path = undoStack.pop()!;
-    const [kind, id] = path.split("/");
-    const exists = kind === "strokes" ? strokes.has(id) : items.has(id);
-    if (exists) {
-      removeContent(myRoom, [path]).catch(() => {});
+    const alive = undoStack.pop()!.filter((path) => {
+      const [kind, id] = path.split("/");
+      return kind === "strokes" ? strokes.has(id) : items.has(id);
+    });
+    if (alive.length) {
+      removeContent(myRoom, alive).catch(() => {});
       return;
     }
   }

@@ -299,6 +299,10 @@ describe("salons", () => {
     // Tableau blanc : formes et fond du salon.
     await assertSucceeds(db.ref("relog/roomContent/salon/strokes/f1").set({ ...stroke(), pts: "100,100,900,900", shape: "arrow" }));
     await assertFails(db.ref("relog/roomContent/salon/strokes/f2").set({ ...stroke(), shape: "star" }));
+    // Long trait découpé : les segments suivants pointent vers le premier.
+    await assertSucceeds(db.ref("relog/roomContent/salon/strokes/g2").set({ ...stroke(), grp: "f1" }));
+    await assertFails(db.ref("relog/roomContent/salon/strokes/g3").set({ ...stroke(), grp: 42 }));
+    await assertFails(db.ref("relog/roomContent/salon/strokes/g4").set({ ...stroke(), grp: "x".repeat(65) }));
     await assertSucceeds(db.ref("relog/roomContent/salon/board").set("paper"));
     await assertFails(db.ref("relog/roomContent/salon/board").set("rainbow"));
     await assertSucceeds(db.ref("relog/roomContent/salon/strokes/k1").remove()); // gomme : efface aussi le trait d'un autre

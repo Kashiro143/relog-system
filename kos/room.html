@@ -51,7 +51,7 @@
       .screen-badge { position: absolute; left: 10px; bottom: 10px; z-index: 6; padding: 4px 10px; border-radius: 999px; background: rgba(0,0,0,0.75); border: 1px solid var(--accent-neon); color: var(--accent-neon); font-size: 12px; font-weight: 600; pointer-events: none; }
       .screen-badge[hidden] { display: none; }
       #view { position: absolute; inset: 0; }
-      .capture { position: absolute; inset: 0; cursor: crosshair; }
+      .capture { position: absolute; inset: 0; cursor: crosshair; touch-action: none; }
       .capture.laser { cursor: none; }
       .capture.text { cursor: text; }
       .capture.off { pointer-events: none; }
@@ -108,7 +108,7 @@
           <div class="toolbar">
             <div class="group" id="tools">
               <button data-tool="pen" title="Dessiner à main levée">✏️ Stylo</button>
-              <button data-tool="shape" title="Flèche, ligne, rectangle ou cercle : clique-glisse">⬚ Formes</button>
+              <button data-tool="shape" title="Flèche, ligne, rectangle ou cercle : clique-glisse (Maj pour une forme parfaite)">⬚ Formes</button>
               <button data-tool="eraser" title="Passe sur un trait, une forme, un texte ou un GIF pour l'effacer">🧽 Gomme</button>
               <button data-tool="laser" title="Pointer sans laisser de trace">◉ Laser</button>
               <button data-tool="text" title="Cliquer pour écrire">T Texte</button>

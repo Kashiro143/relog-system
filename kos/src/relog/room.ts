@@ -26,8 +26,11 @@ import { serverNow } from "./serverTime";
 // Coordonnées 0..10000 sur les deux axes : indépendantes de la résolution.
 
 export const SCALE = 10000;
-/** Au-delà, le trait en cours est découpé (limite d'écriture par trait). */
-export const MAX_POINTS_CHARS = 18000;
+/**
+ * Au-delà, le trait en cours est découpé en segments (même "grp") : chaque envoi
+ * renvoie le segment entier, on le garde donc court pour rester fluide.
+ */
+export const MAX_POINTS_CHARS = 6000;
 
 export interface RoomMeta {
   name: string;
@@ -50,6 +53,8 @@ export const BOARDS: { id: Board; label: string }[] = [
 export interface Stroke {
   id: string;
   shape?: Shape;
+  /** Segments d'un même long trait : id du premier segment. */
+  grp?: string;
   by: string;
   color: string;
   /** Épaisseur en pixels sur un écran 1080p. */
@@ -170,7 +175,7 @@ function watchMap<T>(base: DatabaseReference, parse: (id: string, raw: any) => T
 export function watchStrokes(room: string, onChange: (strokes: Map<string, Stroke>) => void): Unsubscribe {
   return watchMap(content(room, "strokes"), (id, r) =>
     r && typeof r.pts === "string"
-      ? { id, by: r.by, color: r.color, width: r.width, points: decodePoints(r.pts), fade: r.fade || 0, end: r.end, done: !!r.done, ...(r.shape ? { shape: r.shape } : {}) }
+      ? { id, by: r.by, color: r.color, width: r.width, points: decodePoints(r.pts), fade: r.fade || 0, end: r.end, done: !!r.done, ...(r.shape ? { shape: r.shape } : {}), ...(typeof r.grp === "string" ? { grp: r.grp } : {}) }
       : null,
   onChange);
 }
@@ -187,9 +192,10 @@ export function watchCursors(room: string, callback: (cursors: Record<string, Cu
 
 export const newStrokeId = (room: string) => push(content(room, "strokes")).key!;
 
-export function startStroke(room: string, id: string, s: Pick<Stroke, "by" | "color" | "width" | "points" | "fade" | "shape">) {
+export function startStroke(room: string, id: string, s: Pick<Stroke, "by" | "color" | "width" | "points" | "fade" | "shape" | "grp">) {
   const record: Record<string, unknown> = { by: s.by, color: s.color, width: s.width, pts: encodePoints(s.points), fade: s.fade, ts: serverTimestamp(), done: false };
   if (s.shape) record.shape = s.shape;
+  if (s.grp) record.grp = s.grp;
   return set(content(room, `strokes/${id}`), record);
 }
 

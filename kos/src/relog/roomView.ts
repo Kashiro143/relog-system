@@ -61,10 +61,17 @@ export function createRoomView(root: HTMLElement, opts: { editable?: boolean } =
   boardLayer.className = "kos-room-board";
   const itemsLayer = document.createElement("div");
   itemsLayer.className = "kos-room-items";
+  // Deux couches : la « fixe » (traits terminés, repeinte seulement quand leur
+  // liste change) et la « vive » (trait en cours, traits des autres en train
+  // d'être tracés, fondus, lasers), repeinte à chaque image mais presque vide.
+  const fixedCanvas = document.createElement("canvas");
+  fixedCanvas.className = "kos-room-canvas";
   const canvas = document.createElement("canvas");
   canvas.className = "kos-room-canvas";
-  root.append(boardLayer, itemsLayer, canvas);
-  const ctx = canvas.getContext("2d")!;
+  root.append(boardLayer, itemsLayer, fixedCanvas, canvas);
+  const fctx = fixedCanvas.getContext("2d")!;
+  // desynchronized : moins de latence entre le stylet et l'écran (page du salon).
+  const ctx = (opts.editable ? canvas.getContext("2d", { desynchronized: true }) : null) ?? canvas.getContext("2d")!;
 
   let strokes = new Map<string, Stroke>();
   let local: Stroke | null = null;
@@ -72,9 +79,16 @@ export function createRoomView(root: HTMLElement, opts: { editable?: boolean } =
   const localCursors = new Map<string, Cursor>();
   const trails = new Map<string, { x: number; y: number; t: number }[]>();
   const itemEls = new Map<string, HTMLElement>();
+  const itemAlpha = new Map<string, number>();
   let items = new Map<string, Item>();
   let w = 0, h = 0, k = 1;
   let frame = 0;
+  /** Traits actuellement peints sur la couche fixe (comparés par référence). */
+  let fixed: Stroke[] = [];
+  let fixedDirty = true;
+  let liveWasEmpty = false;
+  /** Chemins déjà calculés, par trait et par taille de scène. */
+  const paths = new WeakMap<Stroke, { w: number; h: number; line: Path2D; fill?: Path2D }>();
 
   function resize() {
     const dpr = window.devicePixelRatio || 1;
@@ -82,9 +96,13 @@ export function createRoomView(root: HTMLElement, opts: { editable?: boolean } =
     h = root.clientHeight;
     k = h / 1080 || 1;
     root.style.setProperty("--k", String(k));
-    canvas.width = Math.max(1, Math.round(w * dpr));
-    canvas.height = Math.max(1, Math.round(h * dpr));
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    for (const [c, cx] of [[canvas, ctx], [fixedCanvas, fctx]] as const) {
+      c.width = Math.max(1, Math.round(w * dpr));
+      c.height = Math.max(1, Math.round(h * dpr));
+      cx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    fixedDirty = true;
+    liveWasEmpty = false;
     schedule();
   }
   new ResizeObserver(resize).observe(root);
@@ -95,57 +113,61 @@ export function createRoomView(root: HTMLElement, opts: { editable?: boolean } =
   // Les éléments éphémères commencent à s'effacer plus tard : vérification régulière.
   setInterval(schedule, 400);
 
-  function drawStroke(s: Stroke, alpha: number) {
+  function buildPaths(s: Stroke): { line: Path2D; fill?: Path2D } {
+    const cached = paths.get(s);
+    if (cached && cached.w === w && cached.h === h) return cached;
     const p = s.points;
-    if (p.length < 2) return;
     const X = (i: number) => (p[i] / SCALE) * w;
     const Y = (i: number) => (p[i + 1] / SCALE) * h;
-    const color = safeColor(s.color);
-    ctx.globalAlpha = alpha;
-    ctx.strokeStyle = color;
-    ctx.fillStyle = color;
-    ctx.lineWidth = Math.max(1, s.width * k);
-    ctx.lineCap = "round";
-    ctx.lineJoin = "round";
-    ctx.shadowColor = color;
-    ctx.shadowBlur = 6 * k;
-    if (s.shape && p.length >= 4) return drawShape(s.shape, X(0), Y(0), X(p.length - 2), Y(p.length - 2));
-    if (p.length < 4) {
-      ctx.beginPath();
-      ctx.arc(X(0), Y(0), ctx.lineWidth / 2, 0, Math.PI * 2);
-      ctx.fill();
-      return;
+    const line = new Path2D();
+    let fill: Path2D | undefined;
+    if (s.shape && p.length >= 4) {
+      const x0 = X(0), y0 = Y(0), x1 = X(p.length - 2), y1 = Y(p.length - 2);
+      if (s.shape === "rect") line.rect(Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0), Math.abs(y1 - y0));
+      else if (s.shape === "ellipse") line.ellipse((x0 + x1) / 2, (y0 + y1) / 2, Math.abs(x1 - x0) / 2, Math.abs(y1 - y0) / 2, 0, 0, Math.PI * 2);
+      else {
+        line.moveTo(x0, y0);
+        line.lineTo(x1, y1);
+      }
+      if (s.shape === "arrow") {
+        // Pointe proportionnelle à l'épaisseur, jamais plus longue que la flèche.
+        const len = Math.hypot(x1 - x0, y1 - y0);
+        const head = Math.min(len * 0.6, Math.max(14 * k, Math.max(1, s.width * k) * 4));
+        const a = Math.atan2(y1 - y0, x1 - x0);
+        fill = new Path2D();
+        fill.moveTo(x1, y1);
+        fill.lineTo(x1 - head * Math.cos(a - 0.45), y1 - head * Math.sin(a - 0.45));
+        fill.lineTo(x1 - head * Math.cos(a + 0.45), y1 - head * Math.sin(a + 0.45));
+        fill.closePath();
+      }
+    } else if (p.length < 4) {
+      fill = new Path2D();
+      fill.arc(X(0), Y(0), Math.max(1, s.width * k) / 2, 0, Math.PI * 2);
+    } else {
+      line.moveTo(X(0), Y(0));
+      for (let i = 2; i < p.length - 2; i += 2) line.quadraticCurveTo(X(i), Y(i), (X(i) + X(i + 2)) / 2, (Y(i) + Y(i + 2)) / 2);
+      line.lineTo(X(p.length - 2), Y(p.length - 2));
     }
-    ctx.beginPath();
-    ctx.moveTo(X(0), Y(0));
-    for (let i = 2; i < p.length - 2; i += 2) {
-      ctx.quadraticCurveTo(X(i), Y(i), (X(i) + X(i + 2)) / 2, (Y(i) + Y(i + 2)) / 2);
-    }
-    ctx.lineTo(X(p.length - 2), Y(p.length - 2));
-    ctx.stroke();
+    const built = { w, h, line, fill };
+    // Un trait en cours change à chaque image : inutile de le garder.
+    if (s.done) paths.set(s, built);
+    return built;
   }
 
-  function drawShape(shape: NonNullable<Stroke["shape"]>, x0: number, y0: number, x1: number, y1: number) {
-    ctx.beginPath();
-    if (shape === "rect") ctx.rect(Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0), Math.abs(y1 - y0));
-    else if (shape === "ellipse") ctx.ellipse((x0 + x1) / 2, (y0 + y1) / 2, Math.abs(x1 - x0) / 2, Math.abs(y1 - y0) / 2, 0, 0, Math.PI * 2);
-    else {
-      ctx.moveTo(x0, y0);
-      ctx.lineTo(x1, y1);
-    }
-    ctx.stroke();
-    if (shape === "arrow") {
-      // Pointe proportionnelle à l'épaisseur, jamais plus longue que la flèche.
-      const len = Math.hypot(x1 - x0, y1 - y0);
-      const head = Math.min(len * 0.6, Math.max(14 * k, ctx.lineWidth * 4));
-      const a = Math.atan2(y1 - y0, x1 - x0);
-      ctx.beginPath();
-      ctx.moveTo(x1, y1);
-      ctx.lineTo(x1 - head * Math.cos(a - 0.45), y1 - head * Math.sin(a - 0.45));
-      ctx.lineTo(x1 - head * Math.cos(a + 0.45), y1 - head * Math.sin(a + 0.45));
-      ctx.closePath();
-      ctx.fill();
-    }
+  function drawStroke(c: CanvasRenderingContext2D, s: Stroke, alpha: number) {
+    if (s.points.length < 2) return;
+    const { line, fill } = buildPaths(s);
+    const color = safeColor(s.color);
+    c.globalAlpha = alpha;
+    c.strokeStyle = color;
+    c.fillStyle = color;
+    c.lineWidth = Math.max(1, s.width * k);
+    c.lineCap = "round";
+    c.lineJoin = "round";
+    c.shadowColor = color;
+    c.shadowBlur = 6 * k;
+    c.stroke(line);
+    if (fill) c.fill(fill);
   }
 
   function draw() {
@@ -153,33 +175,62 @@ export function createRoomView(root: HTMLElement, opts: { editable?: boolean } =
     const now = serverNow();
     const t = performance.now();
     let again = false;
-    ctx.clearRect(0, 0, w, h);
 
+    // Tri : ce qui ne bouge plus va sur la couche fixe, le reste sur la vive.
+    const nextFixed: Stroke[] = [];
+    const live: [Stroke, number][] = [];
     for (const s of strokes.values()) {
       if (local && s.id === local.id) continue;
       const a = fadeAlpha(s.fade, s.end, s.done, now);
-      if (a > 0) drawStroke(s, a);
-      if (a > 0 && a < 1) again = true;
+      if (a <= 0) continue;
+      if (s.done && a >= 1) nextFixed.push(s);
+      else {
+        live.push([s, a]);
+        if (a < 1) again = true;
+      }
     }
-    if (local) drawStroke(local, 1);
+    if (fixedDirty || nextFixed.length !== fixed.length || nextFixed.some((s, i) => s !== fixed[i])) {
+      // Seulement des traits ajoutés à la fin : on les peint par-dessus, sans tout refaire.
+      const appended = !fixedDirty && nextFixed.length > fixed.length && fixed.every((s, i) => s === nextFixed[i]);
+      if (!appended) fctx.clearRect(0, 0, w, h);
+      for (let i = appended ? fixed.length : 0; i < nextFixed.length; i++) drawStroke(fctx, nextFixed[i], 1);
+      fctx.globalAlpha = 1;
+      fctx.shadowBlur = 0;
+      fixed = nextFixed;
+      fixedDirty = false;
+    }
 
     for (const [id, el] of itemEls) {
       const it = items.get(id);
       if (!it) continue;
       const a = fadeAlpha(it.fade, it.end, true, now);
-      el.style.opacity = String(a);
-      el.style.visibility = a > 0 ? "" : "hidden";
+      if (itemAlpha.get(id) !== a) {
+        itemAlpha.set(id, a);
+        el.style.opacity = String(a);
+        el.style.visibility = a > 0 ? "" : "hidden";
+      }
       if (a > 0 && a < 1) again = true;
     }
 
-    // Lasers : point lumineux + traînée courte, avec le nom.
-    ctx.shadowBlur = 0;
     const all = new Map<string, Cursor>(Object.entries(cursors));
     for (const [id, c] of localCursors) all.set(id, c);
+    const liveEmpty = !live.length && !local && !all.size && !trails.size;
+    if (liveEmpty && liveWasEmpty) {
+      if (again) schedule();
+      return;
+    }
+    liveWasEmpty = liveEmpty;
+    ctx.clearRect(0, 0, w, h);
+    for (const [s, a] of live) drawStroke(ctx, s, a);
+    if (local) drawStroke(ctx, local, 1);
+
+    // Lasers : point lumineux + traînée courte, avec le nom.
+    ctx.shadowBlur = 0;
     for (const [id, c] of all) {
       const fresh = c.on && (localCursors.has(id) || now - c.ts < CURSOR_TTL_MS);
       const trail = trails.get(id) ?? [];
       while (trail.length && t - trail[0].t > TRAIL_MS) trail.shift();
+      if (!trail.length) trails.delete(id);
       if (!fresh && !trail.length) continue;
       again = true;
       const color = safeColor(c.color);
@@ -215,6 +266,7 @@ export function createRoomView(root: HTMLElement, opts: { editable?: boolean } =
       ctx.fillText(c.name, x + 14 * k, y - 12 * k);
     }
     ctx.globalAlpha = 1;
+    ctx.shadowBlur = 0;
     if (again) schedule();
   }
 
@@ -260,7 +312,7 @@ export function createRoomView(root: HTMLElement, opts: { editable?: boolean } =
     },
     setItems(map) {
       items = map;
-      for (const [id, el] of itemEls) if (!map.has(id)) { el.remove(); itemEls.delete(id); }
+      for (const [id, el] of itemEls) if (!map.has(id)) { el.remove(); itemEls.delete(id); itemAlpha.delete(id); }
       for (const it of map.values()) renderItem(it);
       schedule();
     },
@@ -292,11 +344,14 @@ export function createRoomView(root: HTMLElement, opts: { editable?: boolean } =
       local = null;
       itemEls.forEach((el) => el.remove());
       itemEls.clear();
+      itemAlpha.clear();
       trails.clear();
       schedule();
     },
   };
 }
+
+const boxes = new WeakMap<Stroke, number[]>();
 
 /** Distance (px) d'un point au segment [a, b]. */
 function segDist(px: number, py: number, ax: number, ay: number, bx: number, by: number) {
@@ -316,6 +371,19 @@ export function strokeHit(s: Stroke, px: number, py: number, w: number, h: numbe
   const X = (i: number) => (p[i] / SCALE) * w, Y = (i: number) => (p[i + 1] / SCALE) * h;
   const k = h / 1080 || 1;
   const reach = (s.width * k) / 2 + tol;
+  // Boîte englobante (en unités 0..10000) calculée une fois : écarte vite les traits lointains.
+  let box = boxes.get(s);
+  if (!box) {
+    box = [Infinity, Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < p.length - 1; i += 2) {
+      if (p[i] < box[0]) box[0] = p[i];
+      if (p[i] > box[2]) box[2] = p[i];
+      if (p[i + 1] < box[1]) box[1] = p[i + 1];
+      if (p[i + 1] > box[3]) box[3] = p[i + 1];
+    }
+    if (s.done) boxes.set(s, box);
+  }
+  if (px < (box[0] / SCALE) * w - reach || px > (box[2] / SCALE) * w + reach || py < (box[1] / SCALE) * h - reach || py > (box[3] / SCALE) * h + reach) return false;
   if (s.shape && p.length >= 4) {
     const x0 = X(0), y0 = Y(0), x1 = X(p.length - 2), y1 = Y(p.length - 2);
     if (s.shape === "rect") {

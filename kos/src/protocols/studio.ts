@@ -2,6 +2,10 @@ import { AVATARS } from "./model";
 import { EASES, normalizeTimeline, sample, smokeAt, upsertKey, type Ease, type Key, type Layer, type Timeline, type TlAction } from "./timeline";
 import { TimelineView, smokeBox } from "./timelineView";
 import { SMOKE_MOTIONS, type SmokeMotion } from "./smoke";
+import type { ObsClient } from "../obs/obsClient";
+import { ACTION_ICONS, actionFields, isExtraAction, type FieldContext } from "./actionFields";
+import { mediaUrl, uploadMedia, type MediaMeta } from "./media";
+import { playSound, stopAllSounds, type SoundMeta } from "./sounds";
 
 // Studio : l'éditeur visuel d'une timeline. On place la tête de lecture, on
 // glisse un élément sur l'écran, et une image clé est créée à cet instant
@@ -14,6 +18,12 @@ export interface StudioOptions {
   testText: () => string;
   onSave: (tl: Timeline) => Promise<void>;
   onTest: (tl: Timeline) => void;
+  /** Membre (pour ses images en ligne). */
+  actor: string;
+  media: () => MediaMeta[];
+  sounds: () => SoundMeta[];
+  onSoundAdded: (s: SoundMeta) => void;
+  obs: () => ObsClient | null;
 }
 
 type Sel = { layer?: string; key?: Key; action?: string };
@@ -105,8 +115,16 @@ export function openStudio(opts: StudioOptions) {
         <label>Avatar<select data-f="new-avatar"></select></label>
         <button class="btn-sm" data-a="add-avatar">+ Avatar</button>
         <button class="btn-sm" data-a="add-text">+ Texte</button>
+        <label>Image / GIF<select data-f="new-media"></select></label>
+        <div class="two"><button class="btn-sm" data-a="add-image">+ Image</button><button class="btn-sm" data-a="import-image" title="PNG, JPEG, GIF ou WebP, 2 Mo maximum">Importer…</button></div>
+        <input type="file" data-f="image-file" accept="image/png,image/jpeg,image/gif,image/webp" hidden />
+        <h3>Actions</h3>
         <button class="btn-sm" data-a="add-speak">+ Parler (TTS)</button>
         <button class="btn-sm" data-a="add-smoke">+ Fumigène</button>
+        <button class="btn-sm" data-a="add-sound">+ Son</button>
+        <button class="btn-sm" data-a="add-terminal">+ Message Terminal</button>
+        <select data-f="new-obs" aria-label="Action OBS"><option value="obs-scene">OBS : changer de scène</option><option value="obs-source">OBS : afficher / masquer une source</option><option value="obs-filter">OBS : activer / couper un filtre</option></select>
+        <button class="btn-sm" data-a="add-obs">+ Action OBS</button>
         <h3>Éléments (devant en bas)</h3>
         <div class="st-layers"></div>
       </aside>
@@ -128,11 +146,18 @@ export function openStudio(opts: StudioOptions) {
   const fbEl = q(".st-fb");
   const screen = q(".st-screen");
   const canvas = q(".st-canvas");
-  const view = new TimelineView(canvas, { editable: true });
+  const view = new TimelineView(canvas, { editable: true, mediaUrl: (id) => mediaUrl(opts.actor, id) });
   const grid = q(".st-grid");
   const props = q(".st-props");
   const lengthInp = q<HTMLInputElement>('[data-f="length"]');
   for (const [id, a] of Object.entries(AVATARS)) q<HTMLSelectElement>('[data-f="new-avatar"]').appendChild(new Option(a.label, id));
+
+  function fillMedia() {
+    const sel = q<HTMLSelectElement>('[data-f="new-media"]');
+    const list = opts.media();
+    sel.replaceChildren(...(list.length ? list.map((m) => new Option(m.name, m.id)) : [new Option("— importe une image —", "")]));
+  }
+  fillMedia();
 
   function feedback(text: string) {
     fbEl.textContent = text;
@@ -385,7 +410,7 @@ export function openStudio(opts: StudioOptions) {
       d.className = `st-act ${a.type}${sel.action === a.id ? " on" : ""}`;
       d.style.left = timeToPct(a.t);
       d.style.top = `${2 + (laneOf.get(a.id) ?? 0) * 26}px`;
-      d.textContent = a.type === "speak" ? "🗣 Parler" : "💨 Fumigène";
+      d.textContent = a.type === "sound" && a.name ? `🔊 ${a.name}` : ACTION_ICONS[a.type];
       if (a.type === "smoke") {
         // Barre aussi longue que la fumée ; la poignée de droite règle la durée.
         d.style.width = `${(a.dur / span()) * 100}%`;
@@ -512,6 +537,14 @@ export function openStudio(opts: StudioOptions) {
     }
     props.append(h3("Élément"), field("Nom", l.name, (v) => (l.name = v.slice(0, 40)), "text"));
     if (l.kind === "avatar") props.append(select_("Avatar", Object.entries(AVATARS).map(([id, av]) => [id, av.label]), l.src ?? "cookie-sub", (v) => (l.src = v)));
+    else if (l.kind === "image")
+      props.append(
+        select_("Image", opts.media().map((m) => [m.id, m.name] as [string, string]), l.src ?? "", (v) => {
+          const m = opts.media().find((x) => x.id === v);
+          l.src = v;
+          if (m) l.ratio = m.h / m.w;
+        }),
+      );
     else props.append(field("Texte ({message}, {pseudo})", l.text ?? "", (v) => (l.text = v.slice(0, 300)), "text"), field("Couleur", l.color ?? "#ffffff", (v) => (l.color = v), "color"));
     props.append(field("Largeur de base (px)", Math.round(l.width), (v) => (l.width = Math.max(20, Math.min(3000, Number(v) || 100))), "number", { min: "20", max: "3000" }));
     props.append(checkbox("miroir", !!l.flip, (v) => (l.flip = v)), checkbox("parle pendant la voix", !!l.talk, (v) => (l.talk = v)));
@@ -554,9 +587,39 @@ export function openStudio(opts: StudioOptions) {
     props.append(del);
   }
 
+  const fieldCtx: FieldContext = {
+    sounds: opts.sounds,
+    onSoundAdded: (s) => opts.onSoundAdded(s),
+    obs: opts.obs,
+    onChange: () => {
+      changed();
+      renderTimelineSoon();
+    },
+    feedback,
+  };
+  let tlTimer: ReturnType<typeof setTimeout> | undefined;
+  const renderTimelineSoon = () => {
+    clearTimeout(tlTimer);
+    tlTimer = setTimeout(renderTimeline, 300);
+  };
+
   function actionProps(a: TlAction) {
-    props.append(h3(a.type === "speak" ? `Parler · ${fmt(a.t)}` : `Fumigène · ${fmt(a.t)}`));
-    if (a.type === "speak") {
+    props.append(h3(`${ACTION_ICONS[a.type]} · ${fmt(a.t)}`));
+    if (isExtraAction(a)) {
+      props.append(...actionFields(a, fieldCtx));
+      if (a.type.startsWith("obs-") && !opts.obs()?.connected) {
+        const p = document.createElement("p");
+        p.className = "hint";
+        p.textContent = "Connecte OBS sur la page Protocoles pour choisir dans des listes. Sans connexion, tape le nom exact.";
+        props.append(p);
+      }
+      if (a.type === "terminal" || a.type.startsWith("obs-")) {
+        const p = document.createElement("p");
+        p.className = "hint";
+        p.textContent = "Joué seulement en vrai (bouton « Tester sur l'overlay »), pas dans l'aperçu.";
+        props.append(p);
+      }
+    } else if (a.type === "speak") {
       props.append(field("Texte ({message}, {pseudo})", a.text, (v) => (a.text = v.slice(0, 500)), "text"));
       const voices = opts.voices();
       props.append(select_("Voix", (voices.length ? voices.map((v) => v.name) : [a.voice]).map((n) => [n, n.replace(/^Microsoft /, "")]), a.voice, (v) => (a.voice = v)));
@@ -566,7 +629,7 @@ export function openStudio(opts: StudioOptions) {
       p.className = "hint";
       p.textContent = "La timeline s'arrête ici pendant la voix, puis reprend. Dans l'aperçu, la voix est remplacée par 2 s de bouche qui bouge.";
       props.append(p);
-    } else {
+    } else if (a.type === "smoke") {
       props.append(select_("Où", [["", "Zone libre (cadre à placer)"], ...tl.layers.map((l) => [l.id, `Sur « ${l.name} »`] as [string, string])], a.layer ?? "", (v) => (a.layer = v || undefined)));
       if (!a.layer) {
         const hint = document.createElement("p");
@@ -712,6 +775,43 @@ export function openStudio(opts: StudioOptions) {
     changed();
     select({ action: a.id });
   });
+  const pushAction = (a: TlAction) => {
+    tl.actions.push(a);
+    tl.actions.sort((x, y) => x.t - y.t);
+    changed();
+    select({ action: a.id });
+  };
+  const addImage = (m: MediaMeta) =>
+    addLayer({ id: `l${uid()}`, name: m.name, kind: "image", src: m.id, ratio: m.h / m.w, width: Math.min(m.w, 800), keys: [], effects: [] });
+  on("add-image", () => {
+    const m = opts.media().find((x) => x.id === q<HTMLSelectElement>('[data-f="new-media"]').value);
+    if (!m) return feedback("Importe d'abord une image.");
+    addImage(m);
+  });
+  const imageFile = q<HTMLInputElement>('[data-f="image-file"]');
+  on("import-image", () => imageFile.click());
+  imageFile.addEventListener("change", async () => {
+    const f = imageFile.files?.[0];
+    imageFile.value = "";
+    if (!f) return;
+    feedback("Envoi de l'image…");
+    try {
+      const m = await uploadMedia(opts.actor, f);
+      feedback(`Image « ${m.name} » importée ✓`);
+      setTimeout(fillMedia, 300);
+      addImage(m);
+    } catch (e) {
+      feedback((e as Error).message);
+    }
+  });
+  on("add-sound", () => pushAction({ id: `a${uid()}`, t, type: "sound", sound: "", name: "", volume: 1, wait: false }));
+  on("add-terminal", () => pushAction({ id: `a${uid()}`, t, type: "terminal", text: "{pseudo} : {message}", raid: false, dur: 8000 }));
+  on("add-obs", () => {
+    const kind = q<HTMLSelectElement>('[data-f="new-obs"]').value;
+    if (kind === "obs-scene") pushAction({ id: `a${uid()}`, t, type: "obs-scene", scene: "" });
+    else if (kind === "obs-source") pushAction({ id: `a${uid()}`, t, type: "obs-source", scene: "", source: "", mode: "toggle" });
+    else pushAction({ id: `a${uid()}`, t, type: "obs-filter", source: "", filter: "", mode: "toggle" });
+  });
   on("add-smoke", () => {
     const a = smokeAt(`a${uid()}`, t, sel.layer ?? tl.layers[0]?.id);
     tl.actions.push(a);
@@ -727,36 +827,50 @@ export function openStudio(opts: StudioOptions) {
     playing = true;
     q('[data-a="play"]').textContent = "⏸ Pause";
     let last = performance.now();
-    let holdUntil = 0;
-    const held = new Set<string>();
+    let holding: "" | "speak" | "sound" = "";
+    const done = new Set<string>();
     const tick = (now: number) => {
       if (!playing) return;
-      if (holdUntil) {
-        if (now < holdUntil) {
-          renderScreen(true, true);
-          raf = requestAnimationFrame(tick);
-          last = now;
-          return;
-        }
-        holdUntil = 0;
+      if (holding) {
+        renderScreen(true, holding === "speak");
+        raf = requestAnimationFrame(tick);
+        last = now;
+        return;
       }
       const next = t + (now - last);
       last = now;
-      const speak = tl.actions.find((a) => a.type === "speak" && a.t > t - 1 && a.t <= next && !held.has(a.id));
-      if (speak) {
-        held.add(speak.id);
-        t = speak.t;
-        holdUntil = now + 2000;
-      } else t = Math.min(next, tl.length);
+      let stopAt = Math.min(next, tl.length);
+      for (const a of tl.actions) {
+        if (done.has(a.id) || a.t < t - 1 || a.t > stopAt) continue;
+        done.add(a.id);
+        if (a.type === "speak") {
+          // Voix simulée : 2 s de bouche qui bouge.
+          holding = "speak";
+          stopAt = a.t;
+          setTimeout(() => (holding = ""), 2000);
+          break;
+        }
+        if (a.type === "sound" && a.sound) {
+          const p = playSound(a.sound, a.volume);
+          if (a.wait) {
+            holding = "sound";
+            stopAt = a.t;
+            p.then(() => (holding = ""));
+            break;
+          }
+        }
+      }
+      t = stopAt;
       renderScreen(true, false);
-      if (t >= tl.length) return stop();
+      if (t >= tl.length) return stop(false);
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
   }
-  function stop() {
+  function stop(cutSounds = true) {
     if (!playing) return;
     playing = false;
+    if (cutSounds) stopAllSounds();
     cancelAnimationFrame(raf);
     q('[data-a="play"]').textContent = "▶ Lecture";
     renderScreen();

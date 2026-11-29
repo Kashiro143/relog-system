@@ -5,6 +5,7 @@ import { smokeLayer } from "../protocols/smoke";
 import { clampToHold, normalizeTimeline, type Timeline } from "../protocols/timeline";
 import { TimelineView } from "../protocols/timelineView";
 import { serverNow } from "./serverTime";
+import { mediaUrl } from "../protocols/media";
 
 // Scène des protocoles sur l'overlay (1920 × 1080) : l'avatar entre dans un
 // fumigène, « parle » (bouche qui s'ouvre et se ferme) pendant la voix, puis
@@ -157,7 +158,7 @@ export function mountStage(root: HTMLElement, actorId: string) {
   const tlRoot = document.createElement("div");
   tlRoot.style.cssText = "position:absolute;inset:0";
   root.appendChild(tlRoot);
-  const view = new TimelineView(tlRoot);
+  const view = new TimelineView(tlRoot, { mediaUrl: (id) => mediaUrl(actorId, id) });
   let tlSeq = -1;
   let tl: Timeline | null = null;
   let tlState: StageState | null = null;

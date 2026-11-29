@@ -579,6 +579,60 @@
           }
         }
       },
+      "media": {
+        "$actor": {
+          ".read": true,
+          ".write": "(auth != null && auth.token.email_verified == true && root.child('auth/invites').child(auth.token.email.toLowerCase().replace('.', ',')).child('actorId').val() == $actor)",
+          "$id": {
+            ".validate": "newData.hasChildren(['name', 'type', 'w', 'h', 'data'])",
+            "name": {
+              ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 80"
+            },
+            "type": {
+              ".validate": "newData.isString() && newData.val().matches(/^image\\/(png|jpeg|gif|webp)$/)"
+            },
+            "w": {
+              ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() <= 10000"
+            },
+            "h": {
+              ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() <= 10000"
+            },
+            "data": {
+              ".validate": "newData.isString() && newData.val().beginsWith('data:image/') && newData.val().length <= 2900000"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        }
+      },
+      "mediaIndex": {
+        "$actor": {
+          ".read": true,
+          ".write": "(auth != null && auth.token.email_verified == true && root.child('auth/invites').child(auth.token.email.toLowerCase().replace('.', ',')).child('actorId').val() == $actor)",
+          "$id": {
+            ".validate": "newData.hasChildren(['name', 'type', 'w', 'h', 'size'])",
+            "name": {
+              ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 80"
+            },
+            "type": {
+              ".validate": "newData.isString() && newData.val().matches(/^image\\/(png|jpeg|gif|webp)$/)"
+            },
+            "w": {
+              ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() <= 10000"
+            },
+            "h": {
+              ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() <= 10000"
+            },
+            "size": {
+              ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() <= 2097152"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        }
+      },
       "knet": {
         ".read": true,
         "seq": {

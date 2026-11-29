@@ -476,6 +476,19 @@ describe("protocoles (automatisations) et scène", () => {
     await assertFails(db.ref("relog/stage/Reindal").update({ seg: { from: "début", at: TS } }));
     await assertFails(db.ref("relog/stage/Reindal").update({ seg: { from: 0 } }));
     await assertFails(db.ref("relog/stage/Reindal").update({ hold: "oui" }));
+    // Médias (images/GIF des protocoles) : lecture publique, écriture par le membre seulement.
+    const img = { name: "multikill", type: "image/gif", w: 400, h: 300, data: "data:image/gif;base64,R0lGODlh" };
+    await assertSucceeds(db.ref("relog/media/Reindal/m1").set(img));
+    await assertSucceeds(db.ref("relog/mediaIndex/Reindal/m1").set({ name: "multikill", type: "image/gif", w: 400, h: 300, size: 1200 }));
+    await assertSucceeds(anon().ref("relog/media/Reindal/m1").get());
+    await assertSucceeds(anon().ref("relog/mediaIndex/Reindal").get());
+    await assertFails(db.ref("relog/media/Titou/m1").set(img));
+    await assertFails(anon().ref("relog/media/Reindal/m2").set(img));
+    await assertFails(db.ref("relog/media/Reindal/m2").set({ ...img, type: "text/html" }));
+    await assertFails(db.ref("relog/media/Reindal/m2").set({ ...img, data: "javascript:alert(1)" }));
+    await assertFails(db.ref("relog/media/Reindal/m2").set({ ...img, data: "data:image/gif;base64," + "A".repeat(2900001) }));
+    await assertFails(db.ref("relog/mediaIndex/Reindal/m2").set({ name: "x", type: "image/png", w: 1, h: 1, size: 3000000 }));
+    await assertSucceeds(db.ref("relog/media/Reindal/m1").remove());
     await assertFails(db.ref("relog/stage/Titou").set({ seq: 1, phase: "in", ts: TS }));
     await assertSucceeds(anon().ref("relog/stage/Reindal").get());
     await assertSucceeds(db.ref("registry/users/Reindal/twitch").set("reindal_test"));

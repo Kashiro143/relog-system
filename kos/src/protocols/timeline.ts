@@ -42,9 +42,11 @@ export interface Effect {
 export interface Layer {
   id: string;
   name: string;
-  kind: "avatar" | "text";
-  /** Avatar : id dans AVATARS. */
+  kind: "avatar" | "text" | "image";
+  /** Avatar : id dans AVATARS ; image : id du média. */
   src?: string;
+  /** Image : hauteur / largeur. */
+  ratio?: number;
   text?: string;
   color?: string;
   /** Largeur de base (px) ; la taille de l'image clé la multiplie. */
@@ -56,8 +58,45 @@ export interface Layer {
   effects: Effect[];
 }
 
+/** Jouer un son importé (gardé dans Edge). */
+export interface SoundFields {
+  sound: string;
+  name: string;
+  volume: number;
+  /** Attendre la fin du son avant de continuer (comme « parler »). */
+  wait: boolean;
+}
+/** Message dans le Terminal de l'overlay. */
+export interface TerminalFields {
+  text: string;
+  raid: boolean;
+  /** Effacé après ce délai (ms) ; 0 = reste affiché. */
+  dur: number;
+}
+export type ObsMode = "show" | "hide" | "toggle";
+export type ObsFilterMode = "on" | "off" | "toggle";
+export interface ObsSceneFields {
+  scene: string;
+}
+export interface ObsSourceFields {
+  scene: string;
+  source: string;
+  mode: ObsMode;
+}
+export interface ObsFilterFields {
+  source: string;
+  filter: string;
+  mode: ObsFilterMode;
+}
+
+type Base = { id: string; t: number };
 export type TlAction =
   | { id: string; t: number; type: "speak"; text: string; voice: string; rate: number; pitch: number; caption: boolean }
+  | (Base & { type: "sound" } & SoundFields)
+  | (Base & { type: "terminal" } & TerminalFields)
+  | (Base & { type: "obs-scene" } & ObsSceneFields)
+  | (Base & { type: "obs-source" } & ObsSourceFields)
+  | (Base & { type: "obs-filter" } & ObsFilterFields)
   | ({
       id: string;
       t: number;
@@ -142,7 +181,8 @@ export function normalizeTimeline(raw: unknown): Timeline {
   const layers = arr<Record<string, unknown>>(r.layers).map((l, i): Layer => ({
     id: String(l.id ?? `l${i}`),
     name: String(l.name ?? `Calque ${i + 1}`),
-    kind: l.kind === "text" ? "text" : "avatar",
+    kind: l.kind === "text" ? "text" : l.kind === "image" ? "image" : "avatar",
+    ratio: typeof l.ratio === "number" && l.ratio > 0 ? l.ratio : undefined,
     src: typeof l.src === "string" ? l.src : undefined,
     text: typeof l.text === "string" ? l.text : undefined,
     color: typeof l.color === "string" ? l.color : undefined,
@@ -167,6 +207,15 @@ export function normalizeTimeline(raw: unknown): Timeline {
       const base = { id: String(a.id ?? `a${i}`), t: num(a.t, 0) };
       if (a.type === "speak")
         return { ...base, type: "speak", text: String(a.text ?? "{message}"), voice: String(a.voice ?? ""), rate: num(a.rate, 1), pitch: num(a.pitch, 1), caption: a.caption !== false };
+      const str = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, max) : "");
+      if (a.type === "sound")
+        return { ...base, type: "sound", sound: str(a.sound, 40), name: str(a.name, 80), volume: Math.max(0, Math.min(1, num(a.volume, 1))), wait: a.wait === true };
+      if (a.type === "terminal") return { ...base, type: "terminal", text: str(a.text, 500), raid: a.raid === true, dur: Math.max(0, Math.min(120000, num(a.dur, 8000))) };
+      if (a.type === "obs-scene") return { ...base, type: "obs-scene", scene: str(a.scene, 200) };
+      if (a.type === "obs-source")
+        return { ...base, type: "obs-source", scene: str(a.scene, 200), source: str(a.source, 200), mode: a.mode === "hide" || a.mode === "toggle" ? a.mode : "show" };
+      if (a.type === "obs-filter")
+        return { ...base, type: "obs-filter", source: str(a.source, 200), filter: str(a.filter, 200), mode: a.mode === "off" || a.mode === "toggle" ? a.mode : "on" };
       if (a.type === "smoke")
         return {
           ...base,
@@ -214,6 +263,8 @@ export function stepsToTimeline(steps: Step[]): Timeline {
   let n = 0;
   for (const s of steps) {
     if (s.type === "wait") T += Math.max(0, s.ms);
+    else if (s.type === "sound" || s.type === "terminal" || s.type === "obs-scene" || s.type === "obs-source" || s.type === "obs-filter")
+      actions.push({ ...s, id: `a${n++}`, t: T } as TlAction);
     else if (s.type === "speak") actions.push({ id: `a${n++}`, t: T, type: "speak", text: s.text, voice: s.voice, rate: s.rate, pitch: s.pitch, caption: s.caption });
     else if (s.type === "avatar-in") {
       // Un nouvel avatar remplace le précédent, comme avant.
@@ -257,9 +308,12 @@ export function stepsToTimeline(steps: Step[]): Timeline {
  * Temps à afficher : la timeline repart de `from` mais ne dépasse jamais la
  * prochaine action « parler » (elle attend que la voix soit lancée puis finie).
  */
+/** Actions qui suspendent la timeline jusqu'à leur fin (voix, son « attendre »). */
+export const isHold = (a: TlAction) => a.type === "speak" || (a.type === "sound" && a.wait);
+
 export function clampToHold(tl: Timeline, from: number, t: number, hold: boolean): number {
   if (hold) return from;
-  const next = tl.actions.find((a) => a.type === "speak" && a.t > from);
+  const next = tl.actions.find((a) => isHold(a) && a.t > from);
   return next ? Math.min(t, next.t) : t;
 }
 

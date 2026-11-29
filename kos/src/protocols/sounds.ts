@@ -1,0 +1,100 @@
+// Sons importés : gardés DANS CE NAVIGATEUR (IndexedDB d'Edge), jamais mis en
+// ligne. C'est la page Protocoles (ouverte dans Edge, captée par OBS) qui les
+// joue. Changer de PC ou vider les données du site = les réimporter.
+
+export interface SoundMeta {
+  id: string;
+  name: string;
+  type: string;
+  size: number;
+}
+
+export const MAX_SOUND_BYTES = 20 * 1024 * 1024;
+const DB_NAME = "kos-sounds";
+const STORE = "sounds";
+
+let dbp: Promise<IDBDatabase> | null = null;
+function openDb() {
+  dbp ??= new Promise<IDBDatabase>((resolve, reject) => {
+    const req = indexedDB.open(DB_NAME, 1);
+    req.onupgradeneeded = () => req.result.createObjectStore(STORE, { keyPath: "id" });
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => {
+      dbp = null;
+      reject(req.error ?? new Error("Stockage du navigateur indisponible."));
+    };
+  });
+  return dbp;
+}
+
+function tx<T>(mode: IDBTransactionMode, run: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+  return openDb().then(
+    (db) =>
+      new Promise<T>((resolve, reject) => {
+        const req = run(db.transaction(STORE, mode).objectStore(STORE));
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      }),
+  );
+}
+
+type Row = SoundMeta & { blob: Blob };
+
+export async function listSounds(): Promise<SoundMeta[]> {
+  const rows = await tx<Row[]>("readonly", (s) => s.getAll() as IDBRequest<Row[]>);
+  return rows.map(({ id, name, type, size }) => ({ id, name, type, size })).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export async function addSound(file: File): Promise<SoundMeta> {
+  if (!file.type.startsWith("audio/") && !/\.(ogg|mp3|wav|m4a|aac|opus|flac|webm)$/i.test(file.name)) throw new Error("Ce fichier n'est pas un son.");
+  if (file.size > MAX_SOUND_BYTES) throw new Error("Son trop lourd (20 Mo maximum).");
+  const meta: SoundMeta = { id: `s${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, name: file.name.replace(/\.[^.]+$/, "").slice(0, 80), type: file.type || "audio/ogg", size: file.size };
+  await tx("readwrite", (s) => s.put({ ...meta, blob: file } satisfies Row));
+  return meta;
+}
+
+const urls = new Map<string, string>();
+
+export async function deleteSound(id: string) {
+  await tx("readwrite", (s) => s.delete(id));
+  const u = urls.get(id);
+  if (u) URL.revokeObjectURL(u);
+  urls.delete(id);
+}
+
+async function soundUrl(id: string): Promise<string | null> {
+  const cached = urls.get(id);
+  if (cached) return cached;
+  const row = await tx<Row | undefined>("readonly", (s) => s.get(id) as IDBRequest<Row | undefined>);
+  if (!row) return null;
+  const u = URL.createObjectURL(row.blob);
+  urls.set(id, u);
+  return u;
+}
+
+const playing = new Set<HTMLAudioElement>();
+
+/** Joue un son ; la promesse se termine à la fin du son (ou s'il est introuvable). */
+export async function playSound(id: string, volume: number): Promise<"ok" | "missing" | "error"> {
+  const url = await soundUrl(id).catch(() => null);
+  if (!url) return "missing";
+  const audio = new Audio(url);
+  audio.volume = Math.max(0, Math.min(1, volume));
+  playing.add(audio);
+  return new Promise((resolve) => {
+    const end = (r: "ok" | "error") => {
+      playing.delete(audio);
+      resolve(r);
+    };
+    audio.onended = () => end("ok");
+    audio.onerror = () => end("error");
+    audio.onpause = () => audio.ended || end("ok");
+    audio.play().catch(() => end("error"));
+  });
+}
+
+/** Coupe tous les sons en cours (bouton « Tout couper »). */
+export function stopAllSounds() {
+  for (const a of playing) a.pause();
+  playing.clear();
+}

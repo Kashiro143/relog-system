@@ -45,7 +45,9 @@ function injectStyleOnce() {
 
 /** Hauteur de base d'un calque (avant la taille de l'image clé). */
 export function layerHeight(l: Layer) {
-  return l.kind === "avatar" ? l.width : Math.max(80, l.width * 0.3);
+  if (l.kind === "avatar") return l.width;
+  if (l.kind === "image") return l.width * (l.ratio ?? 1);
+  return Math.max(80, l.width * 0.3);
 }
 
 /** Boîte (écran) de la partie visible d'un calque à une pose donnée. */
@@ -77,8 +79,11 @@ export class TimelineView {
   private lastT = -1;
   private talking = false;
   private mouthTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Adresse d'une image importée (id du média → image). */
+  private mediaUrl?: (id: string) => Promise<string>;
 
-  constructor(root: HTMLElement, opts: { editable?: boolean } = {}) {
+  constructor(root: HTMLElement, opts: { editable?: boolean; mediaUrl?: (id: string) => Promise<string> } = {}) {
+    this.mediaUrl = opts.mediaUrl;
     injectStyleOnce();
     this.root = root;
     root.classList.add("tlv");
@@ -116,6 +121,12 @@ export class TimelineView {
           img.src = avatarUrl(src);
           inner.appendChild(img);
         }
+      } else if (l.kind === "image") {
+        const img = document.createElement("img");
+        img.alt = "";
+        img.draggable = false;
+        if (l.src) this.mediaUrl?.(l.src).then((u) => u && (img.src = u));
+        inner.appendChild(img);
       } else {
         const t = document.createElement("div");
         t.className = "txt";

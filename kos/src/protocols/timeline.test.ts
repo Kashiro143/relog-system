@@ -88,3 +88,36 @@ test("normalizeTimeline : fumigène avec réglages par défaut et bornes", () =>
   assert.equal(g.color, "#ebf0f8");
   assert.equal(g.motion, "rise");
 });
+
+test("actions son / Terminal / OBS : lues et bornées", () => {
+  const tl = normalizeTimeline({
+    actions: [
+      { id: "s", t: 0, type: "sound", sound: "s1", name: "multikill-1", volume: 7, wait: true },
+      { id: "m", t: 10, type: "terminal", text: "salut", dur: -5 },
+      { id: "o", t: 20, type: "obs-source", scene: "Naruto event", source: "Fumigene", mode: "n'importe" },
+      { id: "f", t: 30, type: "obs-filter", source: "Cam", filter: "Move", mode: "off" },
+      { id: "x", t: 40, type: "inconnue" },
+    ],
+  });
+  assert.deepEqual(tl.actions.map((a) => a.type), ["sound", "terminal", "obs-source", "obs-filter"]);
+  const [s, m, o, f] = tl.actions;
+  if (s.type !== "sound" || m.type !== "terminal" || o.type !== "obs-source" || f.type !== "obs-filter") return assert.fail();
+  assert.equal(s.volume, 1);
+  assert.equal(m.dur, 0);
+  assert.equal(o.mode, "show");
+  assert.equal(f.mode, "off");
+});
+
+test("clampToHold : un son « attendre la fin » suspend aussi la timeline", () => {
+  const tl = normalizeTimeline({ length: 4000, actions: [{ id: "a", t: 500, type: "sound", sound: "s", wait: false }, { id: "b", t: 1000, type: "sound", sound: "s", wait: true }] });
+  assert.equal(clampToHold(tl, 0, 2000, false), 1000);
+});
+
+test("stepsToTimeline : étapes son et OBS deviennent des actions au bon moment", () => {
+  const tl = stepsToTimeline([
+    { type: "sound", sound: "s1", name: "multikill", volume: 1, wait: false },
+    { type: "wait", ms: 300 },
+    { type: "obs-scene", scene: "Jeu" },
+  ]);
+  assert.deepEqual(tl.actions.map((a) => [a.type, a.t]), [["sound", 0], ["obs-scene", 300]]);
+});

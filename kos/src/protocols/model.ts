@@ -1,4 +1,5 @@
 import { appUrl } from "../appUrl";
+import type { ObsFilterFields, ObsSceneFields, ObsSourceFields, SoundFields, TerminalFields } from "./timeline";
 
 // Protocoles : les automatisations du K-OS (l'équivalent des boutons SAMMI).
 // Un protocole = un déclencheur + une suite d'étapes exécutées dans l'ordre.
@@ -23,7 +24,15 @@ export type Step =
   /** Fait repartir l'avatar (avec fumigène). */
   | { type: "avatar-out"; smoke: boolean }
   /** Pause. */
-  | { type: "wait"; ms: number };
+  | { type: "wait"; ms: number }
+  /** Jouer un son importé. */
+  | ({ type: "sound" } & SoundFields)
+  /** Message dans le Terminal de l'overlay. */
+  | ({ type: "terminal" } & TerminalFields)
+  /** OBS : changer de scène, afficher/masquer une source, activer un filtre. */
+  | ({ type: "obs-scene" } & ObsSceneFields)
+  | ({ type: "obs-source" } & ObsSourceFields)
+  | ({ type: "obs-filter" } & ObsFilterFields);
 
 export interface Protocol {
   id: string;
@@ -88,6 +97,11 @@ export const STEP_LABELS: Record<Step["type"], string> = {
   speak: "Parler (TTS)",
   "avatar-out": "Faire partir l'avatar",
   wait: "Attendre",
+  sound: "Jouer un son",
+  terminal: "Message Terminal",
+  "obs-scene": "OBS : changer de scène",
+  "obs-source": "OBS : afficher / masquer une source",
+  "obs-filter": "OBS : activer / couper un filtre",
 };
 
 export function newStep(type: Step["type"]): Step {
@@ -100,6 +114,16 @@ export function newStep(type: Step["type"]): Step {
       return { type, smoke: true };
     case "wait":
       return { type, ms: 1000 };
+    case "sound":
+      return { type, sound: "", name: "", volume: 1, wait: false };
+    case "terminal":
+      return { type, text: "{pseudo} : {message}", raid: false, dur: 8000 };
+    case "obs-scene":
+      return { type, scene: "" };
+    case "obs-source":
+      return { type, scene: "", source: "", mode: "toggle" };
+    case "obs-filter":
+      return { type, source: "", filter: "", mode: "toggle" };
   }
 }
 

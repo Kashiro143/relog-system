@@ -52,6 +52,12 @@
       .mode-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 12px; background: var(--accent-low); border-left: 2px solid var(--accent-neon); }
       .mode-row .hint { flex: 1; min-width: 200px; }
       #steps-zone[hidden] { display: none; }
+      .media-list { display: grid; gap: 4px; font-size: 13px; }
+      .media-list .m { display: flex; align-items: center; gap: 6px; padding: 4px 8px; background: var(--panel-bg-alt); }
+      .media-list .m span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .media-list .m small { color: var(--text-faint); font: 11px var(--font-mono); }
+      .media-list .m img { width: 34px; height: 34px; object-fit: contain; background: rgba(0, 0, 0, 0.3); }
+      .step .fields label.row { display: inline-flex; }
       .test-row input { flex: 1; min-width: 0; }
     </style>
   </head>
@@ -140,6 +146,33 @@
               <div class="field"><div class="field-row"><label class="field-label" for="vol">Volume de la voix</label><output id="vol-out"></output></div><input type="range" id="vol" min="0" max="100" step="5" value="100" /></div>
               <div class="btn-row"><button id="pause">⏸ Mettre en pause</button><button class="danger push" id="stop">■ Tout couper</button></div>
               <div class="field"><span class="field-label">File d'attente</span><div class="queue" id="queue"><span class="hint">Vide.</span></div></div>
+            </div>
+          </section>
+
+          <section class="panel">
+            <h4>OBS</h4>
+            <form id="obs-form" class="stack" style="gap:10px" autocomplete="off">
+              <div class="grid2">
+                <div class="field"><label for="obs-port">Port</label><input id="obs-port" type="number" min="1" max="65535" value="4455" /></div>
+                <div class="field"><label for="obs-pass">Mot de passe</label><input id="obs-pass" type="password" autocomplete="off" /></div>
+              </div>
+              <div class="status-row"><button class="btn-sm" id="obs-connect">Connecter OBS</button><span class="pill" id="obs-pill">OBS : non connecté</span></div>
+              <p class="hint">Pour les actions OBS (scène, source, filtre). Mot de passe : OBS → Outils → Paramètres du serveur WebSocket. Il n'est pas enregistré : à retaper à chaque fois.</p>
+            </form>
+          </section>
+
+          <section class="panel">
+            <h4>Médiathèque</h4>
+            <div class="stack" style="gap:10px">
+              <span class="field-label">Sons</span>
+              <div class="media-list" id="sound-list"></div>
+              <div class="btn-row"><button class="btn-sm" id="sound-import">+ Importer un son</button><input type="file" id="sound-file" accept="audio/*,.ogg,.mp3,.wav" hidden /></div>
+              <p class="hint">Gardés dans ce navigateur (Edge), jamais en ligne. 20 Mo maximum.</p>
+              <span class="field-label">Images et GIF</span>
+              <div class="media-list" id="image-list"></div>
+              <div class="btn-row"><button class="btn-sm" id="image-import">+ Importer une image</button><input type="file" id="image-file" accept="image/png,image/jpeg,image/gif,image/webp" hidden /></div>
+              <p class="hint">Mises en ligne pour qu'OBS puisse les afficher (2 Mo maximum) : publiques, comme tout ce qui passe en live.</p>
+              <span class="feedback" id="media-fb" aria-live="polite"></span>
             </div>
           </section>
 

@@ -3,6 +3,10 @@ import { db } from "../firebase";
 import type { ChatMessage } from "../twitch/chat";
 import { fill, type Protocol, type Who } from "./model";
 import { normalizeTimeline, stepsToTimeline, type Timeline, type TlAction } from "./timeline";
+import type { ObsClient } from "../obs/obsClient";
+import { dispatchLive, resetLive } from "../modules/terminal/data";
+import { runObsAction } from "./obsActions";
+import { playSound, stopAllSounds } from "./sounds";
 
 // Moteur des protocoles : reçoit les messages du chat, trouve les protocoles
 // déclenchés, les met en file (un à la fois), lit la voix dans CE navigateur
@@ -48,10 +52,15 @@ export class ProtocolEngine {
   private stageRef;
   /** Prochaine récompense avec texte reçue : sert à lier un protocole à sa récompense. */
   captureReward: ((rewardId: string, sample: ChatMessage) => void) | null = null;
+  /** Connexion OBS de la page (actions OBS) ; null = pas connecté. */
+  obs: ObsClient | null = null;
+  private actor: string;
+  private termTimer: ReturnType<typeof setTimeout> | undefined;
   onLog?: (l: EngineLog) => void;
   onQueue?: (running: Job | null, waiting: Job[]) => void;
 
   constructor(actor: string) {
+    this.actor = actor;
     this.stageRef = ref(db, `relog/stage/${actor}`);
   }
 
@@ -139,7 +148,7 @@ export class ProtocolEngine {
     const tl = p.mode === "timeline" ? normalizeTimeline(p.timeline) : stepsToTimeline(p.steps);
     const vars = { message: job.message, user: job.user };
     for (const l of tl.layers) if (l.text) l.text = fill(l.text, vars).slice(0, 500);
-    for (const a of tl.actions) if (a.type === "speak") a.text = fill(a.text, vars);
+    for (const a of tl.actions) if (a.type === "speak" || a.type === "terminal") a.text = fill(a.text, vars);
     return tl;
   }
 
@@ -152,14 +161,57 @@ export class ProtocolEngine {
     let cur = 0;
     for (const a of tl.actions) {
       if (token !== this.runToken) return;
-      if (a.type !== "speak") continue;
+      if (a.type === "smoke") continue; // dessiné par l'overlay lui-même
       await sleep(Math.max(0, a.t - cur));
       cur = a.t;
       if (token !== this.runToken) return;
-      await this.speakAction(a, job, token);
+      await this.runAction(a, job, token);
     }
     await sleep(Math.max(0, tl.length - cur) + 300);
     if (token === this.runToken) await remove(this.stageRef).catch(() => {});
+  }
+
+  private async runAction(a: TlAction, job: Job, token: number) {
+    switch (a.type) {
+      case "speak":
+        return this.speakAction(a, job, token);
+      case "sound": {
+        if (!a.sound) return this.log("error", "Son : aucun son choisi.");
+        const vol = a.volume * this.settings.volume;
+        if (!a.wait) {
+          playSound(a.sound, vol).then((r) => r !== "ok" && this.soundError(a.name, r));
+          return;
+        }
+        await update(this.stageRef, { hold: true, seg: { from: a.t, at: serverTimestamp() } }).catch(() => {});
+        const r = await playSound(a.sound, vol);
+        if (r !== "ok") this.soundError(a.name, r);
+        if (token === this.runToken) await update(this.stageRef, { hold: false, seg: { from: a.t, at: serverTimestamp() } }).catch(() => {});
+        return;
+      }
+      case "terminal": {
+        if (!a.text.trim()) return;
+        clearTimeout(this.termTimer);
+        await dispatchLive(this.actor, { type: "TYPE", text: a.text.slice(0, 500), raid: a.raid }).catch(() => this.log("error", "Terminal : message refusé."));
+        if (a.dur > 0) this.termTimer = setTimeout(() => resetLive(this.actor).catch(() => {}), a.dur);
+        return;
+      }
+      case "obs-scene":
+      case "obs-source":
+      case "obs-filter": {
+        if (!this.obs?.connected) return this.log("error", "OBS non connecté : action OBS ignorée (connecte OBS à droite).");
+        try {
+          const done = await runObsAction(this.obs, a);
+          this.log("info", `OBS : ${done}`);
+        } catch (e) {
+          this.log("error", `OBS : ${(e as Error).message}`);
+        }
+        return;
+      }
+    }
+  }
+
+  private soundError(name: string, r: "missing" | "error") {
+    this.log("error", r === "missing" ? `Son « ${name} » introuvable dans ce navigateur : réimporte-le.` : `Son « ${name} » illisible.`);
   }
 
   private async speakAction(a: Extract<TlAction, { type: "speak" }>, job: Job, token: number) {
@@ -208,6 +260,7 @@ export class ProtocolEngine {
     this.queue = [];
     this.running = null;
     speechSynthesis.cancel();
+    stopAllSounds();
     remove(this.stageRef).catch(() => {});
     this.emitQueue();
     this.log("info", "■ Tout coupé : file vidée, avatar retiré.");

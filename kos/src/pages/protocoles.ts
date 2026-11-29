@@ -7,6 +7,10 @@ import { connectChat, type ChatConnection } from "../twitch/chat";
 import { ProtocolEngine, type EngineLog } from "../protocols/engine";
 import { normalizeTimeline, stepsToTimeline } from "../protocols/timeline";
 import { openStudio } from "../protocols/studio";
+import { ObsClient } from "../obs/obsClient";
+import { actionFields, isExtraAction, type FieldContext } from "../protocols/actionFields";
+import { addSound, deleteSound, listSounds, playSound, type SoundMeta } from "../protocols/sounds";
+import { deleteMedia, mediaUrl, uploadMedia, watchMedia, type MediaMeta } from "../protocols/media";
 import {
   AVATARS,
   DEFAULT_VOICE,
@@ -30,6 +34,11 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getEleme
 const listRef = ref(db, `relog/protocols/${me}/list`);
 const settingsRef = ref(db, `relog/protocols/${me}/settings`);
 const engine = new ProtocolEngine(me);
+const obs = new ObsClient();
+engine.obs = obs;
+/** Sons importés (dans ce navigateur) et images en ligne du membre. */
+let sounds: SoundMeta[] = [];
+let media: MediaMeta[] = [];
 
 function fb(id: string, kind: "ok" | "err", text: string) {
   const el = $(id);
@@ -156,6 +165,152 @@ $("banned-save").addEventListener("click", () => {
   const words = $<HTMLTextAreaElement>("banned").value.split("\n").map((w) => w.trim()).filter(Boolean).slice(0, 200);
   update(settingsRef, { banned: words }).then(() => fb("banned-fb", "ok", "Filtre enregistré ✓")).catch(() => fb("banned-fb", "err", "Filtre non enregistré."));
 });
+
+// ---------- OBS ----------
+
+const OBS_PORT_KEY = "kos.obs.port";
+try {
+  $<HTMLInputElement>("obs-port").value = localStorage.getItem(OBS_PORT_KEY) || "4455";
+} catch {}
+function obsStatus(text: string, kind: "" | "ok" | "bad") {
+  const pill = $("obs-pill");
+  pill.className = `pill ${kind}`.trim();
+  pill.textContent = text;
+}
+$("obs-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const btn = $<HTMLButtonElement>("obs-connect");
+  if (obs.connected) {
+    obs.close();
+    btn.textContent = "Connecter OBS";
+    return obsStatus("OBS : non connecté", "");
+  }
+  const port = Number($<HTMLInputElement>("obs-port").value);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) return obsStatus("port invalide", "bad");
+  btn.disabled = true;
+  obsStatus("OBS : connexion…", "");
+  try {
+    await obs.connect(port, $<HTMLInputElement>("obs-pass").value);
+    $<HTMLInputElement>("obs-pass").value = "";
+    try {
+      localStorage.setItem(OBS_PORT_KEY, String(port));
+    } catch {}
+    btn.textContent = "Déconnecter";
+    obsStatus("OBS : connecté ✓", "ok");
+    log({ at: Date.now(), kind: "info", text: "OBS connecté : les actions OBS sont actives." });
+  } catch (err) {
+    obsStatus("OBS : échec", "bad");
+    log({ at: Date.now(), kind: "error", text: (err as Error).message });
+  } finally {
+    btn.disabled = false;
+  }
+});
+obs.onClose = () => {
+  $("obs-connect").textContent = "Connecter OBS";
+  obsStatus("OBS : coupé", "bad");
+  log({ at: Date.now(), kind: "error", text: "Liaison OBS perdue (OBS fermé ?)." });
+};
+
+// ---------- Médiathèque ----------
+
+function mediaFb(kind: "ok" | "err", text: string) {
+  fb("media-fb", kind, text);
+}
+function mediaRow(name: string, info: string, actions: [string, string, () => void][], thumb?: string) {
+  const row = document.createElement("div");
+  row.className = "m";
+  if (thumb !== undefined) {
+    const img = document.createElement("img");
+    img.alt = "";
+    if (thumb) img.src = thumb;
+    row.appendChild(img);
+  }
+  const n = document.createElement("span");
+  n.textContent = name;
+  n.title = name;
+  const i = document.createElement("small");
+  i.textContent = info;
+  row.append(n, i);
+  for (const [label, title, fn] of actions) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = `btn-sm${label === "✕" ? " danger" : ""}`;
+    b.textContent = label;
+    b.title = title;
+    let armed = false;
+    b.addEventListener("click", () => {
+      if (label === "✕" && !armed) {
+        armed = true;
+        b.textContent = "Sûr ?";
+        setTimeout(() => ((armed = false), (b.textContent = "✕")), 2500);
+        return;
+      }
+      fn();
+    });
+    row.appendChild(b);
+  }
+  return row;
+}
+const kb = (n: number) => (n > 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} Mo` : `${Math.round(n / 1024)} ko`);
+
+async function refreshSounds() {
+  sounds = await listSounds().catch(() => []);
+  const box = $("sound-list");
+  box.replaceChildren(...sounds.map((s) => mediaRow(s.name, kb(s.size), [["▶", "Écouter", () => playSound(s.id, engine.settings.volume)], ["✕", "Supprimer (cliquer deux fois)", () => deleteSound(s.id).then(refreshSounds)]])));
+  if (!sounds.length) box.innerHTML = `<span class="hint">Aucun son.</span>`;
+}
+refreshSounds();
+$("sound-import").addEventListener("click", () => $("sound-file").click());
+$("sound-file").addEventListener("change", async () => {
+  const input = $<HTMLInputElement>("sound-file");
+  const files = [...(input.files ?? [])];
+  input.value = "";
+  for (const f of files) {
+    try {
+      const s = await addSound(f);
+      mediaFb("ok", `Son « ${s.name} » importé ✓`);
+    } catch (e) {
+      mediaFb("err", (e as Error).message);
+    }
+  }
+  refreshSounds();
+});
+
+watchMedia(me, (list) => {
+  media = list;
+  const box = $("image-list");
+  box.replaceChildren();
+  for (const m of list) {
+    const row = mediaRow(m.name, `${m.w}×${m.h} · ${kb(m.size)}`, [["✕", "Supprimer (cliquer deux fois)", () => deleteMedia(me, m.id).catch(() => mediaFb("err", "Suppression refusée."))]], "");
+    mediaUrl(me, m.id).then((u) => u && (row.querySelector("img")!.src = u));
+    box.appendChild(row);
+  }
+  if (!list.length) box.innerHTML = `<span class="hint">Aucune image.</span>`;
+});
+$("image-import").addEventListener("click", () => $("image-file").click());
+$("image-file").addEventListener("change", async () => {
+  const input = $<HTMLInputElement>("image-file");
+  const files = [...(input.files ?? [])];
+  input.value = "";
+  for (const f of files) {
+    mediaFb("ok", `Envoi de « ${f.name} »…`);
+    try {
+      const m = await uploadMedia(me, f);
+      mediaFb("ok", `Image « ${m.name} » importée ✓`);
+    } catch (e) {
+      mediaFb("err", (e as Error).message);
+    }
+  }
+});
+
+/** Champs des étapes son / Terminal / OBS du mode simple. */
+const stepFieldCtx: FieldContext = {
+  sounds: () => sounds,
+  onSoundAdded: () => refreshSounds(),
+  obs: () => obs,
+  onChange: () => {},
+  feedback: (text) => fb("e-fb", "ok", text),
+};
 
 // ---------- Liste des protocoles ----------
 
@@ -290,6 +445,11 @@ $("studio-open").addEventListener("click", () => {
     timeline: tl,
     voices: () => voices,
     testText: () => $<HTMLInputElement>("test-text").value,
+    actor: me,
+    media: () => media,
+    sounds: () => sounds,
+    onSoundAdded: () => refreshSounds(),
+    obs: () => obs,
     onTest: (t) => engine.trigger({ ...p, mode: "timeline", timeline: t, cooldown: 0 }, "Test", $<HTMLInputElement>("test-text").value),
     onSave: async (t) => {
       p.mode = "timeline";
@@ -405,6 +565,8 @@ function renderSteps() {
       check("fumigène", "smoke");
     } else if (s.type === "wait") {
       num("ms", "ms", 0, 60000, 100);
+    } else if (isExtraAction(s)) {
+      for (const el of actionFields(s, stepFieldCtx)) fields.appendChild(el);
     }
 
     const ctl = document.createElement("div");

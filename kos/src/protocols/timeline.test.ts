@@ -1,0 +1,76 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { clampToHold, normalizeTimeline, sample, stepsToTimeline, upsertKey, type Layer } from "./timeline.ts";
+
+const layer = (keys: Layer["keys"]): Layer => ({ id: "a", name: "A", kind: "avatar", src: "cookie-sub", width: 100, keys, effects: [] });
+const k = (t: number, x: number, ease: Layer["keys"][number]["ease"] = "linear") => ({ t, x, y: 0, scale: 1, rot: 0, opacity: 1, ease });
+
+test("sample : invisible avant la 1re clé, dernière pose après", () => {
+  const l = layer([k(100, 0), k(200, 50)]);
+  assert.equal(sample(l, 50), null);
+  assert.equal(sample(l, 999)!.x, 50);
+});
+
+test("sample : interpolation linéaire au milieu", () => {
+  assert.equal(sample(layer([k(0, 0), k(100, 100)]), 50)!.x, 50);
+});
+
+test("sample : step garde la valeur jusqu'à la clé suivante", () => {
+  const l = layer([k(0, 0, "step"), k(100, 100)]);
+  assert.equal(sample(l, 99)!.x, 0);
+  assert.equal(sample(l, 100)!.x, 100);
+});
+
+test("sample : calque sans clé = invisible", () => {
+  assert.equal(sample(layer([]), 0), null);
+});
+
+test("normalizeTimeline : données RTDB incomplètes", () => {
+  const tl = normalizeTimeline({ layers: [{ id: "x", kind: "avatar" }] });
+  assert.deepEqual(tl.actions, []);
+  assert.deepEqual(tl.layers[0].keys, []);
+  assert.deepEqual(tl.layers[0].effects, []);
+  assert.ok(tl.length > 0);
+  assert.deepEqual(normalizeTimeline(null).layers, []);
+});
+
+test("stepsToTimeline : le Cookie TTS", () => {
+  const tl = stepsToTimeline([
+    { type: "avatar-in", avatar: "cookie-sub", x: 63, y: 790, scale: 0.55, smoke: true, flip: true },
+    { type: "wait", ms: 700 },
+    { type: "speak", text: "{message}", voice: "Henri", rate: 1, pitch: 1, caption: true },
+    { type: "wait", ms: 500 },
+    { type: "avatar-out", smoke: true },
+  ]);
+  assert.equal(tl.layers.length, 1);
+  assert.equal(tl.layers[0].kind, "avatar");
+  assert.equal(tl.layers[0].flip, true);
+  const speak = tl.actions.filter((a) => a.type === "speak");
+  assert.equal(speak.length, 1);
+  assert.equal(speak[0].t, 900 + 700);
+  assert.equal(tl.actions.filter((a) => a.type === "smoke").length, 2);
+  // Pose d'arrivée : centre de l'ancien carré (x, y = coin haut-gauche, côté 1425 × 0,55).
+  const w = 1425 * 0.55;
+  const p = sample(tl.layers[0], 900)!;
+  assert.equal(Math.round(p.x), Math.round(63 + w / 2));
+  assert.equal(Math.round(p.y), Math.round(790 + w / 2));
+  assert.ok(tl.length >= 900 + 700 + 500 + 650);
+});
+
+test("clampToHold : ne dépasse pas une voix non libérée", () => {
+  const tl = normalizeTimeline({ length: 5000, actions: [{ id: "s", t: 1000, type: "speak" }, { id: "s2", t: 3000, type: "speak" }] });
+  assert.equal(clampToHold(tl, 0, 1500, false), 1000);
+  assert.equal(clampToHold(tl, 1000, 1200, true), 1000);
+  assert.equal(clampToHold(tl, 1000, 2500, false), 2500);
+  assert.equal(clampToHold(tl, 1000, 3500, false), 3000);
+});
+
+test("upsertKey : met à jour une clé proche, sinon insère dans l'ordre", () => {
+  const l = layer([k(0, 0), k(1000, 10)]);
+  upsertKey(l, 1010, { x: 99 });
+  assert.equal(l.keys.length, 2);
+  assert.equal(l.keys[1].x, 99);
+  upsertKey(l, 500, { x: 5 });
+  assert.deepEqual(l.keys.map((q) => q.t), [0, 500, 1000]);
+  assert.equal(l.keys[1].x, 5);
+});

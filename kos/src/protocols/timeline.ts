@@ -1,0 +1,248 @@
+import type { Step } from "./model.ts";
+
+// Timeline des protocoles : des calques (avatars, textes…) animés par images
+// clés, et une piste d'actions (parler, fumigène…). Logique pure, sans DOM :
+// partagée par le moteur, l'overlay et le studio.
+// Coordonnées : écran 1920 × 1080, x/y = CENTRE de l'élément.
+
+export type Ease = "linear" | "ease" | "in" | "out" | "back" | "elastic" | "step";
+
+export const EASES: Record<Ease, string> = {
+  linear: "Linéaire",
+  ease: "Douce",
+  in: "Accélère",
+  out: "Ralentit",
+  back: "Rebond",
+  elastic: "Élastique",
+  step: "Coupée",
+};
+
+export interface Pose {
+  x: number;
+  y: number;
+  scale: number;
+  rot: number;
+  opacity: number;
+}
+
+/** Image clé : la courbe s'applique vers la clé suivante. */
+export interface Key extends Pose {
+  t: number;
+  ease: Ease;
+}
+
+export interface Effect {
+  t: number;
+  dur: number;
+  type: "shake" | "bounce" | "glitch" | "pulse" | "fade-in" | "fade-out" | "spin";
+  amount: number;
+}
+
+export interface Layer {
+  id: string;
+  name: string;
+  kind: "avatar" | "text";
+  /** Avatar : id dans AVATARS. */
+  src?: string;
+  text?: string;
+  color?: string;
+  /** Largeur de base (px) ; la taille de l'image clé la multiplie. */
+  width: number;
+  flip?: boolean;
+  /** La bouche bouge pendant « parler ». */
+  talk?: boolean;
+  keys: Key[];
+  effects: Effect[];
+}
+
+export type TlAction =
+  | { id: string; t: number; type: "speak"; text: string; voice: string; rate: number; pitch: number; caption: boolean }
+  | { id: string; t: number; type: "smoke"; layer?: string };
+
+export interface Timeline {
+  /** Durée hors pauses voix (ms). */
+  length: number;
+  layers: Layer[];
+  actions: TlAction[];
+}
+
+export const AVATAR_SIZE = 1425;
+/** Partie d'une image de cookie occupée par le dessin (le reste est transparent). */
+export const AVATAR_BODY = { l: 0.14, t: 0.08, r: 0.84, b: 0.95 };
+
+const clamp01 = (k: number) => Math.max(0, Math.min(1, k));
+
+export function ease(kind: Ease, k: number): number {
+  k = clamp01(k);
+  switch (kind) {
+    case "linear":
+      return k;
+    case "ease":
+      return k < 0.5 ? 4 * k * k * k : 1 - (-2 * k + 2) ** 3 / 2;
+    case "in":
+      return k * k * k;
+    case "out":
+      return 1 - (1 - k) ** 3;
+    case "back": {
+      const c1 = 1.70158;
+      const c3 = c1 + 1;
+      return 1 + c3 * (k - 1) ** 3 + c1 * (k - 1) ** 2;
+    }
+    case "elastic":
+      if (k === 0 || k === 1) return k;
+      return 2 ** (-10 * k) * Math.sin((k * 10 - 0.75) * ((2 * Math.PI) / 3)) + 1;
+    case "step":
+      return k < 1 ? 0 : 1;
+  }
+}
+
+const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
+
+/** Pose d'un calque à l'instant t (null = pas encore apparu). */
+export function sample(layer: Layer, t: number): Pose | null {
+  const keys = layer.keys;
+  if (!keys.length || t < keys[0].t) return null;
+  const last = keys[keys.length - 1];
+  if (t >= last.t) return pick(last);
+  let i = 0;
+  while (i < keys.length - 2 && t >= keys[i + 1].t) i++;
+  const a = keys[i];
+  const b = keys[i + 1];
+  const span = b.t - a.t;
+  const k = span > 0 ? ease(a.ease, (t - a.t) / span) : 1;
+  return {
+    x: lerp(a.x, b.x, k),
+    y: lerp(a.y, b.y, k),
+    scale: lerp(a.scale, b.scale, k),
+    rot: lerp(a.rot, b.rot, k),
+    opacity: clamp01(lerp(a.opacity, b.opacity, k)),
+  };
+}
+
+const pick = (p: Pose): Pose => ({ x: p.x, y: p.y, scale: p.scale, rot: p.rot, opacity: p.opacity });
+
+const num = (v: unknown, d: number) => (typeof v === "number" && Number.isFinite(v) ? v : d);
+const arr = <T>(v: unknown): T[] => (Array.isArray(v) ? v : v && typeof v === "object" ? (Object.values(v) as T[]) : []);
+const isEase = (v: unknown): v is Ease => typeof v === "string" && v in EASES;
+
+/** Remet d'aplomb une timeline lue dans Firebase (tableaux vides supprimés, etc.). */
+export function normalizeTimeline(raw: unknown): Timeline {
+  const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const layers = arr<Record<string, unknown>>(r.layers).map((l, i): Layer => ({
+    id: String(l.id ?? `l${i}`),
+    name: String(l.name ?? `Calque ${i + 1}`),
+    kind: l.kind === "text" ? "text" : "avatar",
+    src: typeof l.src === "string" ? l.src : undefined,
+    text: typeof l.text === "string" ? l.text : undefined,
+    color: typeof l.color === "string" ? l.color : undefined,
+    width: num(l.width, 400),
+    flip: l.flip === true,
+    talk: l.talk === true,
+    keys: arr<Record<string, unknown>>(l.keys)
+      .map((q) => ({
+        t: num(q.t, 0),
+        x: num(q.x, 960),
+        y: num(q.y, 540),
+        scale: num(q.scale, 1),
+        rot: num(q.rot, 0),
+        opacity: num(q.opacity, 1),
+        ease: isEase(q.ease) ? q.ease : "ease",
+      }))
+      .sort((a, b) => a.t - b.t),
+    effects: arr<Effect>(l.effects),
+  }));
+  const actions = arr<Record<string, unknown>>(r.actions)
+    .map((a, i): TlAction | null => {
+      const base = { id: String(a.id ?? `a${i}`), t: num(a.t, 0) };
+      if (a.type === "speak")
+        return { ...base, type: "speak", text: String(a.text ?? "{message}"), voice: String(a.voice ?? ""), rate: num(a.rate, 1), pitch: num(a.pitch, 1), caption: a.caption !== false };
+      if (a.type === "smoke") return { ...base, type: "smoke", layer: typeof a.layer === "string" ? a.layer : undefined };
+      return null;
+    })
+    .filter((a): a is TlAction => !!a)
+    .sort((a, b) => a.t - b.t);
+  return { length: Math.max(500, num(r.length, 0), endOf(layers, actions)), layers, actions };
+}
+
+function endOf(layers: Layer[], actions: TlAction[]) {
+  let end = 0;
+  for (const l of layers) for (const k of l.keys) end = Math.max(end, k.t);
+  for (const a of actions) end = Math.max(end, a.t);
+  return end;
+}
+
+/**
+ * Traduit la liste d'étapes du mode simple en timeline (même rendu, même
+ * moteur). Les temps reprennent ceux de la première version du Cookie TTS.
+ */
+export function stepsToTimeline(steps: Step[]): Timeline {
+  const layers: Layer[] = [];
+  const actions: TlAction[] = [];
+  let T = 0;
+  let cur: Layer | null = null;
+  let n = 0;
+  for (const s of steps) {
+    if (s.type === "wait") T += Math.max(0, s.ms);
+    else if (s.type === "speak") actions.push({ id: `a${n++}`, t: T, type: "speak", text: s.text, voice: s.voice, rate: s.rate, pitch: s.pitch, caption: s.caption });
+    else if (s.type === "avatar-in") {
+      // Un nouvel avatar remplace le précédent, comme avant.
+      const prev = cur ? sample(cur, T) : null;
+      if (cur && prev) cur.keys.push({ ...prev, t: T, opacity: 0, ease: "step" });
+      const w = AVATAR_SIZE * s.scale;
+      const cx = s.x + w / 2;
+      const cy = s.y + w / 2;
+      cur = {
+        id: `l${layers.length}`,
+        name: "Avatar",
+        kind: "avatar",
+        src: s.avatar,
+        width: w,
+        flip: s.flip !== false,
+        talk: true,
+        keys: [
+          // Entrée depuis le bas de l'écran, avec un léger rebond.
+          { t: T, x: cx, y: 1080 + w / 2 + 40, scale: 0.9, rot: 0, opacity: 1, ease: "back" },
+          { t: T + 750, x: cx, y: cy, scale: 1, rot: 0, opacity: 1, ease: "ease" },
+        ],
+        effects: [],
+      };
+      layers.push(cur);
+      if (s.smoke) actions.push({ id: `a${n++}`, t: T + 120, type: "smoke", layer: cur.id });
+      T += 900;
+    } else if (s.type === "avatar-out") {
+      if (cur) {
+        const p = sample(cur, T) ?? { x: 960, y: 540, scale: 1, rot: 0, opacity: 1 };
+        cur.keys.push({ ...pick(p), t: T, ease: "in" }, { ...pick(p), t: T + 650, y: 1080 + cur.width / 2 + 60, scale: 0.92, ease: "linear" });
+        if (s.smoke) actions.push({ id: `a${n++}`, t: T, type: "smoke", layer: cur.id });
+        cur = null;
+      }
+      T += 1100;
+    }
+  }
+  return normalizeTimeline({ length: T, layers, actions });
+}
+
+/**
+ * Temps à afficher : la timeline repart de `from` mais ne dépasse jamais la
+ * prochaine action « parler » (elle attend que la voix soit lancée puis finie).
+ */
+export function clampToHold(tl: Timeline, from: number, t: number, hold: boolean): number {
+  if (hold) return from;
+  const next = tl.actions.find((a) => a.type === "speak" && a.t > from);
+  return next ? Math.min(t, next.t) : t;
+}
+
+/** Crée ou met à jour l'image clé de l'instant t (à 20 ms près). */
+export function upsertKey(layer: Layer, t: number, patch: Partial<Pose>): Key {
+  const near = layer.keys.find((k) => Math.abs(k.t - t) <= 20);
+  if (near) {
+    Object.assign(near, patch);
+    return near;
+  }
+  const base = sample(layer, t) ?? layer.keys[0] ?? { x: 960, y: 540, scale: 1, rot: 0, opacity: 1 };
+  const prev = [...layer.keys].reverse().find((k) => k.t < t);
+  const key: Key = { ...pick(base), ...patch, t: Math.round(t), ease: prev?.ease ?? "ease" };
+  layer.keys.push(key);
+  layer.keys.sort((a, b) => a.t - b.t);
+  return key;
+}

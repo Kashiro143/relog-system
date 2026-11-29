@@ -26,6 +26,8 @@ export default defineConfig({
         relog: resolve(root, "relog.html"),
         room: resolve(root, "room.html"),
         watch: resolve(root, "watch.html"),
+        desk: resolve(root, "desk.html"),
+        bureau: resolve(root, "bureau.html"),
         kashiroTerminal: resolve(root, "kashiro-terminal.html"),
         terminalOverlay: resolve(root, "modules/terminal/overlay.html"),
         pokemmoOverlay: resolve(root, "modules/pokemmo/overlay.html"),

@@ -496,6 +496,47 @@ describe("protocoles (automatisations) et scène", () => {
   });
 });
 
+describe("Bureau K-OS", () => {
+  const TS = { ".sv": "timestamp" };
+  test("le membre règle son bureau ; sa source OBS le lit sans compte", async () => {
+    const db = as("r", REINDAL);
+    await assertSucceeds(
+      db.ref("relog/desk/Reindal").set({
+        layout: "game",
+        titles: { game: "POKEMMO.EXE", cam: "CAM.FEED", chat: "CHAT.LOG" },
+        show: { chat: true, taskbar: true },
+        alerts: true,
+        intensity: "normal",
+        auto: { on: false, every: 15 },
+      }),
+    );
+    await assertSucceeds(db.ref("relog/desk/Reindal").update({ layout: "focus", intensity: "reduced", "titles/game": "JEU.EXE", "auto/on": true }));
+    await assertSucceeds(db.ref("relog/desk/Reindal/event").set({ seq: 1, kind: "bluescreen", at: TS }));
+    await assertSucceeds(db.ref("relog/desk/Reindal/event").set({ seq: 2, kind: "slide", text: "cam", at: TS }));
+    await assertSucceeds(db.ref("relog/desk/Reindal/event").set({ seq: 3, kind: "test", text: "raid", at: TS }));
+    await assertSucceeds(anon().ref("relog/desk/Reindal").get());
+  });
+  test("refuse les valeurs inconnues, les champs en trop et le bureau des autres", async () => {
+    const db = as("r", REINDAL);
+    await assertFails(db.ref("relog/desk/Reindal/layout").set("plein-ecran"));
+    await assertFails(db.ref("relog/desk/Reindal/intensity").set("max"));
+    await assertFails(db.ref("relog/desk/Reindal/titles/game").set("x".repeat(33)));
+    await assertFails(db.ref("relog/desk/Reindal/titles/game").set(""));
+    await assertFails(db.ref("relog/desk/Reindal/titles/virus").set("VIRUS.EXE"));
+    await assertFails(db.ref("relog/desk/Reindal/show/chat").set("oui"));
+    await assertFails(db.ref("relog/desk/Reindal/auto/every").set(0));
+    await assertFails(db.ref("relog/desk/Reindal/auto/every").set(500));
+    await assertFails(db.ref("relog/desk/Reindal/pirate").set(true));
+    await assertFails(db.ref("relog/desk/Reindal/event").set({ seq: 4, kind: "format_c", at: TS }));
+    await assertFails(db.ref("relog/desk/Reindal/event").set({ seq: 4, kind: "virus" }));
+    await assertFails(db.ref("relog/desk/Reindal/event").set({ seq: 4, kind: "virus", at: Date.now() + 3600000 }));
+    await assertFails(db.ref("relog/desk/Reindal/event").set({ seq: 4, kind: "virus", at: TS, extra: 1 }));
+    await assertFails(db.ref("relog/desk/Titou/layout").set("game"));
+    await assertFails(anon().ref("relog/desk/Reindal/layout").set("game"));
+    await assertFails(as("x", STRANGER).ref("relog/desk/Reindal/event").set({ seq: 9, kind: "bluescreen", at: TS }));
+  });
+});
+
 describe("lien d'invitation (nouveau streamer)", () => {
   const FRIEND = { email: "Nouvel.Ami@gmail.com", email_verified: true };
   const FKEY = "nouvel,ami@gmail,com";

@@ -633,6 +633,48 @@
           }
         }
       },
+      "desk": {
+        "$actor": {
+          ".read": true,
+          ".write": "(auth != null && auth.token.email_verified == true && root.child('auth/invites').child(auth.token.email.toLowerCase().replace('.', ',')).child('actorId').val() == $actor)",
+          "layout": {
+            ".validate": "newData.val() == 'game' || newData.val() == 'talk' || newData.val() == 'focus'"
+          },
+          "titles": {
+            "game": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 32" },
+            "cam": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 32" },
+            "chat": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 32" },
+            "$other": { ".validate": false }
+          },
+          "show": {
+            "chat": { ".validate": "newData.isBoolean()" },
+            "taskbar": { ".validate": "newData.isBoolean()" },
+            "$other": { ".validate": false }
+          },
+          "alerts": {
+            ".validate": "newData.isBoolean()"
+          },
+          "intensity": {
+            ".validate": "newData.val() == 'normal' || newData.val() == 'reduced'"
+          },
+          "auto": {
+            "on": { ".validate": "newData.isBoolean()" },
+            "every": { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 120" },
+            "$other": { ".validate": false }
+          },
+          "event": {
+            ".validate": "newData.hasChildren(['seq', 'kind', 'at'])",
+            "seq": { ".validate": "newData.isNumber()" },
+            "kind": { ".validate": "newData.val() == 'bluescreen' || newData.val() == 'virus' || newData.val() == 'glitch' || newData.val() == 'slide' || newData.val() == 'test'" },
+            "text": { ".validate": "newData.isString() && newData.val().length <= 80" },
+            "at": { ".validate": "newData.isNumber() && newData.val() <= now" },
+            "$other": { ".validate": false }
+          },
+          "$other": {
+            ".validate": false
+          }
+        }
+      },
       "knet": {
         ".read": true,
         "seq": {

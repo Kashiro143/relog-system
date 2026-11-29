@@ -19,7 +19,15 @@ export interface ChatMessage {
   rewardId?: string;
   /** Premier message de cette personne sur la chaîne. */
   firstMessage: boolean;
+  /** Bits envoyés avec ce message (cheer). */
+  bits?: number;
 }
+
+/** Événements de la chaîne visibles dans le chat anonyme (pas les follows). */
+export type ChatEvent =
+  | { kind: "sub"; user: string; months: number; tier: string; text: string }
+  | { kind: "gift"; user: string; recipient: string; count: number }
+  | { kind: "raid"; user: string; viewers: number };
 
 export interface ChatConnection {
   close(): void;
@@ -36,9 +44,20 @@ function parseTags(raw: string): Record<string, string> {
   return out;
 }
 
+function parseUserNotice(t: Record<string, string>, text: string): ChatEvent | null {
+  const user = t["display-name"] || t["login"] || "?";
+  const id = t["msg-id"];
+  if (id === "sub" || id === "resub")
+    return { kind: "sub", user, months: Number(t["msg-param-cumulative-months"]) || 1, tier: t["msg-param-sub-plan"] ?? "1000", text };
+  if (id === "subgift") return { kind: "gift", user, recipient: t["msg-param-recipient-display-name"] ?? "?", count: 1 };
+  if (id === "submysterygift") return { kind: "gift", user, recipient: "", count: Number(t["msg-param-mass-gift-count"]) || 1 };
+  if (id === "raid") return { kind: "raid", user: t["msg-param-displayName"] || user, viewers: Number(t["msg-param-viewerCount"]) || 0 };
+  return null;
+}
+
 export function connectChat(
   channel: string,
-  handlers: { onMessage(m: ChatMessage): void; onStatus?(s: "connecting" | "connected" | "closed"): void },
+  handlers: { onMessage(m: ChatMessage): void; onEvent?(e: ChatEvent): void; onStatus?(s: "connecting" | "connected" | "closed"): void },
 ): ChatConnection {
   const chan = channel.toLowerCase().replace(/^#/, "");
   let ws: WebSocket | null = null;
@@ -65,6 +84,14 @@ export function connectChat(
           continue;
         }
         if (line.includes(` 366 `)) handlers.onStatus?.("connected"); // fin de la liste des noms : on est dans le salon
+        const un = line.match(/^@(\S+) :tmi\.twitch\.tv USERNOTICE #\S+(?: :(.*))?$/);
+        if (un) {
+          if (handlers.onEvent) {
+            const ev = parseUserNotice(parseTags(un[1]), un[2] ?? "");
+            if (ev) handlers.onEvent(ev);
+          }
+          continue;
+        }
         const m = line.match(/^(?:@(\S+) )?:(\w+)!\S+ PRIVMSG #\S+ :(.*)$/);
         if (!m) continue;
         const tags = parseTags(m[1] ?? "");
@@ -84,6 +111,7 @@ export function connectChat(
           subscriber: tags["subscriber"] === "1" || badges.includes("subscriber/"),
           rewardId: tags["custom-reward-id"] || undefined,
           firstMessage: tags["first-msg"] === "1",
+          bits: Number(tags["bits"]) || undefined,
         });
       }
     };

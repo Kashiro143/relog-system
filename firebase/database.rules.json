@@ -13,7 +13,46 @@
         ".write": "(auth != null && auth.token.email_verified == true && root.child('auth/owner').val() == auth.token.email.toLowerCase().replace('.', ','))",
         "$key": {
           ".read": "auth != null && auth.token.email_verified == true && $key == auth.token.email.toLowerCase().replace('.', ',')",
-          ".validate": "newData.hasChildren(['actorId', 'email']) && newData.child('actorId').isString()"
+          ".validate": "newData.hasChildren(['actorId', 'email']) && newData.child('actorId').isString()",
+          ".write": "auth != null && auth.token.email_verified == true && $key == auth.token.email.toLowerCase().replace('.', ',') && !data.exists() && newData.child('code').isString() && newData.parent().parent().child('inviteCodes').child(newData.child('code').val()).child('usedBy').val() == $key && newData.parent().parent().child('inviteCodes').child(newData.child('code').val()).child('actorId').val() == newData.child('actorId').val() && !root.child('registry/users').child(newData.child('actorId').val()).exists() && newData.parent().parent().parent().child('registry/users').child(newData.child('actorId').val()).child('name').exists()"
+        }
+      },
+      "inviteCodes": {
+        ".read": "(auth != null && auth.token.email_verified == true && root.child('auth/owner').val() == auth.token.email.toLowerCase().replace('.', ','))",
+        "$code": {
+          ".read": "auth != null && auth.token.email_verified == true",
+          ".write": "(auth != null && auth.token.email_verified == true && root.child('auth/owner').val() == auth.token.email.toLowerCase().replace('.', ','))",
+          ".validate": "newData.hasChildren(['createdAt', 'expiresAt', 'by'])",
+          "createdAt": {
+            ".validate": "newData.isNumber()"
+          },
+          "expiresAt": {
+            ".validate": "newData.isNumber()"
+          },
+          "by": {
+            ".validate": "newData.isString()"
+          },
+          "note": {
+            ".validate": "newData.isString() && newData.val().length <= 60"
+          },
+          "revoked": {
+            ".validate": "newData.isBoolean()"
+          },
+          "usedBy": {
+            ".write": "auth != null && auth.token.email_verified == true && !data.exists() && root.child('auth/inviteCodes').child($code).child('expiresAt').val() > now && !root.child('auth/inviteCodes').child($code).child('revoked').exists() && !root.child('auth/invites').child(auth.token.email.toLowerCase().replace('.', ',')).exists()",
+            ".validate": "newData.val() == auth.token.email.toLowerCase().replace('.', ',') || (auth != null && auth.token.email_verified == true && root.child('auth/owner').val() == auth.token.email.toLowerCase().replace('.', ','))"
+          },
+          "usedAt": {
+            ".write": "auth != null && auth.token.email_verified == true && !data.exists() && root.child('auth/inviteCodes').child($code).child('expiresAt').val() > now && !root.child('auth/inviteCodes').child($code).child('revoked').exists() && !root.child('auth/invites').child(auth.token.email.toLowerCase().replace('.', ',')).exists()",
+            ".validate": "newData.isNumber() && newData.val() <= now"
+          },
+          "actorId": {
+            ".write": "auth != null && auth.token.email_verified == true && !data.exists() && root.child('auth/inviteCodes').child($code).child('expiresAt').val() > now && !root.child('auth/inviteCodes').child($code).child('revoked').exists() && !root.child('auth/invites').child(auth.token.email.toLowerCase().replace('.', ',')).exists()",
+            ".validate": "newData.isString() && newData.val().matches(/^[a-z0-9_-]{2,24}$/)"
+          },
+          "$other": {
+            ".validate": false
+          }
         }
       }
     },
@@ -24,7 +63,7 @@
         "$actor": {
           "status": {
             ".write": true,
-            ".validate": "(newData.val() == 'online' || newData.val() == 'offline') && root.child('registry/users').child($actor).child('name').exists()"
+            ".validate": "(newData.val() == 'online' || newData.val() == 'offline') && newData.parent().child('name').exists()"
           },
           "name": {
             ".write": "(auth != null && auth.token.email_verified == true && root.child('auth/invites').child(auth.token.email.toLowerCase().replace('.', ',')).child('actorId').val() == $actor)",
@@ -37,6 +76,13 @@
           "twitch": {
             ".write": "(auth != null && auth.token.email_verified == true && root.child('auth/invites').child(auth.token.email.toLowerCase().replace('.', ',')).child('actorId').val() == $actor)",
             ".validate": "newData.isString() && newData.val().matches(/^[a-z0-9_]{3,25}$/)"
+          },
+          ".write": "auth != null && auth.token.email_verified == true && !data.exists() && newData.parent().parent().parent().child('auth/invites').child(auth.token.email.toLowerCase().replace('.', ',')).child('actorId').val() == $actor && newData.parent().parent().parent().child('auth/invites').child(auth.token.email.toLowerCase().replace('.', ',')).child('code').exists()",
+          "permissions": {
+            ".validate": "(auth != null && auth.token.email_verified == true && root.child('auth/owner').val() == auth.token.email.toLowerCase().replace('.', ','))"
+          },
+          "id": {
+            ".validate": "newData.val() == $actor"
           }
         }
       },

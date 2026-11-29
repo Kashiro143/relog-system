@@ -18,6 +18,7 @@ export default defineConfig({
         voir: resolve(root, "voir.html"),
         compte: resolve(root, "compte.html"),
         protocoles: resolve(root, "protocoles.html"),
+        rejoindre: resolve(root, "rejoindre.html"),
         player: resolve(root, "player.html"),
         login: resolve(root, "login.html"),
         relog: resolve(root, "relog.html"),

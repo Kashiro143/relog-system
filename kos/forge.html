@@ -21,6 +21,30 @@
       #owner-claim { border-color: var(--accent-neon); display: none; }
       #owner-claim button { width: auto; }
       @media (max-width: 760px) { .grid, #invite-panel .row { grid-template-columns: 1fr; } }
+      #link-panel { margin-bottom: 14px; border-left: 2px solid var(--accent-neon); }
+      #link-panel .hint { color: var(--text-dim); font-size: 0.85rem; margin: 0 0 12px; line-height: 1.45; }
+      #link-panel .new { display: flex; gap: 8px; flex-wrap: wrap; }
+      #link-panel .new input { flex: 1; min-width: 200px; }
+      #link-panel .new button { width: auto; margin-top: 0; }
+      .fresh { display: none; margin-top: 14px; padding: 12px; background: var(--accent-low); border: 1px solid var(--accent-neon); }
+      .fresh.on { display: grid; gap: 8px; }
+      .fresh .row2 { display: flex; gap: 6px; }
+      .fresh input { flex: 1; font: 12px var(--font-mono); }
+      .fresh button { width: auto; margin-top: 0; }
+      .codes { display: grid; gap: 6px; margin-top: 14px; }
+      .code-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; padding: 8px 12px; background: rgba(0, 0, 0, 0.3); border-left: 2px solid var(--text-faint); }
+      .code-row.open { border-left-color: var(--accent-neon); }
+      .code-row.used { border-left-color: var(--status-online); }
+      .code-row b { font-size: 13.5px; }
+      .code-row small { display: block; color: var(--text-dim); font: 11.5px var(--font-mono); }
+      .code-row .acts { display: flex; gap: 6px; }
+      .code-row .acts button { width: auto; margin-top: 0; }
+      .tag { font: 600 10px var(--font-ui); letter-spacing: 1px; padding: 1px 6px; margin-left: 6px; vertical-align: 1px; border: 1px solid currentColor; text-transform: uppercase; }
+      .tag.open { color: var(--accent-neon); }
+      .tag.used { color: var(--status-online); }
+      .tag.expired, .tag.revoked { color: var(--text-faint); }
+      #invite-panel summary { cursor: pointer; font: 400 13px var(--font-display); letter-spacing: 2px; text-transform: uppercase; }
+      #invite-panel[open] summary { margin-bottom: 8px; }
     </style>
   </head>
   <body>
@@ -30,6 +54,19 @@
       <h3>Aucun propriétaire</h3>
       <p class="hint" style="color:var(--text-dim)">Le K-OS n'a pas encore de propriétaire. Revendique-le avec l'adresse connectée : Master, Forge et Terminal te seront alors réservés.</p>
       <button id="owner-claim-btn">Devenir propriétaire</button>
+    </section>
+    <section class="panel" id="link-panel">
+      <h3>➕ Inviter un streamer</h3>
+      <p class="hint">Crée un lien et envoie-le à ton ami (Discord, message…). Il l'ouvre, se connecte avec son compte Google, choisit son nom et sa couleur : son profil est créé tout seul et il arrive directement sur l'installation OBS. Chaque lien sert <b>une seule fois</b> et expire après <b>7 jours</b>.</p>
+      <div class="new">
+        <input id="link-note" maxlength="60" placeholder="Pour qui ? (facultatif, ex : Lili)" autocomplete="off" />
+        <button id="link-create" class="primary">Créer un lien d'invitation</button>
+      </div>
+      <div class="fresh" id="fresh">
+        <b>Lien prêt ✓ Envoie-le à ton ami :</b>
+        <div class="row2"><input id="fresh-link" readonly /><button id="fresh-copy">📋 Copier</button></div>
+      </div>
+      <div class="codes" id="codes"></div>
     </section>
     <div class="grid">
       <section class="panel" id="actor-panel">
@@ -60,8 +97,8 @@
         <div id="mode-list"></div>
       </section>
 
-      <section class="panel" id="invite-panel">
-        <h3>Invitations (compte Google)</h3>
+      <details class="panel" id="invite-panel">
+        <summary>Invitation par adresse e-mail (avancé)</summary>
         <p class="hint">Lie l'adresse Gmail d'un membre à son profil, puis envoie-lui le lien de connexion : il se connecte en un clic avec ce compte Google.</p>
         <div class="row">
           <div><label>Adresse e-mail</label><input id="invite-email" type="email" placeholder="membre@gmail.com" /></div>
@@ -71,7 +108,7 @@
         <label>Lien à envoyer au membre</label>
         <div id="login-row"><input id="login-link" readonly /><button id="login-copy">📋</button></div>
         <div id="invite-list"></div>
-      </section>
+      </details>
 
       <section class="panel" id="giphy-panel" style="grid-column: 1 / -1;">
         <h3>Recherche de GIF (GIPHY)</h3>

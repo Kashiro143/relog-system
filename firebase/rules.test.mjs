@@ -17,7 +17,7 @@ const anon = () => env.unauthenticatedContext().database();
 before(async () => {
   env = await initializeTestEnvironment({
     projectId: "demo-relog",
-    database: { rules: readFileSync("database.rules.json", "utf8"), host: "127.0.0.1", port: 9000 },
+    database: { rules: readFileSync("database.rules.json", "utf8"), host: "127.0.0.1", port: Number(process.env.RTDB_PORT ?? 9000) },
   });
 });
 
@@ -469,5 +469,72 @@ describe("protocoles (automatisations) et scène", () => {
     await assertSucceeds(anon().ref("relog/stage/Reindal").get());
     await assertSucceeds(db.ref("registry/users/Reindal/twitch").set("reindal_test"));
     await assertFails(db.ref("registry/users/Reindal/twitch").set("Pas Une Chaîne!"));
+  });
+});
+
+describe("lien d'invitation (nouveau streamer)", () => {
+  const FRIEND = { email: "Nouvel.Ami@gmail.com", email_verified: true };
+  const FKEY = "nouvel,ami@gmail,com";
+  const TS = { ".sv": "timestamp" };
+  const code = (over = {}) => ({ createdAt: 1, expiresAt: Date.now() + 86400000, by: "kashiro@gmail,com", ...over });
+  const claim = (c, actorId, key = FKEY, email = "nouvel.ami@gmail.com") => ({
+    [`auth/inviteCodes/${c}/usedBy`]: key,
+    [`auth/inviteCodes/${c}/usedAt`]: TS,
+    [`auth/inviteCodes/${c}/actorId`]: actorId,
+    [`auth/invites/${key}`]: { actorId, email, invitedAt: TS, code: c },
+    [`registry/users/${actorId}`]: { id: actorId, name: "Nouvel Ami", color: "#33ccff", currentMode: "idle", status: "offline", twitch: "nouvel_ami" },
+  });
+  const seed = (codes) => env.withSecurityRulesDisabled((ctx) => ctx.database().ref("auth/inviteCodes").set(codes));
+
+  test("le propriétaire crée, liste et révoque des liens ; personne d'autre", async () => {
+    const k = as("k", OWNER);
+    await assertSucceeds(k.ref("auth/inviteCodes/abc123").set(code({ note: "Pour Lili" })));
+    await assertSucceeds(k.ref("auth/inviteCodes").get());
+    await assertSucceeds(k.ref("auth/inviteCodes/abc123/revoked").set(true));
+    await assertSucceeds(k.ref("auth/inviteCodes/abc123").remove());
+    await assertFails(as("r", REINDAL).ref("auth/inviteCodes/zzz").set(code()));
+    await assertFails(as("r", REINDAL).ref("auth/inviteCodes").get());
+    await assertFails(as("s", STRANGER).ref("auth/inviteCodes/zzz").set(code()));
+  });
+
+  test("un ami connecté utilise un lien valide et devient membre en une fois", async () => {
+    await seed({ abc123: code() });
+    const f = as("f", FRIEND);
+    await assertSucceeds(f.ref("auth/inviteCodes/abc123").get());
+    await assertSucceeds(f.ref().update(claim("abc123", "nouvel_ami")));
+    await assertSucceeds(f.ref("registry/users/nouvel_ami/name").set("Ami"));
+    // Lien déjà utilisé : un deuxième compte ne peut plus s'en servir.
+    await assertFails(as("s", STRANGER).ref().update(claim("abc123", "intrus", "inconnu@gmail,com", "inconnu@gmail.com")));
+  });
+
+  test("refuse les liens expirés, révoqués ou inexistants", async () => {
+    await seed({ old: code({ expiresAt: 1000 }), rev: code({ revoked: true }) });
+    const f = as("f", FRIEND);
+    await assertFails(f.ref().update(claim("old", "nouvel_ami")));
+    await assertFails(f.ref().update(claim("rev", "nouvel_ami")));
+    await assertFails(f.ref().update(claim("nope", "nouvel_ami")));
+  });
+
+  test("impossible de prendre la place d'un membre existant ou de tricher", async () => {
+    await seed({ abc123: code() });
+    const f = as("f", FRIEND);
+    await assertFails(f.ref().update(claim("abc123", "Reindal"))); // membre existant
+    await assertFails(f.ref().update(claim("abc123", "Kashiro")));
+    // Invitation au nom de quelqu'un d'autre.
+    await assertFails(f.ref().update(claim("abc123", "ami2", "inconnu@gmail,com", "inconnu@gmail.com")));
+    // Invitation sans fiche membre (pointerait vers un id libre sans le créer).
+    const c = claim("abc123", "ami3");
+    delete c["registry/users/ami3"];
+    await assertFails(f.ref().update(c));
+    // Fiche membre seule, sans lien.
+    await assertFails(f.ref("registry/users/ami4").set({ id: "ami4", name: "x" }));
+    // Se donner des permissions.
+    const p = claim("abc123", "ami5");
+    p["registry/users/ami5"].permissions = { can_control_obs: true };
+    await assertFails(f.ref().update(p));
+    // Un membre déjà invité ne peut pas se créer un second membre.
+    await assertFails(as("r", REINDAL).ref().update(claim("abc123", "reindal2", "reindal,test@gmail,com", "reindal.test@gmail.com")));
+    // Et le bon essai passe toujours.
+    await assertSucceeds(f.ref().update(claim("abc123", "ami6")));
   });
 });

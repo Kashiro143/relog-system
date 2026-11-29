@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>K-OS // REJOINDRE</title>
+    <link rel="stylesheet" href="/src/theme.css" />
+    <style>
+      body { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 16px; }
+      .join { max-width: 480px; width: 100%; }
+      .join h1 { color: var(--accent-neon); letter-spacing: 4px; font-weight: 300; margin: 0 0 4px; }
+      .join .sub { color: var(--text-dim); font-size: 0.9rem; margin: 0 0 18px; line-height: 1.45; }
+      .steps { display: flex; gap: 6px; margin: 0 0 18px; }
+      .steps span { flex: 1; height: 3px; background: var(--border-strong); }
+      .steps span.on { background: var(--accent-neon); box-shadow: 0 0 8px var(--accent-neon); }
+      .stack { display: grid; gap: 14px; }
+      .msg { font-size: 0.88rem; line-height: 1.45; }
+      .msg.err { color: var(--status-offline); }
+      .msg.ok { color: var(--status-online); }
+      #google { width: 100%; background: #fff; color: #111; }
+      #google:hover { background: #e8eef5; color: #111; }
+      .swatches { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+      .swatches button { width: 30px; height: 30px; padding: 0; border: 2px solid transparent; background: var(--c); box-shadow: none; }
+      .swatches button.on { border-color: #fff; box-shadow: 0 0 10px var(--c); }
+      .swatches input[type="color"] { width: 36px; height: 30px; }
+      .preview { display: flex; align-items: center; gap: 12px; padding: 10px 12px; background: rgba(0, 0, 0, 0.3); border-left: 2px solid var(--c, var(--accent-neon)); }
+      .preview .dot { width: 34px; height: 34px; display: grid; place-items: center; font: 400 15px var(--font-display); color: #00102a; background: var(--c, var(--accent-neon)); box-shadow: 0 0 12px var(--c, var(--accent-neon)); }
+      .preview b { font-size: 15px; }
+      .preview small { display: block; color: var(--text-dim); font: 12px var(--font-mono); }
+      .actions { display: flex; gap: 8px; }
+      .actions > * { flex: 1; text-align: center; text-decoration: none; }
+      .who { font-size: 12px; color: var(--text-dim); }
+    </style>
+  </head>
+  <body>
+    <div class="join panel">
+      <h1>K-OS</h1>
+      <p class="sub" id="sub">Invitation au collectif Re:log</p>
+      <div class="steps" aria-hidden="true"><span id="s1"></span><span id="s2"></span><span id="s3"></span></div>
+      <div id="view" class="stack"></div>
+    </div>
+    <script type="module" src="/src/pages/rejoindre.ts"></script>
+  </body>
+</html>

@@ -5,7 +5,7 @@ import {
   GoogleAuthProvider,
   type User,
 } from "firebase/auth";
-import { ref, get, set, remove, onValue, type Unsubscribe } from "firebase/database";
+import { ref, get, set, remove, update, onValue, serverTimestamp, type Unsubscribe } from "firebase/database";
 import { auth, db } from "./firebase";
 import { appUrl } from "./appUrl";
 import { mountShell } from "./ui/shell";
@@ -183,4 +183,113 @@ export function deleteInvite(key: string) {
 
 export function claimOwnership(email: string) {
   return set(ref(db, "auth/owner"), emailKey(email));
+}
+
+// --- Liens d'invitation (un streamer rejoint seul, sans saisie d'adresse) ---
+// auth/inviteCodes/{code} = { createdAt, expiresAt, by, note?, revoked?, usedBy?, usedAt?, actorId? }
+// L'ami ouvre rejoindre.html?code=…, se connecte avec Google, choisit son nom :
+// une seule écriture crée son invitation, son membre et marque le lien utilisé.
+
+export interface InviteCode {
+  createdAt: number;
+  expiresAt: number;
+  by: string;
+  note?: string;
+  revoked?: boolean;
+  usedBy?: string;
+  usedAt?: number;
+  actorId?: string;
+}
+
+export const INVITE_DAYS = 7;
+
+export type InviteCodeState = "open" | "used" | "expired" | "revoked";
+
+export function inviteCodeState(c: InviteCode, now = Date.now()): InviteCodeState {
+  if (c.usedBy) return "used";
+  if (c.revoked) return "revoked";
+  if (c.expiresAt <= now) return "expired";
+  return "open";
+}
+
+export function inviteLink(code: string): string {
+  return `${appUrl("rejoindre.html")}?code=${code}`;
+}
+
+/** Code aléatoire de 16 caractères (lettres et chiffres sans ambiguïté). */
+function randomCode(): string {
+  const abc = "abcdefghjkmnpqrstuvwxyz23456789";
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return Array.from(bytes, (b) => abc[b % abc.length]).join("");
+}
+
+export async function createInviteCode(ownerEmail: string, note: string): Promise<string> {
+  const code = randomCode();
+  const now = Date.now();
+  const data: InviteCode = { createdAt: now, expiresAt: now + INVITE_DAYS * 86400000, by: emailKey(ownerEmail) };
+  if (note.trim()) data.note = note.trim().slice(0, 60);
+  await set(ref(db, `auth/inviteCodes/${code}`), data);
+  return code;
+}
+
+export function watchInviteCodes(callback: (codes: Record<string, InviteCode>) => void): Unsubscribe {
+  return onValue(ref(db, "auth/inviteCodes"), (snap) => callback(snap.val() ?? {}));
+}
+
+export function revokeInviteCode(code: string) {
+  return set(ref(db, `auth/inviteCodes/${code}/revoked`), true);
+}
+
+export function deleteInviteCode(code: string) {
+  return remove(ref(db, `auth/inviteCodes/${code}`));
+}
+
+export async function readInviteCode(code: string): Promise<InviteCode | null> {
+  if (!/^[a-z0-9]{8,40}$/.test(code)) return null;
+  const snap = await get(ref(db, `auth/inviteCodes/${code}`));
+  return (snap.val() as InviteCode | null) ?? null;
+}
+
+/** Transforme un nom en identifiant de membre (a-z, 0-9, _ et -). */
+export function slugId(name: string): string {
+  const s = name
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .slice(0, 20);
+  return s.length >= 2 ? s : `membre_${s}`.slice(0, 20);
+}
+
+/** Premier identifiant libre à partir du nom (ajoute 2, 3… si déjà pris). */
+export async function freeActorId(name: string): Promise<string> {
+  const base = slugId(name);
+  for (let i = 1; i < 50; i++) {
+    const id = i === 1 ? base : `${base.slice(0, 20)}${i}`;
+    const snap = await get(ref(db, `registry/users/${id}/name`));
+    if (!snap.exists()) return id;
+  }
+  return `${base.slice(0, 14)}_${randomCode().slice(0, 6)}`;
+}
+
+export async function claimInviteCode(email: string, code: string, profile: { name: string; color: string; twitch?: string }) {
+  const key = emailKey(email);
+  const actorId = await freeActorId(profile.name);
+  const actor: Record<string, unknown> = {
+    id: actorId,
+    name: profile.name.slice(0, 24),
+    color: profile.color.toLowerCase(),
+    currentMode: "idle",
+    status: "offline",
+  };
+  if (profile.twitch) actor.twitch = profile.twitch;
+  await update(ref(db), {
+    [`auth/inviteCodes/${code}/usedBy`]: key,
+    [`auth/inviteCodes/${code}/usedAt`]: serverTimestamp(),
+    [`auth/inviteCodes/${code}/actorId`]: actorId,
+    [`auth/invites/${key}`]: { actorId, email: email.trim().toLowerCase(), invitedAt: serverTimestamp(), code },
+    [`registry/users/${actorId}`]: actor,
+  });
+  return actorId;
 }

@@ -3,7 +3,10 @@ import { watchActors, watchModes, createActor, deleteActor, createMode, deleteMo
 import type { Permissions } from "../types";
 import { PERMISSION_TYPES } from "../permissions";
 import { flashError, armConfirmDelete } from "../ui/dialogs";
-import { requireMember, watchInvites, watchOwner, createInvite, deleteInvite, claimOwnership, emailKey } from "../auth";
+import {
+  requireMember, watchInvites, watchOwner, createInvite, deleteInvite, claimOwnership, emailKey,
+  createInviteCode, watchInviteCodes, revokeInviteCode, deleteInviteCode, inviteCodeState, inviteLink, type InviteCode,
+} from "../auth";
 import { appUrl } from "../appUrl";
 import { watchGiphyKey, setGiphyKey } from "../relog/gifs";
 
@@ -47,7 +50,10 @@ document.getElementById("mode-create")!.addEventListener("click", () => {
   });
 });
 
+let actorNames: Record<string, string> = {};
 watchActors((actors) => {
+  actorNames = Object.fromEntries(Object.values(actors).map((a) => [a.id, a.name]));
+  renderCodes();
   renderInviteActorOptions(actors);
   const list = document.getElementById("actor-list")!;
   list.innerHTML = Object.values(actors)
@@ -69,6 +75,72 @@ watchModes((modes) => {
   list.querySelectorAll<HTMLButtonElement>(".del").forEach((btn) => {
     armConfirmDelete(btn, () => deleteMode(btn.dataset.id!));
   });
+});
+
+// --- Liens d'invitation ---
+
+const esc = (t: string) => t.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const linkPanel = document.getElementById("link-panel")!;
+const fresh = document.getElementById("fresh")!;
+const freshLink = document.getElementById("fresh-link") as HTMLInputElement;
+let codes: Record<string, InviteCode> = {};
+let freshCode = "";
+
+async function copy(text: string, btn: HTMLButtonElement) {
+  await navigator.clipboard.writeText(text);
+  const old = btn.textContent;
+  btn.textContent = "✓ Copié";
+  setTimeout(() => (btn.textContent = old), 1500);
+}
+
+document.getElementById("link-create")!.addEventListener("click", async (e) => {
+  const btn = e.currentTarget as HTMLButtonElement;
+  const note = document.getElementById("link-note") as HTMLInputElement;
+  btn.disabled = true;
+  try {
+    const code = await createInviteCode(member.email, note.value);
+    freshCode = code;
+    freshLink.value = inviteLink(code);
+    fresh.classList.add("on");
+    note.value = "";
+    freshLink.select();
+  } catch {
+    flashError(linkPanel, "Impossible de créer le lien (règles Firebase pas encore publiées ?).");
+  } finally {
+    btn.disabled = false;
+  }
+});
+document.getElementById("fresh-copy")!.addEventListener("click", (e) => copy(freshLink.value, e.currentTarget as HTMLButtonElement));
+
+const STATE_LABEL = { open: "en attente", used: "utilisé", expired: "expiré", revoked: "annulé" };
+const day = (t: number) => new Date(t).toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
+
+function renderCodes() {
+  if (freshCode && (!codes[freshCode] || inviteCodeState(codes[freshCode]) !== "open")) fresh.classList.remove("on");
+  const box = document.getElementById("codes")!;
+  const rows = Object.entries(codes).sort(([, a], [, b]) => b.createdAt - a.createdAt);
+  box.innerHTML = rows
+    .map(([code, c]) => {
+      const st = inviteCodeState(c);
+      const title = c.note ? esc(c.note) : "Lien sans nom";
+      let detail = `créé le ${day(c.createdAt)}`;
+      if (st === "open") detail += ` · expire le ${day(c.expiresAt)}`;
+      if (st === "used") detail = `a rejoint : ${esc(actorNames[c.actorId ?? ""] ?? c.actorId ?? "?")}${c.usedAt ? ` le ${day(c.usedAt)}` : ""}`;
+      const acts =
+        st === "open"
+          ? `<button class="btn-sm" data-copy="${code}">📋 Copier</button><button class="btn-sm" data-revoke="${code}">Annuler</button>`
+          : `<button class="btn-sm del" data-del="${code}" title="Retirer de la liste">×</button>`;
+      return `<div class="code-row ${st}"><div><b>${title}<span class="tag ${st}">${STATE_LABEL[st]}</span></b><small>${detail}</small></div><div class="acts">${acts}</div></div>`;
+    })
+    .join("");
+  box.querySelectorAll<HTMLButtonElement>("[data-copy]").forEach((b) => b.addEventListener("click", () => copy(inviteLink(b.dataset.copy!), b)));
+  box.querySelectorAll<HTMLButtonElement>("[data-revoke]").forEach((b) => armConfirmDelete(b, () => revokeInviteCode(b.dataset.revoke!), "Annuler"));
+  box.querySelectorAll<HTMLButtonElement>("[data-del]").forEach((b) => b.addEventListener("click", () => deleteInviteCode(b.dataset.del!)));
+}
+
+watchInviteCodes((c) => {
+  codes = c;
+  renderCodes();
 });
 
 // --- Propriétaire et invitations ---

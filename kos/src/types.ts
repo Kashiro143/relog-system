@@ -15,7 +15,8 @@ export interface Actor {
   color: string;
   currentMode: string;
   status: "online" | "offline";
-  permissions: Permissions;
+  /** Absent pour les membres arrivés par un lien d'invitation. */
+  permissions?: Permissions;
   /** Nom de chaîne Twitch (minuscules), renseigné par le membre. */
   twitch?: string;
 }

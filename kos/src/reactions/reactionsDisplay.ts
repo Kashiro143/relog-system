@@ -63,9 +63,12 @@ export function mountReactionsDisplay(root: HTMLElement, actorId: string) {
     const h = root.clientHeight || 500;
     // Les emojis partent de la moitié droite de la zone, à l'écart des notifications qui montent du bas.
     el.style.left = `${Math.round(w * (0.15 + Math.random() * 0.75))}px`;
+    // Départ juste au-dessus des notifications, pour ne pas cacher leur texte.
+    const base = notes.offsetHeight ? notes.offsetHeight + 10 : 0;
+    el.style.bottom = `${base}px`;
     root.appendChild(el);
     const sway = (Math.random() - 0.5) * 80;
-    const rise = h * (0.6 + Math.random() * 0.35);
+    const rise = Math.max(120, (h - base) * (0.6 + Math.random() * 0.35));
     const dur = 2400 + Math.random() * 1200;
     const rot = (Math.random() - 0.5) * 30;
     el.animate(

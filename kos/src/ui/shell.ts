@@ -21,8 +21,22 @@ const STYLE = `
 .kos-shell { position: sticky; top: 0; z-index: 50; display: flex; align-items: center; gap: 6px; padding: 0 14px; height: var(--shell-h); background: rgba(0, 0, 0, 0.72); backdrop-filter: blur(8px); border-bottom: 1px solid rgba(var(--accent-rgb), 0.35); }
 .kos-shell .brand { font: 400 13px var(--font-display); letter-spacing: 5px; color: #fff; text-decoration: none; padding: 6px 12px 6px 0; margin-right: 6px; white-space: nowrap; }
 .kos-shell .brand b { font-weight: 400; color: var(--accent-neon); letter-spacing: 1px; margin-left: 4px; }
-.kos-shell .links { display: flex; align-items: center; gap: 2px; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
-.kos-shell .links::-webkit-scrollbar { display: none; }
+.kos-shell .links { display: flex; align-items: center; gap: 4px; flex: 1; min-width: 0; }
+.kos-shell .gm { position: relative; }
+.kos-shell .gm[hidden] { display: none; }
+.kos-shell .gm > button { display: inline-flex; align-items: center; gap: 7px; padding: 7px 12px 7px 14px; font-size: 12.5px; font-weight: 600; color: var(--text-dim); background: transparent; border: 0; box-shadow: none; white-space: nowrap; clip-path: polygon(7px 0, 100% 0, calc(100% - 7px) 100%, 0 100%); }
+.kos-shell .gm > button:hover, .kos-shell .gm.open > button { color: #fff; background: rgba(var(--accent-rgb), 0.14); }
+.kos-shell .gm.here > button { color: #00102a; background: var(--accent-neon); }
+.kos-shell .gm > button .cur { font-weight: 400; opacity: 0.85; }
+.kos-shell .gm > button .cur:not(:empty)::before { content: "· "; }
+.kos-shell .gm > button .ch { font-size: 9px; opacity: 0.7; }
+.kos-shell .gm .drop { display: none; position: absolute; left: 0; top: calc(100% + 8px); min-width: 240px; padding: 6px; background: rgba(2, 6, 40, 0.97); border: 1px solid rgba(var(--accent-rgb), 0.45); box-shadow: 0 14px 40px rgba(0, 0, 0, 0.55); z-index: 60; }
+.kos-shell .gm.open .drop { display: grid; gap: 2px; }
+.kos-shell .gm .drop a { clip-path: none; padding: 9px 12px; font-size: 13px; }
+.kos-shell .gm .drop a[hidden] { display: none; }
+.kos-shell .gm .drop a small { display: block; font-weight: 400; font-size: 11px; color: var(--text-faint); margin-top: 1px; white-space: normal; }
+.kos-shell .gm .drop a[aria-current="page"] small { color: rgba(0, 16, 42, 0.7); }
+.kos-shell .gm .drop a .t { display: block; }
 .kos-shell .links a { position: relative; display: inline-flex; align-items: center; gap: 7px; padding: 7px 14px; color: var(--text-dim); text-decoration: none; font-size: 12.5px; font-weight: 600; white-space: nowrap; clip-path: polygon(7px 0, 100% 0, calc(100% - 7px) 100%, 0 100%); transition: color .15s, background .15s; }
 .kos-shell .links a:hover { color: #fff; background: rgba(var(--accent-rgb), 0.14); }
 .kos-shell .links a[aria-current="page"] { color: #00102a; background: var(--accent-neon); }
@@ -38,8 +52,9 @@ const STYLE = `
 .kos-shell .me button { padding: 6px 10px; font-size: 12px; }
 @media (max-width: 1240px) { .kos-shell .links .grp, .kos-shell .me .role { display: none; } }
 @media (max-width: 1080px) {
-  .kos-shell .links a .t { display: none; }
-  .kos-shell .links a { padding: 7px 11px; font-size: 16px; }
+  .kos-shell .links > a .t, .kos-shell .gm > button .t, .kos-shell .gm > button .cur { display: none; }
+  .kos-shell .links > a, .kos-shell .gm > button { padding: 7px 11px; font-size: 16px; }
+  .kos-shell .gm:last-of-type .drop { left: auto; right: 0; }
 }
 @media (max-width: 520px) {
   .kos-shell .me .name, .kos-shell .me .out-t { display: none; }
@@ -97,6 +112,7 @@ function guardAccess(member: Member, nav: HTMLElement, page: string): Promise<bo
       const tool = toolOfPage(a.dataset.page!);
       a.hidden = !!tool && !allowed(access, member.actorId, "tools", tool.id, member.isOwner);
     });
+    nav.querySelectorAll<HTMLElement>(".gm").forEach((g) => (g.hidden = !g.querySelector("a[data-page]:not([hidden])")));
     const tool = toolOfPage(page);
     const closed = !!tool && !allowed(access, member.actorId, "tools", tool.id, member.isOwner);
     if (first === null) {
@@ -121,6 +137,27 @@ function guardAccess(member: Member, nav: HTMLElement, page: string): Promise<bo
   return ready;
 }
 
+/** Menus déroulants : un seul ouvert à la fois, fermés au clic dehors ou avec Échap. */
+function setupMenus(nav: HTMLElement) {
+  const close = () =>
+    nav.querySelectorAll(".gm.open").forEach((g) => {
+      g.classList.remove("open");
+      g.querySelector("button")!.setAttribute("aria-expanded", "false");
+    });
+  nav.querySelectorAll<HTMLElement>(".gm").forEach((g) => {
+    const btn = g.querySelector("button")!;
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const open = !g.classList.contains("open");
+      close();
+      g.classList.toggle("open", open);
+      btn.setAttribute("aria-expanded", String(open));
+    });
+  });
+  document.addEventListener("click", close);
+  document.addEventListener("keydown", (e) => e.key === "Escape" && close());
+}
+
 function currentPage(): string {
   const file = location.pathname.split("/").pop() || "index.html";
   return file.replace(/\.html$/, "") || "index";
@@ -129,27 +166,64 @@ function currentPage(): string {
 export function mountShell(member: Member, onSignOut: () => void): Promise<boolean> {
   injectStyleOnce();
   const me = member.actorId;
-  const reLog: NavItem[] = [
-    { page: "master", href: "master.html", icon: "📊", label: "Tableau de bord", title: "Ton stream, ton module, le groupe et les signaux" },
-    { page: "relog", href: "relog.html", icon: "💬", label: "GIF", title: "Envoyer des GIF aux autres streams" },
-    { page: "room", href: "room.html", icon: "🎨", label: "Salons", title: "Dessiner, écrire, poser des GIF ensemble" },
-    { page: "watch", href: "watch.html", icon: "📺", label: "Watch-party", title: "Regarder une vidéo ensemble, sur le stream de tout le salon" },
+  const u = me ? encodeURIComponent(me) : "";
+  // Trois groupes, selon le moment où on s'en sert.
+  const groups: { id: string; icon: string; label: string; items: NavItem[] }[] = [
+    {
+      id: "live",
+      icon: "🔴",
+      label: "En live",
+      items: [
+        { page: "master", href: "master.html", icon: "📊", label: "Tableau de bord", title: "Ton stream : ton module, ton équipe, ton bouton panique, les signaux" },
+        ...(me
+          ? [
+              { page: "player", href: `player.html?u=${u}`, icon: "🎮", label: "Mon player", title: "Ton module actuel et ton bouton panique" },
+              { page: "knet", href: "knet.html", icon: "📡", label: "K-NET", title: "Le réseau du virus : posts du chat, transmissions, modération" },
+              { page: "protocoles", href: "protocoles.html", icon: "⚙", label: "Protocoles", title: "Tes automatisations : Cookie TTS, commandes, mises en scène" },
+              { page: "bureau", href: "bureau.html", icon: "🖥", label: "Bureau", title: "Le Bureau K-OS : fenêtres, alertes ERREUR SYSTÈME, virus" },
+              { page: "console", href: "console.html", icon: "🛰", label: "Console agent", title: "Le chat devient une console sur son téléphone : votes, jauge, quiz, casse-code" },
+              { page: "kashiro-terminal", href: "kashiro-terminal.html", icon: "💻", label: "Terminal", title: "Messages du virus sur ton overlay" },
+            ]
+          : []),
+      ],
+    },
+    {
+      id: "ensemble",
+      icon: "🤝",
+      label: "Ensemble",
+      items: [
+        { page: "relog", href: "relog.html", icon: "💬", label: "GIF", title: "Envoyer des GIF aux autres streams" },
+        { page: "room", href: "room.html", icon: "🎨", label: "Salons", title: "Dessiner, écrire, poser des GIF ensemble" },
+        { page: "watch", href: "watch.html", icon: "📺", label: "Watch-party", title: "Regarder une vidéo ensemble, sur le stream de tout le salon" },
+      ],
+    },
+    {
+      id: "reglages",
+      icon: "⚙",
+      label: "Réglages",
+      items: [
+        ...(me
+          ? [
+              { page: "obs", href: "obs.html", icon: "🧩", label: "Installer OBS", title: "Ajouter le K-OS dans tes scènes OBS automatiquement" },
+              { page: "disposition", href: "disposition.html", icon: "🧭", label: "Disposition", title: "Placer chaque bloc de l'overlay sur ton stream" },
+            ]
+          : []),
+        { page: "compte", href: "compte.html", icon: "👤", label: "Mon compte", title: "Profil, style du K-OS, préférences" },
+        ...(member.isOwner ? [{ page: "forge", href: "forge.html", icon: "👥", label: "Membres", title: "Membres, invitations, modes, clé GIPHY" }] : []),
+      ],
+    },
   ];
-  if (me) reLog.push({ page: "console", href: "console.html", icon: "🛰", label: "Console agent", title: "Le chat devient une console sur son téléphone : votes, jauge, quiz, casse-code" });
-  if (me) reLog.push({ page: "knet", href: "knet.html", icon: "📡", label: "K-NET", title: "Le réseau du virus : posts du chat, transmissions, modération" });
-  if (me) reLog.push({ page: "bureau", href: "bureau.html", icon: "🖥", label: "Bureau", title: "Le Bureau K-OS : fenêtres, alertes ERREUR SYSTÈME, virus" });
-  if (me) reLog.push({ page: "protocoles", href: "protocoles.html", icon: "⚙", label: "Protocoles", title: "Tes automatisations : Cookie TTS, commandes, mises en scène" });
-  if (me) reLog.push({ page: "kashiro-terminal", href: "kashiro-terminal.html", icon: "💻", label: "Terminal", title: "Messages du virus sur ton overlay, et signaux vers les autres membres" });
-  if (me) reLog.push({ page: "player", href: `player.html?u=${encodeURIComponent(me)}`, icon: "🎮", label: "Mon player", title: "Ton module actuel et ton bouton panique" });
-  const owner: NavItem[] = member.isOwner
-    ? [
-        { page: "forge", href: "forge.html", icon: "👥", label: "Membres", title: "Membres, modes, invitations, clé GIPHY" },
-      ]
-    : [];
 
   const page = currentPage();
   const link = (item: NavItem) =>
     `<a href="${appUrl(item.href)}" data-page="${item.page}" title="${item.title}"${item.page === page ? ' aria-current="page"' : ""}><span class="i" aria-hidden="true">${item.icon}</span><span class="t">${item.label}</span></a>`;
+  /** Dans un menu : le nom et une ligne d'explication. */
+  const dropLink = (item: NavItem) =>
+    `<a href="${appUrl(item.href)}" data-page="${item.page}"${item.page === page ? ' aria-current="page"' : ""}><span class="i" aria-hidden="true">${item.icon}</span><span class="t">${item.label}<small>${item.title}</small></span></a>`;
+  const groupHtml = (g: (typeof groups)[number]) => {
+    const here = g.items.find((i) => i.page === page);
+    return `<div class="gm${here ? " here" : ""}" data-g="${g.id}"><button type="button" aria-haspopup="true" aria-expanded="false" title="${g.label}"><span class="i" aria-hidden="true">${g.icon}</span><span class="t">${g.label}</span><span class="cur">${here ? here.label : ""}</span><span class="ch" aria-hidden="true">▾</span></button><div class="drop" role="menu">${g.items.map(dropLink).join("")}</div></div>`;
+  };
 
   const nav = document.createElement("nav");
   nav.className = "kos-shell";
@@ -158,11 +232,7 @@ export function mountShell(member: Member, onSignOut: () => void): Promise<boole
     <a class="brand" href="${appUrl("")}" title="Accueil du K-OS">K-OS<b>///</b></a>
     <div class="links">
       ${link({ page: "index", href: "", icon: "🏠", label: "Accueil", title: "Accueil et liens OBS" })}
-      ${me ? link({ page: "obs", href: "obs.html", icon: "🧩", label: "Installer OBS", title: "Ajouter le K-OS dans tes scènes OBS automatiquement" }) : ""}
-      ${me ? link({ page: "disposition", href: "disposition.html", icon: "🧭", label: "Disposition", title: "Placer chaque bloc de l'overlay (K-NET, Terminal, GIF) sur ton stream" }) : ""}
-      <span class="sep"></span><span class="grp">Re:log</span>
-      ${reLog.map(link).join("")}
-      ${owner.length ? `<span class="sep"></span><span class="grp">Gestion</span>${owner.map(link).join("")}` : ""}
+      ${groups.map(groupHtml).join("")}
     </div>
     <div class="me">
       <span class="dot"></span>
@@ -171,9 +241,10 @@ export function mountShell(member: Member, onSignOut: () => void): Promise<boole
     </div>`;
   const role = member.isOwner ? "propriétaire" : "membre";
   nav.querySelector(".role")!.textContent = `· ${role}`;
-  nav.querySelector("button")!.addEventListener("click", onSignOut);
+  nav.querySelector(".me button")!.addEventListener("click", onSignOut);
   if (page === "compte") nav.querySelector(".acct")?.setAttribute("aria-current", "page");
   document.body.prepend(nav);
+  setupMenus(nav);
   if (me) watchPrefs(me);
   const access = guardAccess(member, nav, page);
   mountStatusBar(member);
@@ -190,8 +261,6 @@ export function mountShell(member: Member, onSignOut: () => void): Promise<boole
       nav.querySelector<HTMLElement>(".me")!.style.setProperty("--c", a.color || "#00d4ff");
     });
   }
-  // Lien actif visible même dans une barre qui défile (dock étroit).
-  nav.querySelector<HTMLElement>('[aria-current="page"]')?.scrollIntoView({ inline: "center", block: "nearest" });
   /** true si l'outil de cette page est ouvert au membre (connu au premier chargement des accès). */
   return access;
 }

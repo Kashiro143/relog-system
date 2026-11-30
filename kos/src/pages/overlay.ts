@@ -28,6 +28,7 @@ if (kernel.actorId) {
     knet: document.getElementById("knet-layer"),
     signal: document.getElementById("signal-layer"),
     gifs: document.getElementById("gif-layer"),
+    console: document.getElementById("console-layer"),
   });
   watchMuted(kernel.actorId, (muted) => {
     collective.style.display = muted ? "none" : "";

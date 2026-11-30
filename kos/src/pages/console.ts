@@ -1,6 +1,7 @@
 import "../theme.css";
 import { requireMember, blockPage } from "../auth";
 import { serverNow } from "../relog/serverTime";
+import { appUrl } from "../appUrl";
 import {
   clearMission,
   launch,
@@ -90,6 +91,7 @@ function feedback(kind: "ok" | "err" | "", text: string) {
 // ---------- Lien, QR ----------
 
 const link = agentUrl(actor);
+$<HTMLAnchorElement>("disp-link").href = appUrl("disposition.html");
 $<HTMLInputElement>("link").value = link;
 $("qr").innerHTML = qrSvg(link);
 $("copy").addEventListener("click", async () => {
@@ -116,7 +118,6 @@ function seg(id: string, current: string, onPick: (v: string) => void) {
 function renderDisplay() {
   seg("seg-qr", display.qr ? "1" : "0", (v) => saveDisplay(actor, { qr: v === "1" }));
   seg("seg-panel", display.panel ? "1" : "0", (v) => saveDisplay(actor, { panel: v === "1" }));
-  seg("seg-pos", display.pos, (v) => saveDisplay(actor, { pos: v as Display["pos"] }));
 }
 
 // ---------- Formulaires ----------

@@ -56,6 +56,14 @@ export const BLOCKS: BlockDef[] = [
     def: { x: 0, y: 0, w: W, h: H, s: 1 },
     min: { w: 400, h: 300 },
   },
+  {
+    id: "console",
+    label: "Console agent",
+    hint: "Le panneau de mission et le QR code de la Console agent (vote, quiz, jauge, casse-code).",
+    color: "#ffcc33",
+    def: { x: 36, y: 96, w: 440, h: 720, s: 1 },
+    min: { w: 320, h: 240 },
+  },
 ];
 
 export const PROFILES: { id: string; label: string; hint: string }[] = [

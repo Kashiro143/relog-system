@@ -20,11 +20,11 @@ import { agentUrl, qrSvg } from "./qr";
 
 // Console agent sur l'overlay (1920 × 1080) : QR code, panneau de mission,
 // nœuds connectés, humeur, top 3, compte à rebours. Dans la couche collective :
-// le bouton panique la coupe avec le reste.
+// le bouton panique la coupe avec le reste. Sa place se règle dans la page
+// Disposition (bloc « console ») : le contenu suit son calque.
 
 const STYLE = `
-.cag { position: absolute; width: 440px; display: grid; gap: 10px; font: 500 18px/1.35 "Inter", "Segoe UI", sans-serif; color: #eef2ff; transition: opacity .5s, transform .5s; }
-.cag.tl { left: 36px; top: 96px; } .cag.tr { right: 36px; top: 96px; } .cag.bl { left: 36px; bottom: 60px; } .cag.br { right: 36px; bottom: 60px; }
+.cag { position: absolute; left: 0; top: 0; width: 100%; display: grid; gap: 10px; font: 500 18px/1.35 "Inter", "Segoe UI", sans-serif; color: #eef2ff; transition: opacity .5s, transform .5s; }
 .cag.off { opacity: 0; transform: translateY(-14px); }
 .cag .box { position: relative; padding: 14px 16px; background: rgba(3, 8, 50, 0.9); border-left: 3px solid #00d4ff; }
 .cag .box::after { content: ""; position: absolute; inset: 5px -5px -5px 5px; border: 2px solid rgba(0, 212, 255, 0.55); border-left: 0; border-top: 0; pointer-events: none; }
@@ -100,7 +100,7 @@ export function symbolHtml(d: string, cls = "s") {
 export function mountConsoleDisplay(root: HTMLElement, actorId: string) {
   injectStyleOnce();
   const box = document.createElement("div");
-  box.className = "cag off tl";
+  box.className = "cag off";
   root.appendChild(box);
 
   let mission: Mission | null = null;
@@ -146,7 +146,7 @@ export function mountConsoleDisplay(root: HTMLElement, actorId: string) {
 
   const render = () => {
     const now = serverNow();
-    box.className = `cag ${display.pos}${display.panel || display.qr ? "" : " off"}`;
+    box.className = `cag${display.panel || display.qr ? "" : " off"}`;
     const active = countActive(nodes, now);
     const moods = moodCounts(mood, now);
     const maxMood = Math.max(...moods);

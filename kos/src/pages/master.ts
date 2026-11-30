@@ -13,6 +13,7 @@ import { SOURCE_LABELS, sourceOf, watchParties, watchVideo, type PartyMeta, type
 import type { Unsubscribe } from "firebase/database";
 import { TOOLS, allowed, groupAllows, memberOverride, setGroupAccess, setMemberAccess, watchAccess, type AccessKind, type AccessMap } from "../access";
 import { appUrl } from "../appUrl";
+import { REACTIONS, saveReactionSettings, testReaction, watchReactionSettings, type ReactionSettings } from "../reactions/reactions";
 
 // Tableau de bord : chaque membre y pilote son stream (module, équipe, panique,
 // signaux). Le propriétaire voit en plus le groupe entier et règle les accès.
@@ -346,6 +347,28 @@ function renderAccess() {
     const [actor, rest] = b.dataset.m!.split("|");
     const [kind, id] = rest.split(":") as [AccessKind, string];
     b.onclick = () => setMemberAccess(actor, kind, id, nextOverride(memberOverride(access, actor, kind, id))).catch(() => {});
+  });
+}
+
+// ---------- Réactions du live ----------
+
+const RX_OPTS: { key: keyof Omit<ReactionSettings, "test">; label: string; hint: string }[] = [
+  { key: "on", label: "Réactions activées", hint: "Le chat peut lancer des emojis sur ton stream." },
+  { key: "notify", label: "Notifications", hint: "« Pseudo rigole du virus… » pour les commandes." },
+  { key: "names", label: "Afficher les pseudos", hint: "Sinon : « Un agent anonyme »." },
+  { key: "emotes", label: "Emotes du chat", hint: "Un message fait seulement d'emotes ou d'emojis les fait monter." },
+  { key: "phone", label: "Réactions du téléphone", hint: "Celles de la Console agent (anonymes)." },
+];
+
+if (me) {
+  $("rx-panel").hidden = false;
+  $("rx-help").innerHTML = REACTIONS.map((r) => `<li>${r.emoji} <code>${r.commands[0]}</code>${r.commands.length > 1 ? ` (ou ${r.commands.slice(1).map((c) => `<code>${c}</code>`).join(", ")})` : ""} · ajoute <code>anon</code> pour rester anonyme</li>`).join("");
+  $("rx-test").innerHTML = REACTIONS.map((r) => `<button class="btn-sm" data-rx="${r.id}" title="Tester « ${r.label} » sur ton overlay">${r.emoji}</button>`).join("");
+  $("rx-test").querySelectorAll<HTMLButtonElement>("[data-rx]").forEach((b) => (b.onclick = () => testReaction(me, b.dataset.rx!).catch(() => {})));
+  watchReactionSettings(me, (s) => {
+    const box = $("rx-opts");
+    box.innerHTML = RX_OPTS.map((o) => `<label><input type="checkbox" data-k="${o.key}" ${s[o.key] ? "checked" : ""} ${o.key !== "on" && !s.on ? "disabled" : ""} /><span><b>${o.label}</b><br /><small>${o.hint}</small></span></label>`).join("");
+    box.querySelectorAll<HTMLInputElement>("[data-k]").forEach((i) => (i.onchange = () => saveReactionSettings(me, { [i.dataset.k!]: i.checked }).catch(() => {})));
   });
 }
 

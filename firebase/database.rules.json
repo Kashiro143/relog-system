@@ -155,6 +155,45 @@
       }
     },
     "relog": {
+      "reactions": {
+        "$actor": {
+          ".read": true,
+          ".write": "auth != null && auth.token.email_verified == true && root.child('auth/invites').child(auth.token.email.toLowerCase().replace('.', ',')).child('actorId').val() == $actor",
+          "on": {
+            ".validate": "newData.isBoolean()"
+          },
+          "names": {
+            ".validate": "newData.isBoolean()"
+          },
+          "notify": {
+            ".validate": "newData.isBoolean()"
+          },
+          "emotes": {
+            ".validate": "newData.isBoolean()"
+          },
+          "phone": {
+            ".validate": "newData.isBoolean()"
+          },
+          "test": {
+            ".validate": "newData.hasChildren(['seq', 'kind', 'at'])",
+            "seq": {
+              ".validate": "newData.isNumber()"
+            },
+            "kind": {
+              ".validate": "newData.isString() && newData.val().length <= 20"
+            },
+            "at": {
+              ".validate": "newData.isNumber() && newData.val() <= now"
+            },
+            "$other": {
+              ".validate": false
+            }
+          },
+          "$other": {
+            ".validate": false
+          }
+        }
+      },
       "overlay": {
         ".read": true,
         "$actor": {

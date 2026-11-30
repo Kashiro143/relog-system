@@ -81,6 +81,14 @@
       .acc button.inh { opacity: 0.45; border-style: dashed; }
       .acc-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 10px; font-size: 12px; color: var(--text-dim); }
       .acc-legend b { font-family: var(--font-mono); }
+      /* Réactions du live */
+      .rx-opts { display: grid; gap: 8px; }
+      .rx-opts label { display: flex; align-items: center; gap: 10px; font-size: 13px; }
+      .rx-opts small { color: var(--text-dim); font-size: 12px; }
+      .rx-test { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+      .rx-test button { font-size: 20px; padding: 4px 10px; line-height: 1.2; }
+      .rx-help { margin: 12px 0 0; padding-left: 18px; font-size: 12.5px; line-height: 1.6; color: var(--text-dim); }
+      .rx-help code { color: var(--accent-neon); font-family: var(--font-mono); }
       #signal-zone .panel { margin: 0; background: transparent; border: 0; padding: 0; }
       #signal-zone .panel > h4:first-child { display: none; }
     </style>
@@ -136,6 +144,14 @@
               </label>
             </div>
             <div id="signal-zone"></div>
+          </section>
+
+          <section class="panel" id="rx-panel" hidden>
+            <div class="card-head"><h4>😂 Réactions du live</h4></div>
+            <p class="hint" style="margin:-4px 0 12px">Ton chat lance des emojis qui montent dans un coin de ton stream, puis s'effacent. Place la zone dans <a href="disposition.html">Disposition</a>.</p>
+            <div class="rx-opts" id="rx-opts"></div>
+            <div class="rx-test" id="rx-test" aria-label="Tester une réaction"></div>
+            <ul class="rx-help" id="rx-help"></ul>
           </section>
         </div>
       </div>

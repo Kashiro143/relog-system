@@ -824,3 +824,16 @@ describe("accès des membres (modules et outils)", () => {
     await assertSucceeds(as("k", OWNER).ref("terminal/live/Reindal").set(sig));
   });
 });
+
+describe("réactions du live", () => {
+  test("chacun règle ses réactions ; l'overlay les lit sans compte", async () => {
+    const r = as("r", REINDAL);
+    await assertSucceeds(r.ref("relog/reactions/Reindal").set({ on: true, names: false, notify: true, emotes: true, phone: true }));
+    await assertSucceeds(r.ref("relog/reactions/Reindal/test").set({ seq: 42, kind: "rire", at: { ".sv": "timestamp" } }));
+    await assertFails(r.ref("relog/reactions/Reindal/on").set("oui"));
+    await assertFails(r.ref("relog/reactions/Reindal/pirate").set(true));
+    await assertFails(r.ref("relog/reactions/Titou/on").set(false));
+    await assertFails(anon().ref("relog/reactions/Reindal/on").set(false));
+    await assertSucceeds(anon().ref("relog/reactions/Reindal").get());
+  });
+});

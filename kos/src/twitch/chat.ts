@@ -21,6 +21,28 @@ export interface ChatMessage {
   firstMessage: boolean;
   /** Bits envoyés avec ce message (cheer). */
   bits?: number;
+  /** Emotes Twitch du message : identifiant et position (indices en caractères). */
+  emotes?: { id: string; start: number; end: number }[];
+}
+
+/** « 25:0-4,12-16/1902:6-10 » → liste triée des emotes du message. */
+function parseEmotes(raw: string | undefined) {
+  if (!raw) return undefined;
+  const out: { id: string; start: number; end: number }[] = [];
+  for (const part of raw.split("/")) {
+    const [id, ranges] = part.split(":");
+    if (!id || !ranges) continue;
+    for (const r of ranges.split(",")) {
+      const [a, b] = r.split("-").map(Number);
+      if (Number.isFinite(a) && Number.isFinite(b)) out.push({ id, start: a, end: b });
+    }
+  }
+  return out.length ? out.sort((x, y) => x.start - y.start) : undefined;
+}
+
+/** Adresse de l'image d'une emote Twitch (CDN public de Twitch). */
+export function emoteUrl(id: string, size: 1 | 2 | 3 = 2) {
+  return `https://static-cdn.jtvnw.net/emoticons/v2/${encodeURIComponent(id)}/default/dark/${size}.0`;
 }
 
 /** Événements de la chaîne visibles dans le chat anonyme (pas les follows). */
@@ -112,6 +134,7 @@ export function connectChat(
           rewardId: tags["custom-reward-id"] || undefined,
           firstMessage: tags["first-msg"] === "1",
           bits: Number(tags["bits"]) || undefined,
+          emotes: parseEmotes(tags["emotes"]),
         });
       }
     };

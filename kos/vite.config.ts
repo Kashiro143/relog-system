@@ -22,6 +22,8 @@ export default defineConfig({
         disposition: resolve(root, "disposition.html"),
         knet: resolve(root, "knet.html"),
         net: resolve(root, "net.html"),
+        agent: resolve(root, "agent.html"),
+        console: resolve(root, "console.html"),
         player: resolve(root, "player.html"),
         login: resolve(root, "login.html"),
         relog: resolve(root, "relog.html"),

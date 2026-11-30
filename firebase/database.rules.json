@@ -107,39 +107,6 @@
       }
     },
     "relog": {
-      "layout": {
-        "$actor": {
-          ".read": true,
-          ".write": "auth != null && auth.token.email_verified == true && root.child('auth/invites').child(auth.token.email.toLowerCase().replace('.', ',')).child('actorId').val() == $actor",
-          "$profile": {
-            ".validate": "$profile.matches(/^[a-z0-9_-]{1,20}$/)",
-            "$block": {
-              ".validate": "$block.matches(/^[a-z0-9_-]{1,20}$/) && newData.hasChildren(['x', 'y', 'w', 'h', 's'])",
-              "x": {
-                ".validate": "newData.isNumber() && newData.val() >= -1920 && newData.val() <= 1920"
-              },
-              "y": {
-                ".validate": "newData.isNumber() && newData.val() >= -1080 && newData.val() <= 1080"
-              },
-              "w": {
-                ".validate": "newData.isNumber() && newData.val() >= 40 && newData.val() <= 1920"
-              },
-              "h": {
-                ".validate": "newData.isNumber() && newData.val() >= 40 && newData.val() <= 1080"
-              },
-              "s": {
-                ".validate": "newData.isNumber() && newData.val() >= 0.3 && newData.val() <= 3"
-              },
-              "hidden": {
-                ".validate": "newData.isBoolean()"
-              },
-              "$other": {
-                ".validate": false
-              }
-            }
-          }
-        }
-      },
       "overlay": {
         ".read": true,
         "$actor": {
@@ -597,9 +564,15 @@
           },
           "seg": {
             ".validate": "newData.hasChildren(['from', 'at'])",
-            "from": { ".validate": "newData.isNumber() && newData.val() >= 0" },
-            "at": { ".validate": "newData.isNumber() && newData.val() <= now" },
-            "$other": { ".validate": false }
+            "from": {
+              ".validate": "newData.isNumber() && newData.val() >= 0"
+            },
+            "at": {
+              ".validate": "newData.isNumber() && newData.val() <= now"
+            },
+            "$other": {
+              ".validate": false
+            }
           },
           "hold": {
             ".validate": "newData.isBoolean()"
@@ -674,15 +647,29 @@
             ".validate": "newData.val() == 'game' || newData.val() == 'talk' || newData.val() == 'focus'"
           },
           "titles": {
-            "game": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 32" },
-            "cam": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 32" },
-            "chat": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 32" },
-            "$other": { ".validate": false }
+            "game": {
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 32"
+            },
+            "cam": {
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 32"
+            },
+            "chat": {
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 32"
+            },
+            "$other": {
+              ".validate": false
+            }
           },
           "show": {
-            "chat": { ".validate": "newData.isBoolean()" },
-            "taskbar": { ".validate": "newData.isBoolean()" },
-            "$other": { ".validate": false }
+            "chat": {
+              ".validate": "newData.isBoolean()"
+            },
+            "taskbar": {
+              ".validate": "newData.isBoolean()"
+            },
+            "$other": {
+              ".validate": false
+            }
           },
           "alerts": {
             ".validate": "newData.isBoolean()"
@@ -691,17 +678,33 @@
             ".validate": "newData.val() == 'normal' || newData.val() == 'reduced'"
           },
           "auto": {
-            "on": { ".validate": "newData.isBoolean()" },
-            "every": { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 120" },
-            "$other": { ".validate": false }
+            "on": {
+              ".validate": "newData.isBoolean()"
+            },
+            "every": {
+              ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 120"
+            },
+            "$other": {
+              ".validate": false
+            }
           },
           "event": {
             ".validate": "newData.hasChildren(['seq', 'kind', 'at'])",
-            "seq": { ".validate": "newData.isNumber()" },
-            "kind": { ".validate": "newData.val() == 'bluescreen' || newData.val() == 'virus' || newData.val() == 'glitch' || newData.val() == 'slide' || newData.val() == 'test'" },
-            "text": { ".validate": "newData.isString() && newData.val().length <= 80" },
-            "at": { ".validate": "newData.isNumber() && newData.val() <= now" },
-            "$other": { ".validate": false }
+            "seq": {
+              ".validate": "newData.isNumber()"
+            },
+            "kind": {
+              ".validate": "newData.val() == 'bluescreen' || newData.val() == 'virus' || newData.val() == 'glitch' || newData.val() == 'slide' || newData.val() == 'test'"
+            },
+            "text": {
+              ".validate": "newData.isString() && newData.val().length <= 80"
+            },
+            "at": {
+              ".validate": "newData.isNumber() && newData.val() <= now"
+            },
+            "$other": {
+              ".validate": false
+            }
           },
           "$other": {
             ".validate": false
@@ -785,6 +788,314 @@
             },
             "$other": {
               ".validate": false
+            }
+          }
+        }
+      },
+      "layout": {
+        "$actor": {
+          ".read": true,
+          ".write": "auth != null && auth.token.email_verified == true && root.child('auth/invites').child(auth.token.email.toLowerCase().replace('.', ',')).child('actorId').val() == $actor",
+          "$profile": {
+            ".validate": "$profile.matches(/^[a-z0-9_-]{1,20}$/)",
+            "$block": {
+              ".validate": "$block.matches(/^[a-z0-9_-]{1,20}$/) && newData.hasChildren(['x', 'y', 'w', 'h', 's'])",
+              "x": {
+                ".validate": "newData.isNumber() && newData.val() >= -1920 && newData.val() <= 1920"
+              },
+              "y": {
+                ".validate": "newData.isNumber() && newData.val() >= -1080 && newData.val() <= 1080"
+              },
+              "w": {
+                ".validate": "newData.isNumber() && newData.val() >= 40 && newData.val() <= 1920"
+              },
+              "h": {
+                ".validate": "newData.isNumber() && newData.val() >= 40 && newData.val() <= 1080"
+              },
+              "s": {
+                ".validate": "newData.isNumber() && newData.val() >= 0.3 && newData.val() <= 3"
+              },
+              "hidden": {
+                ".validate": "newData.isBoolean()"
+              },
+              "$other": {
+                ".validate": false
+              }
+            }
+          }
+        }
+      },
+      "console": {
+        "$actor": {
+          ".read": "auth != null && auth.token.email_verified == true && root.child('auth/invites').child(auth.token.email.toLowerCase().replace('.', ',')).child('actorId').val() == $actor",
+          ".write": "auth != null && auth.token.email_verified == true && root.child('auth/invites').child(auth.token.email.toLowerCase().replace('.', ',')).child('actorId').val() == $actor",
+          "mission": {
+            ".read": true,
+            ".validate": "newData.hasChildren(['id', 'type', 'state', 'title', 'startedAt'])",
+            "id": {
+              ".validate": "newData.isString() && newData.val().matches(/^[a-z0-9]{6,20}$/)"
+            },
+            "type": {
+              ".validate": "newData.val() == 'vote' || newData.val() == 'quiz' || newData.val() == 'gauge' || newData.val() == 'crack'"
+            },
+            "state": {
+              ".validate": "newData.val() == 'live' || newData.val() == 'closed'"
+            },
+            "title": {
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 120"
+            },
+            "options": {
+              ".validate": "newData.hasChildren()",
+              "$i": {
+                ".validate": "$i.matches(/^[0-5]$/) && newData.isString() && newData.val().length >= 1 && newData.val().length <= 60"
+              }
+            },
+            "goal": {
+              ".validate": "newData.isNumber() && newData.val() >= 5 && newData.val() <= 100000 && newData.val() % 1 == 0"
+            },
+            "reward": {
+              ".validate": "newData.isString() && newData.val().length >= 0 && newData.val().length <= 80"
+            },
+            "live": {
+              ".validate": "newData.isBoolean()"
+            },
+            "startedAt": {
+              ".validate": "newData.isNumber() && newData.val() <= now"
+            },
+            "endsAt": {
+              ".validate": "newData.isNumber() && newData.val() <= now + 7200000"
+            },
+            "correct": {
+              ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 5 && newData.val() % 1 == 0"
+            },
+            "code": {
+              ".validate": "newData.isString() && newData.val().matches(/^[0-5]{4}$/)"
+            },
+            "done": {
+              ".validate": "newData.isBoolean()"
+            },
+            "winner": {
+              ".validate": "newData.hasChildren(['name', 'num'])",
+              "name": {
+                ".validate": "newData.isString() && newData.val().length >= 0 && newData.val().length <= 20"
+              },
+              "num": {
+                ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 9999 && newData.val() % 1 == 0"
+              },
+              "$other": {
+                ".validate": false
+              }
+            },
+            "$other": {
+              ".validate": false
+            }
+          },
+          "display": {
+            ".read": true,
+            "qr": {
+              ".validate": "newData.isBoolean()"
+            },
+            "panel": {
+              ".validate": "newData.isBoolean()"
+            },
+            "pos": {
+              ".validate": "newData.val() == 'tl' || newData.val() == 'tr' || newData.val() == 'bl' || newData.val() == 'br'"
+            },
+            "$other": {
+              ".validate": false
+            }
+          },
+          "secret": {
+            "mid": {
+              ".validate": "newData.isString() && newData.val().length >= 6 && newData.val().length <= 20"
+            },
+            "correct": {
+              ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 5 && newData.val() % 1 == 0"
+            },
+            "code": {
+              ".validate": "newData.isString() && newData.val().matches(/^[0-5]{4}$/)"
+            },
+            "$other": {
+              ".validate": false
+            }
+          },
+          "results": {
+            ".read": true,
+            ".validate": "newData.hasChildren(['mid', 'total'])",
+            "mid": {
+              ".validate": "newData.isString() && newData.val().length >= 6 && newData.val().length <= 20"
+            },
+            "total": {
+              ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000000 && newData.val() % 1 == 0"
+            },
+            "counts": {
+              "$i": {
+                ".validate": "$i.matches(/^[0-5]$/) && newData.isNumber() && newData.val() >= 0"
+              }
+            },
+            "best": {
+              "$i": {
+                ".validate": "$i.matches(/^[0-9]$/) && newData.hasChildren(['g', 'b', 'w'])",
+                "g": {
+                  ".validate": "newData.isString() && newData.val().matches(/^[0-5]{4}$/)"
+                },
+                "b": {
+                  ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 4 && newData.val() % 1 == 0"
+                },
+                "w": {
+                  ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 4 && newData.val() % 1 == 0"
+                },
+                "$other": {
+                  ".validate": false
+                }
+              }
+            },
+            "$other": {
+              ".validate": false
+            }
+          },
+          "board": {
+            ".read": true,
+            "$i": {
+              ".validate": "$i.matches(/^[0-9]$/) && newData.hasChildren(['name', 'num', 'pts'])",
+              "name": {
+                ".validate": "newData.isString() && newData.val().length >= 0 && newData.val().length <= 20"
+              },
+              "num": {
+                ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 9999 && newData.val() % 1 == 0"
+              },
+              "pts": {
+                ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 10000000"
+              },
+              "$other": {
+                ".validate": false
+              }
+            }
+          },
+          "pts": {
+            "$uid": {
+              ".read": "auth != null && auth.uid == $uid",
+              ".write": "auth != null && auth.uid == $uid && !newData.exists()",
+              "$mid": {
+                ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000 && newData.val() % 1 == 0"
+              }
+            }
+          },
+          "agents": {
+            "$uid": {
+              ".read": "auth != null && auth.uid == $uid",
+              ".write": "auth != null && auth.uid == $uid && (!newData.exists() || (!root.child('relog/console').child($actor).child('banned').child($uid).exists() && true))",
+              ".validate": "newData.hasChildren(['name', 'num', 'at'])",
+              "name": {
+                ".validate": "newData.isString() && newData.val().length >= 2 && newData.val().length <= 20 && !newData.val().matches(/[<>]/)"
+              },
+              "num": {
+                ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 9999 && newData.val() % 1 == 0"
+              },
+              "at": {
+                ".validate": "newData.isNumber() && newData.val() <= now && newData.val() > now - 10000"
+              },
+              "$other": {
+                ".validate": false
+              }
+            }
+          },
+          "banned": {
+            "$uid": {
+              ".read": "auth != null && auth.uid == $uid",
+              ".validate": "newData.val() == true"
+            }
+          },
+          "nodes": {
+            ".read": true,
+            "$uid": {
+              ".write": "auth != null && auth.uid == $uid && (!newData.exists() || (!root.child('relog/console').child($actor).child('banned').child($uid).exists() && true))",
+              ".validate": "newData.isNumber() && newData.val() <= now && newData.val() > now - 10000"
+            }
+          },
+          "mood": {
+            ".read": true,
+            "$uid": {
+              ".write": "auth != null && auth.uid == $uid && (!newData.exists() || (!root.child('relog/console').child($actor).child('banned').child($uid).exists() && true))",
+              ".validate": "newData.hasChildren(['r', 'at'])",
+              "r": {
+                ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 4 && newData.val() % 1 == 0"
+              },
+              "at": {
+                ".validate": "newData.isNumber() && newData.val() <= now && newData.val() > now - 10000 && (!data.exists() || newData.val() >= data.val() + 1000)"
+              },
+              "$other": {
+                ".validate": false
+              }
+            }
+          },
+          "answers": {
+            "$mid": {
+              "$uid": {
+                ".read": "auth != null && auth.uid == $uid",
+                ".write": "auth != null && auth.uid == $uid && ((!newData.exists() && !(root.child('relog/console').child($actor).child('mission').child('id').val() == $mid && root.child('relog/console').child($actor).child('mission').child('state').val() == 'live' && (!root.child('relog/console').child($actor).child('mission').child('endsAt').exists() || root.child('relog/console').child($actor).child('mission').child('endsAt').val() > now) && root.child('relog/console').child($actor).child('mission').child('type').val() == 'quiz')) || (newData.exists() && !root.child('relog/console').child($actor).child('banned').child($uid).exists() && root.child('relog/console').child($actor).child('mission').child('id').val() == $mid && root.child('relog/console').child($actor).child('mission').child('state').val() == 'live' && (!root.child('relog/console').child($actor).child('mission').child('endsAt').exists() || root.child('relog/console').child($actor).child('mission').child('endsAt').val() > now) && (root.child('relog/console').child($actor).child('mission').child('type').val() == 'vote' || (root.child('relog/console').child($actor).child('mission').child('type').val() == 'quiz' && !data.exists()))))",
+                ".validate": "newData.hasChildren(['c', 'at'])",
+                "c": {
+                  ".validate": "newData.isNumber() && ((newData.val() == 0 && root.child('relog/console').child($actor).child('mission').child('options/0').exists()) || (newData.val() == 1 && root.child('relog/console').child($actor).child('mission').child('options/1').exists()) || (newData.val() == 2 && root.child('relog/console').child($actor).child('mission').child('options/2').exists()) || (newData.val() == 3 && root.child('relog/console').child($actor).child('mission').child('options/3').exists()) || (newData.val() == 4 && root.child('relog/console').child($actor).child('mission').child('options/4').exists()) || (newData.val() == 5 && root.child('relog/console').child($actor).child('mission').child('options/5').exists()))"
+                },
+                "at": {
+                  ".validate": "newData.isNumber() && newData.val() <= now && newData.val() > now - 10000"
+                },
+                "$other": {
+                  ".validate": false
+                }
+              }
+            }
+          },
+          "taps": {
+            ".read": true,
+            "$mid": {
+              "$uid": {
+                ".write": "auth != null && auth.uid == $uid && (!newData.exists() || (!root.child('relog/console').child($actor).child('banned').child($uid).exists() && root.child('relog/console').child($actor).child('mission').child('id').val() == $mid && root.child('relog/console').child($actor).child('mission').child('state').val() == 'live' && (!root.child('relog/console').child($actor).child('mission').child('endsAt').exists() || root.child('relog/console').child($actor).child('mission').child('endsAt').val() > now) && root.child('relog/console').child($actor).child('mission').child('type').val() == 'gauge'))",
+                ".validate": "newData.hasChildren(['n', 'at'])",
+                "n": {
+                  ".validate": "newData.isNumber() && newData.val() % 1 == 0 && newData.val() > (data.exists() ? data.val() : 0) && newData.val() <= (data.exists() ? data.val() : 0) + 8"
+                },
+                "at": {
+                  ".validate": "newData.isNumber() && newData.val() <= now && newData.val() > now - 10000 && (!data.exists() || newData.val() >= data.val() + 400)"
+                },
+                "$other": {
+                  ".validate": false
+                }
+              }
+            }
+          },
+          "guesses": {
+            "$mid": {
+              "$uid": {
+                ".read": "auth != null && auth.uid == $uid",
+                ".write": "auth != null && auth.uid == $uid && ((!newData.exists() && !(root.child('relog/console').child($actor).child('mission').child('id').val() == $mid && root.child('relog/console').child($actor).child('mission').child('state').val() == 'live' && (!root.child('relog/console').child($actor).child('mission').child('endsAt').exists() || root.child('relog/console').child($actor).child('mission').child('endsAt').val() > now))) || (newData.exists() && !root.child('relog/console').child($actor).child('banned').child($uid).exists() && root.child('relog/console').child($actor).child('mission').child('id').val() == $mid && root.child('relog/console').child($actor).child('mission').child('state').val() == 'live' && (!root.child('relog/console').child($actor).child('mission').child('endsAt').exists() || root.child('relog/console').child($actor).child('mission').child('endsAt').val() > now) && root.child('relog/console').child($actor).child('mission').child('type').val() == 'crack'))",
+                ".validate": "newData.hasChildren(['g', 'h', 'n', 'at']) && newData.child('n').val() == (data.exists() ? data.child('n').val() : 0) + 1 && newData.child('h').val() == (data.exists() ? data.child('h').val() : '') + newData.child('g').val()",
+                "g": {
+                  ".validate": "newData.isString() && newData.val().matches(/^[0-5]{4}$/)"
+                },
+                "h": {
+                  ".validate": "newData.isString() && newData.val().length <= 80 && newData.val().matches(/^[0-5]+$/)"
+                },
+                "n": {
+                  ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 20 && newData.val() % 1 == 0"
+                },
+                "at": {
+                  ".validate": "newData.isNumber() && newData.val() <= now && newData.val() > now - 10000 && (!data.exists() || newData.val() >= data.val() + 3000)"
+                },
+                "$other": {
+                  ".validate": false
+                }
+              }
+            }
+          },
+          "feedback": {
+            "$mid": {
+              "$uid": {
+                ".read": "auth != null && auth.uid == $uid",
+                ".write": "auth != null && auth.uid == $uid && !newData.exists()",
+                ".validate": "newData.isString() && newData.val().length <= 100 && newData.val().matches(/^[0-4]{2}(,[0-4]{2})*$/)"
+              }
             }
           }
         }

@@ -667,3 +667,127 @@ describe("disposition de l'overlay", () => {
     await assertSucceeds(anon().ref("relog/layout/Reindal/principal").get());
   });
 });
+
+describe("Console agent (viewers anonymes)", () => {
+  const TS = { ".sv": "timestamp" };
+  const C = "relog/console/Reindal";
+  const agent = (uid) => env.authenticatedContext(uid, { firebase: { sign_in_provider: "anonymous" } }).database();
+  const mission = (extra = {}) => ({ id: "m1abcdef", type: "vote", state: "live", title: "Quel Pokémon sacrifier ?", options: ["Rattata", "Roucool", "Chenipan"], startedAt: TS, ...extra });
+  const launch = (extra) => as("r", REINDAL).ref(C).update({ mission: mission(extra), secret: { mid: "m1abcdef", correct: 1, code: "0123" }, results: { mid: "m1abcdef", total: 0 } });
+
+  test("le membre gère sa mission ; l'overlay lit le public, pas le privé", async () => {
+    const r = as("r", REINDAL);
+    await assertSucceeds(launch());
+    await assertSucceeds(r.ref(`${C}/display`).set({ qr: true, panel: true, pos: "br" }));
+    await assertSucceeds(r.ref(`${C}/results`).set({ mid: "m1abcdef", total: 3, counts: { 0: 1, 1: 2 } }));
+    await assertSucceeds(r.ref(`${C}/board`).set([{ name: "Ana", num: 451, pts: 120 }]));
+    await assertSucceeds(r.ref(`${C}/mission`).update({ state: "closed", correct: 1 }));
+    await assertFails(r.ref(`${C}/mission`).update({ state: "pause" }));
+    await assertFails(r.ref(`${C}/mission`).update({ title: "x".repeat(121) }));
+    await assertFails(r.ref(`${C}/mission`).update({ options: { 6: "septième" } }));
+    await assertFails(r.ref(`${C}/mission`).update({ code: "0126" }));
+    await assertFails(r.ref(`${C}/mission`).update({ pirate: true }));
+    await assertFails(r.ref(`${C}/display`).update({ pos: "centre" }));
+    await assertFails(as("k", OWNER).ref("relog/console/Reindal/mission/title").set("pas ma console"));
+    await assertFails(agent("v1").ref(`${C}/mission/state`).set("closed"));
+    await assertFails(anon().ref(`${C}/display/qr`).set(false));
+    for (const p of ["mission", "display", "results", "board", "nodes", "mood", "taps/m1abcdef"]) await assertSucceeds(anon().ref(`${C}/${p}`).get());
+    for (const p of ["secret", "agents", "answers", "guesses", "pts", "banned", ""]) await assertFails(agent("v1").ref(`${C}/${p}`).get());
+    await assertSucceeds(r.ref(C).get());
+  });
+
+  test("un agent anonyme écrit son pseudo, sa présence et son humeur, rien d'autre", async () => {
+    const v = agent("v1");
+    await assertSucceeds(v.ref(`${C}/agents/v1`).set({ name: "Zoé", num: 451, at: TS }));
+    await assertSucceeds(v.ref(`${C}/agents/v1`).get());
+    await assertFails(v.ref(`${C}/agents/v1`).set({ name: "<script>", num: 451, at: TS }));
+    await assertFails(v.ref(`${C}/agents/v1`).set({ name: "x".repeat(21), num: 451, at: TS }));
+    await assertFails(v.ref(`${C}/agents/v1`).set({ name: "Zoé", num: 12345, at: TS }));
+    await assertFails(v.ref(`${C}/agents/v1`).set({ name: "Zoé", num: 451, at: TS, admin: true }));
+    await assertFails(v.ref(`${C}/agents/v2`).set({ name: "Usurpé", num: 1, at: TS }));
+    await assertFails(v.ref(`${C}/agents/v2`).get());
+    await assertSucceeds(v.ref(`${C}/nodes/v1`).set(TS));
+    await assertFails(v.ref(`${C}/nodes/v1`).set(1));
+    await assertFails(v.ref(`${C}/nodes/v2`).set(TS));
+    await assertSucceeds(v.ref(`${C}/mood/v1`).set({ r: 2, at: TS }));
+    await assertFails(v.ref(`${C}/mood/v1`).set({ r: 1, at: TS })); // moins d'une seconde après
+    await assertFails(agent("v3").ref(`${C}/mood/v3`).set({ r: 7, at: TS }));
+    for (const p of ["mission/state", "results/total", "board/0/pts", "pts/v1/m1abcdef", "feedback/m1abcdef/v1", "banned/v2", "secret/code", "display/qr"]) {
+      await assertFails(v.ref(`${C}/${p}`).set(p.includes("state") ? "closed" : p.includes("qr") ? false : p.includes("code") ? "0000" : p.includes("feedback") ? "40" : 1));
+    }
+    await assertFails(anon().ref(`${C}/nodes/v1`).set(TS));
+  });
+
+  test("vote secret : réponse anonyme, modifiable, seulement pendant la mission", async () => {
+    await launch();
+    const v = agent("v1");
+    await assertSucceeds(v.ref(`${C}/answers/m1abcdef/v1`).set({ c: 0, at: TS }));
+    await assertSucceeds(v.ref(`${C}/answers/m1abcdef/v1`).set({ c: 2, at: TS }));
+    await assertFails(v.ref(`${C}/answers/m1abcdef/v1`).set({ c: 3, at: TS })); // choix inexistant
+    await assertFails(v.ref(`${C}/answers/m1abcdef/v1`).set({ c: 0.5, at: TS }));
+    await assertFails(v.ref(`${C}/answers/autremid/v1`).set({ c: 0, at: TS }));
+    await assertFails(v.ref(`${C}/answers/m1abcdef/v2`).set({ c: 0, at: TS }));
+    await assertFails(agent("v2").ref(`${C}/answers/m1abcdef/v1`).get());
+    await assertSucceeds(as("r", REINDAL).ref(`${C}/answers/m1abcdef`).get());
+    await as("r", REINDAL).ref(`${C}/mission/state`).set("closed");
+    await assertFails(v.ref(`${C}/answers/m1abcdef/v1`).set({ c: 1, at: TS }));
+    await launch({ endsAt: Date.now() - 1000 });
+    await assertFails(agent("v4").ref(`${C}/answers/m1abcdef/v4`).set({ c: 1, at: TS }));
+    await assertFails(agent("v5").ref(`${C}/taps/m1abcdef/v5`).set({ n: 1, at: TS })); // pas une jauge
+  });
+
+  test("quiz : une seule réponse, impossible de l'effacer pour rejouer", async () => {
+    await launch({ type: "quiz" });
+    const v = agent("v1");
+    await assertSucceeds(v.ref(`${C}/answers/m1abcdef/v1`).set({ c: 1, at: TS }));
+    await assertFails(v.ref(`${C}/answers/m1abcdef/v1`).set({ c: 0, at: TS }));
+    await assertFails(v.ref(`${C}/answers/m1abcdef/v1`).remove());
+    await assertFails(v.ref(`${C}/secret`).get());
+  });
+
+  test("jauge collective : +8 taps au plus par envoi, pas deux envois collés", async () => {
+    await launch({ type: "gauge", goal: 500, options: null });
+    const v = agent("v1");
+    await assertSucceeds(v.ref(`${C}/taps/m1abcdef/v1`).set({ n: 8, at: TS }));
+    await assertFails(v.ref(`${C}/taps/m1abcdef/v1`).set({ n: 9, at: TS })); // moins de 400 ms après
+    await assertFails(agent("v2").ref(`${C}/taps/m1abcdef/v2`).set({ n: 9, at: TS }));
+    await assertFails(agent("v2").ref(`${C}/taps/m1abcdef/v2`).set({ n: 3, at: Date.now() - 60000 }));
+    await assertFails(agent("v2").ref(`${C}/taps/m1abcdef/v1`).set({ n: 16, at: TS }));
+    await assertSucceeds(anon().ref(`${C}/taps/m1abcdef`).get());
+  });
+
+  test("casse-code : essais enchaînés, historique honnête, recharge de 3 s", async () => {
+    await launch({ type: "crack", options: null });
+    const v = agent("v1");
+    await assertFails(v.ref(`${C}/guesses/m1abcdef/v1`).set({ g: "0123", h: "0123", n: 2, at: TS }));
+    await assertFails(v.ref(`${C}/guesses/m1abcdef/v1`).set({ g: "0126", h: "0126", n: 1, at: TS }));
+    await assertFails(v.ref(`${C}/guesses/m1abcdef/v1`).set({ g: "0123", h: "4444", n: 1, at: TS }));
+    await assertSucceeds(v.ref(`${C}/guesses/m1abcdef/v1`).set({ g: "0123", h: "0123", n: 1, at: TS }));
+    await assertFails(v.ref(`${C}/guesses/m1abcdef/v1`).set({ g: "4512", h: "01234512", n: 2, at: TS })); // recharge
+    await assertFails(v.ref(`${C}/guesses/m1abcdef/v1`).remove()); // pas de remise à zéro en cours de mission
+    await assertSucceeds(v.ref(`${C}/guesses/m1abcdef/v1`).get());
+    await assertFails(agent("v2").ref(`${C}/guesses/m1abcdef/v1`).get());
+    const r = as("r", REINDAL);
+    await assertSucceeds(r.ref(`${C}/feedback/m1abcdef/v1`).set("21"));
+    await assertFails(r.ref(`${C}/feedback/m1abcdef/v1`).set("<b>"));
+    await assertSucceeds(v.ref(`${C}/feedback/m1abcdef/v1`).get());
+    await assertSucceeds(r.ref(`${C}/results`).set({ mid: "m1abcdef", total: 1, best: [{ g: "0123", b: 2, w: 1 }] }));
+    await assertSucceeds(r.ref(`${C}/mission`).update({ state: "closed", code: "0123", winner: { name: "Zoé", num: 451 } }));
+    await assertSucceeds(v.ref(`${C}/guesses/m1abcdef/v1`).remove());
+  });
+
+  test("agent écarté : plus rien n'est accepté, mais il peut tout effacer", async () => {
+    await launch();
+    const v = agent("v1");
+    await v.ref(`${C}/agents/v1`).set({ name: "Troll", num: 1, at: TS });
+    await v.ref(`${C}/nodes/v1`).set(TS);
+    await as("r", REINDAL).ref(`${C}/pts/v1/m0`).set(40);
+    await assertSucceeds(as("r", REINDAL).ref(`${C}/banned/v1`).set(true));
+    await assertSucceeds(v.ref(`${C}/banned/v1`).get());
+    await assertFails(v.ref(`${C}/answers/m1abcdef/v1`).set({ c: 0, at: TS }));
+    await assertFails(v.ref(`${C}/agents/v1`).set({ name: "Troll2", num: 1, at: TS }));
+    await assertFails(v.ref(`${C}/banned/v1`).remove());
+    // « Me retirer » : chaque nœud, un par un.
+    for (const p of ["agents/v1", "nodes/v1", "pts/v1"]) await assertSucceeds(v.ref(`${C}/${p}`).remove());
+  });
+});

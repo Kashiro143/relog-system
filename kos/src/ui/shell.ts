@@ -92,6 +92,7 @@ export function mountShell(member: Member, onSignOut: () => void) {
     { page: "room", href: "room.html", icon: "🎨", label: "Salons", title: "Dessiner, écrire, poser des GIF ensemble" },
     { page: "watch", href: "watch.html", icon: "📺", label: "Watch-party", title: "Regarder une vidéo ensemble, sur le stream de tout le salon" },
   ];
+  if (me) reLog.push({ page: "console", href: "console.html", icon: "🛰", label: "Console agent", title: "Le chat devient une console sur son téléphone : votes, jauge, quiz, casse-code" });
   if (me) reLog.push({ page: "knet", href: "knet.html", icon: "📡", label: "K-NET", title: "Le réseau du virus : posts du chat, transmissions, modération" });
   if (me) reLog.push({ page: "bureau", href: "bureau.html", icon: "🖥", label: "Bureau", title: "Le Bureau K-OS : fenêtres, alertes ERREUR SYSTÈME, virus" });
   if (me) reLog.push({ page: "protocoles", href: "protocoles.html", icon: "⚙", label: "Protocoles", title: "Tes automatisations : Cookie TTS, commandes, mises en scène" });

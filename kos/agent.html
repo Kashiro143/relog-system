@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#030a6e" />
+    <title>K-OS // Console agent</title>
+    <link rel="stylesheet" href="/src/theme.css" />
+    <style>
+      body { padding-bottom: 24px; -webkit-tap-highlight-color: transparent; }
+      .ag { max-width: 520px; margin: 0 auto; padding: 14px 16px 24px; display: grid; gap: 14px; }
+      .top { display: flex; align-items: center; gap: 10px; }
+      .top .brand { background: #000; color: #fff; font: 400 12px var(--font-display); letter-spacing: 3px; padding: 6px 10px; }
+      .top .stripes { width: 30px; height: 11px; background: var(--stripes); }
+      .top .ch { margin-left: auto; font: 600 12px var(--font-mono); color: var(--text-dim); text-align: right; }
+      .top .ch b { color: var(--accent-neon); }
+      .card { position: relative; padding: 14px; background: var(--panel-bg); border-left: 3px solid var(--accent-neon); }
+      .card h2 { margin: 0 0 8px; font: 400 11px var(--font-display); letter-spacing: 2.5px; text-transform: uppercase; color: var(--text-dim); }
+      .card[hidden] { display: none; }
+      .id { display: flex; align-items: center; gap: 12px; }
+      .id .num { flex: none; white-space: nowrap; font: 700 20px var(--font-mono); color: var(--accent-neon); letter-spacing: 1px; }
+      .id .name { flex: 1; min-width: 0; font-weight: 700; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .id .edit { flex: none; }
+      .row { display: flex; gap: 8px; }
+      .row input { flex: 1; min-width: 0; font-size: 16px; }
+      .small { font-size: 12.5px; color: var(--text-dim); margin: 6px 0 0; }
+      .ban { font: 400 11px var(--font-display); letter-spacing: 2.5px; color: var(--status-offline); animation: blink 1.2s infinite; }
+      .ban.end { color: var(--warn); animation: none; }
+      @keyframes blink { 50% { opacity: 0.45; } }
+      .mmeta { display: flex; justify-content: space-between; font: 600 12px var(--font-mono); color: var(--text-dim); text-transform: uppercase; margin: 6px 0 2px; }
+      .mmeta .t { color: #fff; font-size: 15px; }
+      .mmeta .t.low { color: var(--status-offline); }
+      .q { font-size: 19px; font-weight: 700; margin: 4px 0 10px; overflow-wrap: anywhere; }
+      .opts { display: grid; gap: 8px; }
+      .opt { position: relative; display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%; min-height: 50px; padding: 10px 14px; text-align: left; font: 600 16px var(--font-ui); text-transform: none; letter-spacing: 0; background: rgba(255, 255, 255, 0.06); border: 1px solid var(--border-strong); color: #fff; overflow: hidden; box-shadow: none; }
+      .opt .fill { position: absolute; inset: 0 auto 0 0; background: rgba(var(--accent-rgb), 0.2); transition: width 0.5s; pointer-events: none; }
+      .opt span, .opt em { position: relative; }
+      .opt em { font: 600 13px var(--font-mono); font-style: normal; color: var(--accent-neon); }
+      .opt.mine { border-color: var(--accent-neon); box-shadow: inset 4px 0 0 var(--accent-neon); }
+      .opt.ok { border-color: var(--status-online); box-shadow: inset 4px 0 0 var(--status-online); }
+      .opt.ko { border-color: var(--status-offline); }
+      .opt:disabled { opacity: 1; cursor: default; }
+      .note { margin-top: 10px; font: 600 13px var(--font-mono); color: var(--text-dim); }
+      .note.ok { color: var(--status-online); }
+      .note.bad { color: var(--status-offline); }
+      .bar { position: relative; height: 30px; background: rgba(255, 255, 255, 0.07); border: 1px solid rgba(var(--accent-rgb), 0.5); overflow: hidden; }
+      .bar div { position: absolute; inset: 0 auto 0 0; background: repeating-linear-gradient(115deg, #00d4ff 0 14px, #00a8d6 14px 22px); transition: width 0.3s; }
+      .bar.done div { background: repeating-linear-gradient(115deg, #3dffb0 0 14px, #22c98a 14px 22px); }
+      .bar b { position: absolute; inset: 0; display: grid; place-items: center; font: 700 14px var(--font-mono); text-shadow: 0 0 4px #000; }
+      .tap { display: block; width: 100%; margin-top: 12px; padding: 34px 0; font: 400 18px var(--font-display); letter-spacing: 4px; color: #00102a; background: var(--accent-neon); border: 0; box-shadow: 0 0 18px rgba(var(--accent-rgb), 0.5); touch-action: manipulation; user-select: none; }
+      .tap:active { transform: scale(0.97); filter: brightness(1.2); }
+      .tap:disabled { background: #4b5592; color: #c4cdf3; box-shadow: none; }
+      .slots { display: flex; gap: 8px; justify-content: center; margin: 4px 0 10px; }
+      .slots span { width: 54px; height: 54px; display: grid; place-items: center; font-size: 30px; background: rgba(0, 0, 0, 0.45); border: 1px solid var(--border-strong); color: var(--c, var(--text-faint)); }
+      .pad { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+      .pad button { padding: 12px 0; font-size: 24px; color: var(--c); background: rgba(255, 255, 255, 0.06); border: 1px solid var(--border-strong); box-shadow: none; touch-action: manipulation; }
+      .acts { display: flex; gap: 8px; margin-top: 8px; }
+      .acts button { flex: 1; }
+      .hist { display: grid; gap: 4px; margin-top: 12px; }
+      .clue { display: flex; align-items: center; gap: 4px; font-size: 20px; }
+      .clue .s { width: 26px; text-align: center; color: var(--c); }
+      .clue .k { width: 28px; font: 600 11px var(--font-mono); color: var(--text-faint); }
+      .pegs { margin-left: auto; display: flex; gap: 4px; }
+      .pegs i { width: 12px; height: 12px; border-radius: 50%; border: 1px solid #6e7bbf; }
+      .pegs i.b { background: var(--status-online); border-color: var(--status-online); }
+      .pegs i.w { background: var(--warn); border-color: var(--warn); }
+      .sub { margin: 12px 0 4px; font: 400 10px var(--font-display); letter-spacing: 2px; color: var(--text-dim); }
+      .legend { font-size: 12px; color: var(--text-dim); margin-top: 8px; }
+      .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin: 0 4px 0 8px; vertical-align: -1px; }
+      .moods { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+      .moods button { display: grid; justify-items: center; gap: 2px; padding: 10px 0 6px; font: 600 11px var(--font-mono); color: var(--text-dim); background: rgba(255, 255, 255, 0.06); border: 1px solid var(--border); box-shadow: none; text-transform: none; letter-spacing: 0; touch-action: manipulation; }
+      .moods button b { font-size: 26px; font-weight: 400; line-height: 1.1; }
+      .moods button.mine { border-color: var(--accent-neon); color: #fff; }
+      .ping { display: flex; align-items: center; gap: 12px; }
+      .ping button { flex: none; }
+      .ping .dot { width: 12px; height: 12px; flex: none; background: var(--text-faint); }
+      .ping.on .dot { background: var(--status-online); box-shadow: 0 0 10px var(--status-online); animation: blink 1.6s infinite; }
+      .ping p { margin: 0; font-size: 13px; color: var(--text-dim); }
+      .ping p b { color: #fff; }
+      .board div { display: flex; gap: 10px; padding: 3px 0; font-size: 14px; }
+      .board .r { width: 26px; font: 700 13px var(--font-mono); color: var(--accent-neon); }
+      .board .p { margin-left: auto; font: 600 13px var(--font-mono); color: var(--status-online); }
+      .board .me { color: var(--accent-neon); font-weight: 700; }
+      .proto { font-size: 14px; }
+      .proto b { color: var(--warn); }
+      details { font-size: 13px; color: var(--text-dim); }
+      details summary { cursor: pointer; color: #fff; font-weight: 600; }
+      details ul { padding-left: 18px; line-height: 1.55; }
+      .center { text-align: center; padding: 40px 16px; color: var(--text-dim); }
+      .err { color: #ff8297; font-size: 13px; }
+    </style>
+  </head>
+  <body>
+    <main class="ag" id="app">
+      <header class="top">
+        <span class="brand">CONSOLE AGENT</span><span class="stripes" aria-hidden="true"></span>
+        <span class="ch" id="ch"></span>
+      </header>
+      <div class="center" id="boot">Connexion au réseau…</div>
+    </main>
+    <script type="module" src="/src/pages/agent.ts"></script>
+  </body>
+</html>

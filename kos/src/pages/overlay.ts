@@ -5,6 +5,7 @@ import { mountGifDisplay } from "../relog/gifDisplay";
 import { mountRoomDisplay } from "../relog/roomDisplay";
 import { mountStage } from "../relog/stage";
 import { mountKnetDisplay } from "../knet/knetDisplay";
+import { mountConsoleDisplay } from "../console/consoleDisplay";
 import { mountLayout } from "../layout/layout";
 
 const container = document.getElementById("module-container") as HTMLIFrameElement;
@@ -20,6 +21,7 @@ if (kernel.actorId) {
   mountTerminalDisplay(document.getElementById("signal-layer")!, kernel.actorId);
   mountStage(document.getElementById("stage-layer")!, kernel.actorId);
   mountKnetDisplay(document.getElementById("knet-layer")!, kernel.actorId);
+  mountConsoleDisplay(document.getElementById("console-layer")!, kernel.actorId);
   const gifs = mountGifDisplay(document.getElementById("gif-layer")!, kernel.actorId);
   // Position de chaque bloc selon la disposition du profil (?disp=…), réglée dans disposition.html.
   mountLayout(kernel.actorId, {

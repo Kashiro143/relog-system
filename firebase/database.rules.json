@@ -83,16 +83,64 @@
           },
           "id": {
             ".validate": "newData.val() == $actor"
+          },
+          "currentMode": {
+            ".write": "(auth != null && auth.token.email_verified == true && root.child('auth/invites').child(auth.token.email.toLowerCase().replace('.', ',')).child('actorId').val() == $actor) && (newData.val() == 'idle' || (root.child('registry/modes').child(newData.val()).exists() && (root.child('registry/access/members').child(root.child('auth/invites').child(auth.token.email.toLowerCase().replace('.', ',')).child('actorId').val()).child('modules').child(newData.val()).exists() ? root.child('registry/access/members').child(root.child('auth/invites').child(auth.token.email.toLowerCase().replace('.', ',')).child('actorId').val()).child('modules').child(newData.val()).val() == true : root.child('registry/access/group/modules').child(newData.val()).val() != false)))",
+            ".validate": "newData.isString()"
           }
         }
       },
       "modes": {
         ".write": "(auth != null && auth.token.email_verified == true && root.child('auth/owner').val() == auth.token.email.toLowerCase().replace('.', ','))"
+      },
+      "access": {
+        ".write": "(auth != null && auth.token.email_verified == true && root.child('auth/owner').val() == auth.token.email.toLowerCase().replace('.', ','))",
+        "group": {
+          "modules": {
+            "$id": {
+              ".validate": "newData.isBoolean() && $id.matches(/^[a-zA-Z0-9_-]{1,32}$/)"
+            }
+          },
+          "tools": {
+            "$id": {
+              ".validate": "newData.isBoolean() && $id.matches(/^[a-zA-Z0-9_-]{1,32}$/)"
+            }
+          },
+          "$other": {
+            ".validate": false
+          }
+        },
+        "members": {
+          "$actor": {
+            "modules": {
+              "$id": {
+                ".validate": "newData.isBoolean() && $id.matches(/^[a-zA-Z0-9_-]{1,32}$/)"
+              }
+            },
+            "tools": {
+              "$id": {
+                ".validate": "newData.isBoolean() && $id.matches(/^[a-zA-Z0-9_-]{1,32}$/)"
+              }
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        },
+        "$other": {
+          ".validate": false
+        }
       }
     },
     "users": {
       ".read": true,
-      ".write": "(auth != null && auth.token.email_verified == true && root.child('auth/owner').val() == auth.token.email.toLowerCase().replace('.', ','))"
+      ".write": "(auth != null && auth.token.email_verified == true && root.child('auth/owner').val() == auth.token.email.toLowerCase().replace('.', ','))",
+      "$actor": {
+        "currentMode": {
+          ".write": "(auth != null && auth.token.email_verified == true && root.child('auth/invites').child(auth.token.email.toLowerCase().replace('.', ',')).child('actorId').val() == $actor) && (newData.val() == 'idle' || (root.child('registry/modes').child(newData.val()).exists() && (root.child('registry/access/members').child(root.child('auth/invites').child(auth.token.email.toLowerCase().replace('.', ',')).child('actorId').val()).child('modules').child(newData.val()).exists() ? root.child('registry/access/members').child(root.child('auth/invites').child(auth.token.email.toLowerCase().replace('.', ',')).child('actorId').val()).child('modules').child(newData.val()).val() == true : root.child('registry/access/group/modules').child(newData.val()).val() != false)))",
+          ".validate": "newData.isString()"
+        }
+      }
     },
     "terminal": {
       "archives": {
@@ -102,7 +150,7 @@
       "live": {
         ".read": true,
         "$actor": {
-          ".write": "(auth != null && auth.token.email_verified == true && root.child('auth/owner').val() == auth.token.email.toLowerCase().replace('.', ',')) || (auth != null && auth.token.email_verified == true && root.child('auth/invites').child(auth.token.email.toLowerCase().replace('.', ',')).child('actorId').val() == $actor) || ((auth != null && auth.token.email_verified == true && root.child('auth/invites').child(auth.token.email.toLowerCase().replace('.', ',')).exists()) && root.child('relog/overlay').child($actor).child('muted').val() != true)"
+          ".write": "(auth != null && auth.token.email_verified == true && root.child('auth/owner').val() == auth.token.email.toLowerCase().replace('.', ',')) || ((auth != null && auth.token.email_verified == true && root.child('auth/invites').child(auth.token.email.toLowerCase().replace('.', ',')).child('actorId').val() == $actor) && (root.child('registry/access/members').child(root.child('auth/invites').child(auth.token.email.toLowerCase().replace('.', ',')).child('actorId').val()).child('tools').child('terminal').exists() ? root.child('registry/access/members').child(root.child('auth/invites').child(auth.token.email.toLowerCase().replace('.', ',')).child('actorId').val()).child('tools').child('terminal').val() == true : root.child('registry/access/group/tools').child('terminal').val() != false)) || (((auth != null && auth.token.email_verified == true && root.child('auth/invites').child(auth.token.email.toLowerCase().replace('.', ',')).exists()) && root.child('relog/overlay').child($actor).child('muted').val() != true) && (root.child('registry/access/members').child(root.child('auth/invites').child(auth.token.email.toLowerCase().replace('.', ',')).child('actorId').val()).child('tools').child('terminal').exists() ? root.child('registry/access/members').child(root.child('auth/invites').child(auth.token.email.toLowerCase().replace('.', ',')).child('actorId').val()).child('tools').child('terminal').val() == true : root.child('registry/access/group/tools').child('terminal').val() != false))"
         }
       }
     },

@@ -65,6 +65,22 @@
       .member .more .panel { margin: 0; background: transparent; border: 0; padding: 0; }
       .empty-note { color: var(--text-dim); font-size: 13px; }
 
+      /* Accès des membres */
+      .acc-wrap { overflow-x: auto; }
+      .acc { border-collapse: collapse; font-size: 12px; min-width: 100%; }
+      .acc th, .acc td { padding: 6px 6px; text-align: center; border-bottom: 1px solid rgba(140, 165, 255, 0.14); white-space: nowrap; }
+      .acc th { font: 400 9px var(--font-display); letter-spacing: 1.2px; text-transform: uppercase; color: var(--text-dim); vertical-align: bottom; }
+      .acc th .i { display: block; font-size: 15px; margin-bottom: 3px; }
+      .acc th.sep, .acc td.sep { border-left: 1px solid var(--border-strong); }
+      .acc td.who { text-align: left; font-weight: 700; padding-right: 12px; }
+      .acc td.who i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--c); margin-right: 7px; }
+      .acc tr.group td { background: var(--accent-low); }
+      .acc button { width: 30px; height: 26px; padding: 0; font: 700 13px var(--font-mono); border: 1px solid var(--border); background: rgba(0, 0, 0, 0.35); box-shadow: none; }
+      .acc button.on { color: var(--status-online); border-color: color-mix(in srgb, var(--status-online) 55%, transparent); }
+      .acc button.off { color: #ff8297; border-color: color-mix(in srgb, var(--status-offline) 60%, transparent); background: rgba(255, 84, 112, 0.12); }
+      .acc button.inh { opacity: 0.45; border-style: dashed; }
+      .acc-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 10px; font-size: 12px; color: var(--text-dim); }
+      .acc-legend b { font-family: var(--font-mono); }
       #signal-zone .panel { margin: 0; background: transparent; border: 0; padding: 0; }
       #signal-zone .panel > h4:first-child { display: none; }
     </style>
@@ -73,7 +89,7 @@
     <main class="page">
       <header class="page-head">
         <h1>📡 Tableau de bord</h1>
-        <p>Tout le K-OS en un coup d'œil : ton stream, les modules du groupe et les signaux.</p>
+        <p id="dash-intro">Tout le K-OS en un coup d'œil : ton stream, les modules du groupe et les signaux.</p>
       </header>
 
       <section class="status" aria-label="État du système">
@@ -93,24 +109,26 @@
               <span class="k">Watch-party</span><span class="v" id="me-video">—</span>
             </div>
             <button class="panic danger" id="me-panic">🛑 Couper mon overlay Re:log</button>
-            <div class="quick">
-              <a href="kashiro-terminal.html">💻 Terminal</a>
-              <a href="watch.html">📺 Watch-party</a>
-              <a href="room.html">🎨 Salons</a>
-              <a href="obs.html">🧩 Installer OBS</a>
-              <a href="starting-soon/controller.html">⏳ Starting soon</a>
-            </div>
+            <div class="me-team" id="me-team"></div>
+            <div class="quick" id="quick"></div>
           </section>
 
           <section class="panel">
-            <div class="card-head"><h4>🧩 Modules du groupe</h4></div>
+            <div class="card-head"><h4 id="group-title">🧩 Modules du groupe</h4></div>
             <div class="group-row" id="group-row"></div>
             <div class="members" id="members"></div>
+          </section>
+
+          <section class="panel" id="access-panel" hidden>
+            <div class="card-head"><h4>🔐 Accès des membres</h4></div>
+            <p class="hint" style="margin:-4px 0 12px">Ouvre ou ferme chaque module et chaque outil, pour tout le groupe (ligne du haut) ou pour un membre en particulier. Un outil fermé disparaît de son menu, et les règles bloquent aussi le changement de module et l'envoi de signaux.</p>
+            <div class="acc-wrap"><table class="acc" id="access"></table></div>
+            <div class="acc-legend"><span><b style="color:var(--status-online)">✓</b> ouvert</span><span><b style="color:#ff8297">✕</b> fermé</span><span><b style="opacity:.5">✓ / ✕ pointillé</b> suit le réglage du groupe</span><span>Clic : suit le groupe → ouvert → fermé</span></div>
           </section>
         </div>
 
         <div class="col">
-          <section class="panel">
+          <section class="panel" id="signal-panel">
             <div class="card-head">
               <h4>📡 Signaux</h4>
               <label class="check push">vers

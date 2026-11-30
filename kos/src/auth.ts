@@ -50,11 +50,14 @@ export async function resolveMember(user: User): Promise<Member> {
   const email = user.email ?? "";
   const key = emailKey(email);
   const [invite, owner] = await Promise.all([get(ref(db, `auth/invites/${key}`)), get(ref(db, "auth/owner"))]);
+  // En développement seulement : ?apercu=membre montre les pages comme un membre les voit
+  // (l'écriture reste celle du compte connecté). Retiré du site publié par Vite.
+  const preview = import.meta.env.DEV && new URLSearchParams(location.search).get("apercu") === "membre";
   return {
     user,
     email,
     actorId: (invite.val() as Invite | null)?.actorId ?? null,
-    isOwner: owner.val() === key,
+    isOwner: owner.val() === key && !preview,
     ownerUnclaimed: !owner.exists(),
   };
 }
@@ -155,10 +158,12 @@ export async function requireMember(opts: { ownerOnly?: boolean } = {}): Promise
     blockPage("Adresse non invitée", `${member.email} n'est liée à aucun membre Re:log. Demande une invitation à Kashiro.`);
     return new Promise<Member>(() => {});
   }
-  mountShell(member, async () => {
+  const open = await mountShell(member, async () => {
     await signOut();
     window.location.href = loginUrl();
   });
+  // Outil fermé par le propriétaire : la page ne démarre pas (écran « Accès fermé »).
+  if (!open) return new Promise<Member>(() => {});
   return member;
 }
 

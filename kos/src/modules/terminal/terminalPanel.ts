@@ -2,7 +2,6 @@ import { watchArchives, dispatchLive, resetLive } from "./data";
 import type { Archive, Skin } from "./data";
 import { renderArchiveLibrary } from "./archiveLibrary";
 
-const ACTOR_ID = "Kashiro";
 
 const STYLE = `
 .tp-queue { display: grid; gap: 6px; margin-bottom: 12px; }
@@ -15,7 +14,9 @@ const STYLE = `
 `;
 
 /** Page dédiée de Kashiro : message en direct, séquence en boucle et bibliothèque d'archives (éditable). */
-export function renderTerminalPanel(container: HTMLElement) {
+/** Terminal d'un membre : son propre overlay. Seul le propriétaire modifie les archives. */
+export function renderTerminalPanel(container: HTMLElement, opts: { actorId: string; from: string; editable: boolean }) {
+  const ACTOR_ID = opts.actorId;
   let archives: Record<string, Archive> = {};
   let queue: string[] = [];
   let skin: Skin = "classic";
@@ -89,7 +90,7 @@ export function renderTerminalPanel(container: HTMLElement) {
 
   async function fire(text: string, raid: boolean, label?: string) {
     try {
-      await dispatchLive(ACTOR_ID, { type: "TYPE", text, raid, skin });
+      await dispatchLive(ACTOR_ID, { type: "TYPE", text, raid, skin, from: opts.from });
       feedback("ok", label ? `« ${label} » affiché ✓` : "Envoyé ✓");
     } catch {
       feedback("err", "Envoi refusé.");
@@ -145,7 +146,7 @@ export function renderTerminalPanel(container: HTMLElement) {
   }
 
   renderArchiveLibrary($("#term-archive-lib"), {
-    editable: true,
+    editable: opts.editable,
     onFire: (archive) => fire(archive.text, archive.raid, archive.label || archive.id),
     onQueueAdd: (archive) => {
       queue.push(archive.id);
@@ -191,7 +192,7 @@ export function renderTerminalPanel(container: HTMLElement) {
         if (!archive) continue;
         current = i;
         renderQueue();
-        dispatchLive(ACTOR_ID, { type: "TYPE", text: archive.text, raid: archive.raid, skin });
+        dispatchLive(ACTOR_ID, { type: "TYPE", text: archive.text, raid: archive.raid, skin, from: opts.from });
         const waitMs = archive.text.length * 40 + 2500;
         await new Promise((r) => setTimeout(r, waitMs));
       }

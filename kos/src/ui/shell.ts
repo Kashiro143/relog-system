@@ -4,6 +4,7 @@ import { getPrefs, onPrefs, savePrefs, watchPrefs } from "../prefs";
 import { appUrl } from "../appUrl";
 import { watchActors } from "../registry";
 import type { Member } from "../auth";
+import { allowed, toolOfPage, watchAccess } from "../access";
 
 // Barre de navigation commune à toutes les pages connectées du K-OS.
 // En dock OBS étroit, elle se réduit aux icônes.
@@ -69,6 +70,9 @@ const STYLE = `
 .kos-boot .bar { height: 3px; margin-top: 14px; background: rgba(255,255,255,0.08); overflow: hidden; }
 .kos-boot .bar i { display: block; height: 100%; width: 0; background: var(--accent-neon); box-shadow: 0 0 8px var(--accent-neon); transition: width .25s; }
 .kos-boot small { display: block; margin-top: 10px; font-size: 11px; color: var(--text-faint); }
+.kos-closed { position: fixed; inset: var(--shell-h) 0 var(--status-h); z-index: 40; display: grid; place-items: center; padding: 16px; background: rgba(2, 6, 40, 0.94); backdrop-filter: blur(6px); }
+.kos-closed .panel { max-width: 440px; text-align: center; display: grid; gap: 12px; justify-items: center; }
+.kos-closed p { margin: 0; color: var(--text-dim); }
 `;
 
 function injectStyleOnce() {
@@ -79,15 +83,54 @@ function injectStyleOnce() {
   document.head.appendChild(style);
 }
 
+/**
+ * Accès réglés par le propriétaire (Tableau de bord → Accès) : les outils
+ * fermés disparaissent du menu, et leur page affiche un écran « accès fermé ».
+ */
+function guardAccess(member: Member, nav: HTMLElement, page: string): Promise<boolean> {
+  let screen: HTMLElement | null = null;
+  let first: boolean | null = null;
+  let resolveFirst!: (open: boolean) => void;
+  const ready = new Promise<boolean>((r) => (resolveFirst = r));
+  watchAccess((access) => {
+    nav.querySelectorAll<HTMLAnchorElement>("a[data-page]").forEach((a) => {
+      const tool = toolOfPage(a.dataset.page!);
+      a.hidden = !!tool && !allowed(access, member.actorId, "tools", tool.id, member.isOwner);
+    });
+    const tool = toolOfPage(page);
+    const closed = !!tool && !allowed(access, member.actorId, "tools", tool.id, member.isOwner);
+    if (first === null) {
+      first = closed;
+      resolveFirst(!closed);
+    } else if (closed !== first) {
+      // Accès changé pendant que la page est ouverte : on recharge pour démarrer ou arrêter l'outil proprement.
+      location.reload();
+      return;
+    }
+    if (closed && !screen) {
+      screen = document.createElement("div");
+      screen.className = "kos-closed";
+      screen.innerHTML = `<div class="panel"><h3>Accès fermé</h3><p></p><a class="btn" href="${appUrl("master.html")}">Retour au tableau de bord</a></div>`;
+      screen.querySelector("p")!.textContent = `L'outil « ${tool!.label} » n'est pas ouvert pour toi en ce moment. Demande à Kashiro de l'activer.`;
+      document.body.appendChild(screen);
+    } else if (!closed && screen) {
+      screen.remove();
+      screen = null;
+    }
+  });
+  return ready;
+}
+
 function currentPage(): string {
   const file = location.pathname.split("/").pop() || "index.html";
   return file.replace(/\.html$/, "") || "index";
 }
 
-export function mountShell(member: Member, onSignOut: () => void) {
+export function mountShell(member: Member, onSignOut: () => void): Promise<boolean> {
   injectStyleOnce();
   const me = member.actorId;
   const reLog: NavItem[] = [
+    { page: "master", href: "master.html", icon: "📊", label: "Tableau de bord", title: "Ton stream, ton module, le groupe et les signaux" },
     { page: "relog", href: "relog.html", icon: "💬", label: "GIF", title: "Envoyer des GIF aux autres streams" },
     { page: "room", href: "room.html", icon: "🎨", label: "Salons", title: "Dessiner, écrire, poser des GIF ensemble" },
     { page: "watch", href: "watch.html", icon: "📺", label: "Watch-party", title: "Regarder une vidéo ensemble, sur le stream de tout le salon" },
@@ -96,18 +139,17 @@ export function mountShell(member: Member, onSignOut: () => void) {
   if (me) reLog.push({ page: "knet", href: "knet.html", icon: "📡", label: "K-NET", title: "Le réseau du virus : posts du chat, transmissions, modération" });
   if (me) reLog.push({ page: "bureau", href: "bureau.html", icon: "🖥", label: "Bureau", title: "Le Bureau K-OS : fenêtres, alertes ERREUR SYSTÈME, virus" });
   if (me) reLog.push({ page: "protocoles", href: "protocoles.html", icon: "⚙", label: "Protocoles", title: "Tes automatisations : Cookie TTS, commandes, mises en scène" });
+  if (me) reLog.push({ page: "kashiro-terminal", href: "kashiro-terminal.html", icon: "💻", label: "Terminal", title: "Messages du virus sur ton overlay, et signaux vers les autres membres" });
   if (me) reLog.push({ page: "player", href: `player.html?u=${encodeURIComponent(me)}`, icon: "🎮", label: "Mon player", title: "Ton module actuel et ton bouton panique" });
   const owner: NavItem[] = member.isOwner
     ? [
-        { page: "master", href: "master.html", icon: "📡", label: "Tableau de bord", title: "Ton stream, les modules du groupe et les signaux" },
         { page: "forge", href: "forge.html", icon: "👥", label: "Membres", title: "Membres, modes, invitations, clé GIPHY" },
-        { page: "kashiro-terminal", href: "kashiro-terminal.html", icon: "💻", label: "Terminal", title: "Terminal virus de Kashiro" },
       ]
     : [];
 
   const page = currentPage();
   const link = (item: NavItem) =>
-    `<a href="${appUrl(item.href)}" title="${item.title}"${item.page === page ? ' aria-current="page"' : ""}><span class="i" aria-hidden="true">${item.icon}</span><span class="t">${item.label}</span></a>`;
+    `<a href="${appUrl(item.href)}" data-page="${item.page}" title="${item.title}"${item.page === page ? ' aria-current="page"' : ""}><span class="i" aria-hidden="true">${item.icon}</span><span class="t">${item.label}</span></a>`;
 
   const nav = document.createElement("nav");
   nav.className = "kos-shell";
@@ -133,6 +175,7 @@ export function mountShell(member: Member, onSignOut: () => void) {
   if (page === "compte") nav.querySelector(".acct")?.setAttribute("aria-current", "page");
   document.body.prepend(nav);
   if (me) watchPrefs(me);
+  const access = guardAccess(member, nav, page);
   mountStatusBar(member);
   bootSequence(member);
 
@@ -149,6 +192,8 @@ export function mountShell(member: Member, onSignOut: () => void) {
   }
   // Lien actif visible même dans une barre qui défile (dock étroit).
   nav.querySelector<HTMLElement>('[aria-current="page"]')?.scrollIntoView({ inline: "center", block: "nearest" });
+  /** true si l'outil de cette page est ouvert au membre (connu au premier chargement des accès). */
+  return access;
 }
 
 /** Barre d'état en bas de chaque page : connexion au K-OS, membre, heure. */

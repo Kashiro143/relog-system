@@ -103,7 +103,7 @@ export function mountTerminalDisplay(root: HTMLElement, actorId: string) {
       raidTimer = setTimeout(() => root.classList.remove("raid"), RAID_DURATION_MS);
     } else {
       root.classList.remove("raid");
-      meta.textContent = "DATA_STREAM // NOMINAL";
+      meta.textContent = state.from ? `SIGNAL // ${state.from.toUpperCase()}` : "DATA_STREAM // NOMINAL";
     }
 
     const myRun = ++runId;

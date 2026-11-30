@@ -124,7 +124,7 @@ describe("membre invité (Reindal)", () => {
     await assertFails(db.ref("live_data/Titou/pokemmo/team/0/status").set(3));
     await assertFails(db.ref("relog/overlay/Titou/muted").set(false));
     await assertFails(db.ref("registry/users/Titou/name").set("Boss")); // son propre nom : voir « compte et préférences »
-    await assertFails(db.ref("users/Reindal/currentMode").set("idle"));
+    await assertFails(db.ref("users/Titou/currentMode").set("idle"));
     await assertFails(db.ref("auth/owner").set("reindal,test@gmail,com"));
     await assertFails(db.ref("auth/invites/x@gmail,com").set({ actorId: "Reindal", email: "x@gmail.com" }));
   });
@@ -453,7 +453,7 @@ describe("compte et préférences", () => {
     await assertFails(db.ref("registry/users/Reindal/color").set("rouge"));
     await assertFails(db.ref("registry/users/Reindal/name").set(""));
     await assertFails(db.ref("registry/users/Titou/name").set("Pirate"));
-    await assertFails(db.ref("registry/users/Reindal/currentMode").set("idle")); // reste au propriétaire
+    await assertFails(db.ref("registry/users/Titou/currentMode").set("idle")); // pas le module des autres
   });
 });
 
@@ -789,5 +789,38 @@ describe("Console agent (viewers anonymes)", () => {
     await assertFails(v.ref(`${C}/banned/v1`).remove());
     // « Me retirer » : chaque nœud, un par un.
     for (const p of ["agents/v1", "nodes/v1", "pts/v1"]) await assertSucceeds(v.ref(`${C}/${p}`).remove());
+  });
+});
+
+describe("accès des membres (modules et outils)", () => {
+  test("seul le propriétaire règle les accès ; tout le monde les lit", async () => {
+    await assertSucceeds(as("k", OWNER).ref("registry/access/group/tools/knet").set(false));
+    await assertSucceeds(as("k", OWNER).ref("registry/access/members/Reindal/modules/pokemmo").set(true));
+    await assertFails(as("k", OWNER).ref("registry/access/group/tools/knet").set("non"));
+    await assertFails(as("r", REINDAL).ref("registry/access/members/Reindal/tools/knet").set(true));
+    await assertSucceeds(anon().ref("registry/access").get());
+  });
+
+  test("un membre change son propre module, seulement parmi ceux ouverts", async () => {
+    const r = as("r", REINDAL);
+    await assertSucceeds(r.ref("registry/users/Reindal/currentMode").set("idle"));
+    await assertSucceeds(r.ref("users/Reindal/currentMode").set("pokemmo"));
+    await assertFails(r.ref("registry/users/Titou/currentMode").set("idle")); // pas le sien
+    await assertFails(r.ref("registry/users/Reindal/currentMode").set("inconnu")); // module inexistant
+    await env.withSecurityRulesDisabled((ctx) => ctx.database().ref("registry/access/group/modules/pokemmo").set(false));
+    await assertFails(r.ref("registry/users/Reindal/currentMode").set("pokemmo")); // fermé au groupe
+    await env.withSecurityRulesDisabled((ctx) => ctx.database().ref("registry/access/members/Reindal/modules/pokemmo").set(true));
+    await assertSucceeds(r.ref("registry/users/Reindal/currentMode").set("pokemmo")); // exception pour lui
+    await assertSucceeds(as("k", OWNER).ref("registry/users/Titou/currentMode").set("pokemmo")); // le propriétaire, toujours
+  });
+
+  test("terminal : signaux bloqués quand l'outil est fermé au membre", async () => {
+    const r = as("r", REINDAL);
+    const sig = { text: "salut", type: "TYPE", raid: false, skin: "classic", timestamp: 1, from: "Reindal" };
+    await assertSucceeds(r.ref("terminal/live/Kashiro").set(sig));
+    await env.withSecurityRulesDisabled((ctx) => ctx.database().ref("registry/access/members/Reindal/tools/terminal").set(false));
+    await assertFails(r.ref("terminal/live/Kashiro").set(sig));
+    await assertFails(r.ref("terminal/live/Reindal").set(sig));
+    await assertSucceeds(as("k", OWNER).ref("terminal/live/Reindal").set(sig));
   });
 });

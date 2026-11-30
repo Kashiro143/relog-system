@@ -11,9 +11,14 @@ import { panic, unmute } from "../relog/overlayControl";
 import { watchRooms, type RoomMeta } from "../relog/room";
 import { SOURCE_LABELS, sourceOf, watchParties, watchVideo, type PartyMeta, type RoomVideo } from "../relog/watch";
 import type { Unsubscribe } from "firebase/database";
+import { TOOLS, allowed, groupAllows, memberOverride, setGroupAccess, setMemberAccess, watchAccess, type AccessKind, type AccessMap } from "../access";
+import { appUrl } from "../appUrl";
 
-const member = await requireMember({ ownerOnly: true });
+// Tableau de bord : chaque membre y pilote son stream (module, équipe, panique,
+// signaux). Le propriétaire voit en plus le groupe entier et règle les accès.
+const member = await requireMember();
 const me = member.actorId;
+const owner = member.isOwner;
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -25,10 +30,15 @@ let rooms: Record<string, RoomMeta> = {};
 const videos = new Map<string, RoomVideo>();
 const videoWatches = new Map<string, Unsubscribe>();
 let connected = true;
+let access: AccessMap = {};
 
-/** Modules montrés dans les sélecteurs : « Aucun » puis ceux définis dans Membres. */
+/**
+ * Modules montrés dans les sélecteurs : « Aucun » puis ceux définis dans Membres.
+ * Un membre ne voit que les modules qui lui sont ouverts ; le propriétaire voit tout.
+ */
 function modeOptions(): { id: string; label: string }[] {
-  return [{ id: IDLE_MODE, label: "Aucun" }, ...Object.values(modes).map((m) => ({ id: m.id, label: m.label || m.id }))];
+  const list = Object.values(modes).filter((m) => owner || allowed(access, me, "modules", m.id));
+  return [{ id: IDLE_MODE, label: "Aucun" }, ...list.map((m) => ({ id: m.id, label: m.label || m.id }))];
 }
 const modeOf = (a?: Actor) => a?.currentMode || IDLE_MODE;
 const roomOf = (id: string) => overlays[id]?.room ?? null;
@@ -106,6 +116,33 @@ function renderMe() {
   btn.classList.toggle("muted", muted);
   btn.textContent = muted ? "▶ Réactiver mon overlay Re:log" : "🛑 Couper mon overlay Re:log";
   btn.title = muted ? "Les GIF, salons et signaux s'affichent de nouveau chez toi." : "Coupe d'un coup tout ce que les autres affichent chez toi.";
+  renderMyTeam();
+  renderQuick();
+}
+
+/** Équipe PokeMMO du membre connecté, directement dans « Mon stream ». */
+let myTeam: { cleanup: () => void } | null = null;
+function renderMyTeam() {
+  const box = $("me-team");
+  const show = !!me && modeOf(actors[me]) === "pokemmo";
+  if (show && !myTeam) myTeam = { cleanup: renderPokemmoMasterPanel(box, me!) };
+  else if (!show && myTeam) {
+    myTeam.cleanup();
+    myTeam = null;
+    box.replaceChildren();
+  }
+}
+
+/** Raccourcis vers les outils ouverts au membre. */
+function renderQuick() {
+  const box = $("quick");
+  const links: [string, string][] = TOOLS.filter((t) => allowed(access, me, "tools", t.id, owner)).map((t) => [`${t.pages[0]}.html`, `${t.icon} ${t.label}`]);
+  links.push(["obs.html", "🧩 Installer OBS"]);
+  if (owner) links.push(["starting-soon/controller.html", "⏳ Starting soon"]);
+  const key = links.map((l) => l[0]).join("|");
+  if (box.dataset.key === key) return;
+  box.dataset.key = key;
+  box.innerHTML = links.map(([href, label]) => `<a href="${appUrl(href)}">${label}</a>`).join("");
 }
 $("me-panic").addEventListener("click", () => {
   if (!me) return;
@@ -116,6 +153,9 @@ $("me-panic").addEventListener("click", () => {
 
 function renderGroupRow() {
   const row = $("group-row");
+  $("group-title").textContent = owner ? "🧩 Modules du groupe" : "👥 Le groupe";
+  row.hidden = !owner;
+  if (!owner) return;
   row.replaceChildren();
   const list = Object.values(actors);
   const lbl = document.createElement("span");
@@ -182,11 +222,18 @@ function renderMembers() {
     const room = roomOf(a.id);
     if (room && rooms[room]) addTag(`🎨 ${rooms[room].name}`);
     if (overlays[a.id]?.muted) addTag("🛑 overlay coupé", "warn");
-    el.querySelector(".ctl")!.replaceChildren(modeSeg(modeOf(a), (m) => setActorMode(a.id, m), `Module de ${a.name}`));
+    // Un membre ne pilote que son propre stream (déjà dans « Mon stream ») : il voit les autres sans les commander.
+    const mine = a.id === me;
+    const ctl = el.querySelector(".ctl")!;
+    if (owner && !mine) ctl.replaceChildren(modeSeg(modeOf(a), (m) => setActorMode(a.id, m), `Module de ${a.name}`));
+    else {
+      const m = modes[modeOf(a)];
+      ctl.innerHTML = `<span class="tag">${modeOf(a) === IDLE_MODE ? "aucun module" : `🧩 ${m?.label || modeOf(a)}`}</span>`;
+    }
 
     const extra = el.querySelector(".extra")!;
     extra.replaceChildren();
-    if (modeOf(a) === "pokemmo") {
+    if (owner && !mine && modeOf(a) === "pokemmo") {
       const b = document.createElement("button");
       b.type = "button";
       b.className = "btn-sm";
@@ -212,6 +259,15 @@ let signalTarget = me ?? "";
 let signalCleanup: (() => void) | null = null;
 
 function renderSignalTarget() {
+  // Signaux du Terminal : pour tous les membres à qui l'outil Terminal est ouvert.
+  const canSignal = allowed(access, me, "tools", "terminal", owner);
+  $("signal-panel").hidden = !canSignal;
+  if (!canSignal) {
+    signalCleanup?.();
+    signalCleanup = null;
+    $<HTMLSelectElement>("signal-target").dataset.mounted = "";
+    return;
+  }
   const select = $<HTMLSelectElement>("signal-target");
   const list = sortedActors();
   if (!actors[signalTarget]) signalTarget = list[0]?.id ?? "";
@@ -233,14 +289,69 @@ function renderSignalTarget() {
 function mountSignal() {
   signalCleanup?.();
   $<HTMLSelectElement>("signal-target").dataset.mounted = signalTarget;
-  signalCleanup = signalTarget ? renderMasterSignalPanel($("signal-zone"), signalTarget) : null;
+  // Signé du nom de l'envoyeur quand le signal part chez un autre membre.
+  const from = signalTarget !== me && me ? (actors[me]?.name ?? me) : undefined;
+  signalCleanup = signalTarget ? renderMasterSignalPanel($("signal-zone"), signalTarget, from) : null;
 }
 $<HTMLSelectElement>("signal-target").addEventListener("change", (e) => {
   signalTarget = (e.target as HTMLSelectElement).value;
   mountSignal();
 });
 
+// ---------- Accès des membres (propriétaire) ----------
+
+/** Cycle d'une case membre : suit le groupe → ouvert → fermé → suit le groupe. */
+function nextOverride(v: boolean | undefined): boolean | undefined {
+  return v === undefined ? true : v ? false : undefined;
+}
+
+function renderAccess() {
+  const panel = $("access-panel");
+  panel.hidden = !owner;
+  if (!owner) return;
+  const cols: { kind: AccessKind; id: string; label: string; icon: string }[] = [
+    ...Object.values(modes).map((m) => ({ kind: "modules" as const, id: m.id, label: m.label || m.id, icon: "🧩" })),
+    ...TOOLS.map((t) => ({ kind: "tools" as const, id: t.id, label: t.label, icon: t.icon })),
+  ];
+  const firstTool = cols.findIndex((c) => c.kind === "tools");
+  const sep = (i: number) => (i === firstTool && firstTool > 0 ? " sep" : "");
+  const head = `<tr><th></th>${cols.map((c, i) => `<th class="${sep(i).trim()}" title="${c.kind === "modules" ? "Module" : "Outil"}"><span class="i">${c.icon}</span>${c.label}</th>`).join("")}</tr>`;
+  const groupRow = `<tr class="group"><td class="who">Tout le groupe</td>${cols
+    .map((c, i) => {
+      const on = groupAllows(access, c.kind, c.id);
+      return `<td class="${sep(i).trim()}"><button data-g="${c.kind}:${c.id}" class="${on ? "on" : "off"}" title="${c.label} : ${on ? "ouvert" : "fermé"} pour le groupe">${on ? "✓" : "✕"}</button></td>`;
+    })
+    .join("")}</tr>`;
+  const others = sortedActors().filter((a) => a.id !== me);
+  const rowsHtml = others
+    .map(
+      (a) =>
+        `<tr><td class="who" style="--c:${a.color || "#00d4ff"}"><i></i>${a.name.replace(/[<>&"]/g, "")}</td>${cols
+          .map((c, i) => {
+            const o = memberOverride(access, a.id, c.kind, c.id);
+            const eff = o === undefined ? groupAllows(access, c.kind, c.id) : o;
+            const state = o === undefined ? "suit le groupe" : "réglé pour ce membre";
+            return `<td class="${sep(i).trim()}"><button data-m="${a.id}|${c.kind}:${c.id}" class="${eff ? "on" : "off"}${o === undefined ? " inh" : ""}" title="${c.label} pour ${a.name} : ${eff ? "ouvert" : "fermé"} (${state})">${eff ? "✓" : "✕"}</button></td>`;
+          })
+          .join("")}</tr>`,
+    )
+    .join("");
+  const table = $("access");
+  table.innerHTML = head + groupRow + (rowsHtml || `<tr><td class="who" colspan="${cols.length + 1}">Aucun autre membre pour l'instant.</td></tr>`);
+  table.querySelectorAll<HTMLButtonElement>("[data-g]").forEach((b) => {
+    const [kind, id] = b.dataset.g!.split(":") as [AccessKind, string];
+    b.onclick = () => setGroupAccess(kind, id, !groupAllows(access, kind, id)).catch(() => {});
+  });
+  table.querySelectorAll<HTMLButtonElement>("[data-m]").forEach((b) => {
+    const [actor, rest] = b.dataset.m!.split("|");
+    const [kind, id] = rest.split(":") as [AccessKind, string];
+    b.onclick = () => setMemberAccess(actor, kind, id, nextOverride(memberOverride(access, actor, kind, id))).catch(() => {});
+  });
+}
+
 // ---------- Données ----------
+
+if (!owner) $("dash-intro").textContent = "Ton stream en un coup d'œil : ton module, ton équipe, ton bouton panique et les signaux vers le groupe.";
 
 function renderAll() {
   renderStatus();
@@ -248,7 +359,13 @@ function renderAll() {
   renderGroupRow();
   renderMembers();
   renderSignalTarget();
+  renderAccess();
 }
+
+watchAccess((data) => {
+  access = data;
+  renderAll();
+});
 
 watchActors((data) => {
   actors = data;

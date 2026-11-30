@@ -23,6 +23,8 @@ export interface LiveState {
   type: "TYPE" | "RESET";
   skin: Skin;
   timestamp: number;
+  /** Nom du membre qui a envoyé le signal (affiché par le style Techwear). */
+  from?: string;
 }
 
 const EMPTY_LIVE: LiveState = { text: "", raid: false, type: "RESET", skin: "classic", timestamp: 0 };
@@ -45,6 +47,7 @@ export function watchLive(actorId: string, callback: (state: LiveState) => void)
 
 export function dispatchLive(actorId: string, patch: Partial<Omit<LiveState, "timestamp">>) {
   const state: LiveState = { ...EMPTY_LIVE, ...patch, timestamp: Date.now() };
+  if (!state.from) delete state.from;
   return set(ref(db, `terminal/live/${actorId}`), state);
 }
 

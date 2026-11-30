@@ -4,7 +4,7 @@ import { renderArchiveLibrary } from "./archiveLibrary";
 import { watchMuted } from "../../relog/overlayControl";
 
 /** Panneau Master : Kashiro envoie un signal (texte libre ou archive) vers l'overlay d'un acteur choisi. */
-export function renderMasterSignalPanel(container: HTMLElement, actorId: string): () => void {
+export function renderMasterSignalPanel(container: HTMLElement, actorId: string, from?: string): () => void {
   let skin: Skin = "classic";
 
   container.innerHTML = `
@@ -55,7 +55,7 @@ export function renderMasterSignalPanel(container: HTMLElement, actorId: string)
   }
   const sendText = () => {
     if (!text.value.trim()) return;
-    fire(() => dispatchLive(actorId, { type: "TYPE", text: text.value, raid: raid.checked, skin }), "Envoyé ✓");
+    fire(() => dispatchLive(actorId, { type: "TYPE", text: text.value, raid: raid.checked, skin, from }), "Envoyé ✓");
   };
   container.querySelector("#ms-send")!.addEventListener("click", sendText);
   text.addEventListener("keydown", (e) => {
@@ -74,7 +74,7 @@ export function renderMasterSignalPanel(container: HTMLElement, actorId: string)
 
   const stopArchives = renderArchiveLibrary(container.querySelector("#ms-archives")!, {
     editable: false,
-    onFire: (archive) => fire(() => dispatchLive(actorId, { type: "TYPE", text: archive.text, raid: archive.raid, skin }), `« ${archive.label || archive.id} » affiché ✓`),
+    onFire: (archive) => fire(() => dispatchLive(actorId, { type: "TYPE", text: archive.text, raid: archive.raid, skin, from }), `« ${archive.label || archive.id} » affiché ✓`),
   });
 
   return () => {

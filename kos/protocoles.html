@@ -142,7 +142,7 @@
             <div class="stack" style="gap:12px">
               <div class="warn" id="edge-warn" hidden>Ce navigateur n'a pas les voix naturelles « Online (Natural) ». Ouvre cette page dans <b>Microsoft Edge</b> pour avoir la voix Henri, comme avec SAMMI.</div>
               <div class="field"><label for="chan">Ta chaîne Twitch</label><div class="chan"><input id="chan" placeholder="kashiro143" autocomplete="off" /><button class="btn-sm" id="chan-save">Connecter</button></div></div>
-              <div class="status-row"><span class="pill" id="chat-pill">chat : —</span><span class="pill" id="voice-pill">voix : —</span></div>
+              <div class="status-row"><span class="pill" id="chat-pill">chat : —</span><span class="pill" id="voice-pill">voix : —</span><button class="btn-sm" id="run-here" hidden title="Seulement si la page Protocoles n'est pas ouverte dans Edge : sinon chaque message serait lu deux fois">Lancer ici quand même</button></div>
               <div class="field"><div class="field-row"><label class="field-label" for="vol">Volume de la voix</label><output id="vol-out"></output></div><input type="range" id="vol" min="0" max="100" step="5" value="100" /></div>
               <div class="btn-row"><button id="pause">⏸ Mettre en pause</button><button class="danger push" id="stop">■ Tout couper</button></div>
               <div class="field"><span class="field-label">File d'attente</span><div class="queue" id="queue"><span class="hint">Vide.</span></div></div>

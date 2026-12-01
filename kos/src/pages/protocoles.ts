@@ -2,6 +2,7 @@ import "../theme.css";
 import { ref, onValue, set, update, remove, push } from "firebase/database";
 import { db } from "../firebase";
 import { requireMember, blockPage } from "../auth";
+import { inCockpit } from "../ui/shell";
 import { watchActors } from "../registry";
 import { connectChat, type ChatConnection } from "../twitch/chat";
 import { ProtocolEngine, type EngineLog } from "../protocols/engine";
@@ -93,6 +94,20 @@ watchActors((actors) => {
   channelLoaded = true;
   const c = actors[me]?.twitch ?? "";
   $<HTMLInputElement>("chan").value = c;
+  // Dans le Cockpit (dock OBS), pas de voix naturelles : le moteur tourne dans la fenêtre Edge.
+  // On ne le lance ici que sur demande, sinon chaque message serait lu deux fois.
+  if (inCockpit()) {
+    const pill = $("chat-pill");
+    pill.className = "pill";
+    pill.textContent = "chat : lu par la fenêtre Edge";
+    const run = $<HTMLButtonElement>("run-here");
+    run.hidden = false;
+    run.addEventListener("click", () => {
+      run.hidden = true;
+      connect($<HTMLInputElement>("chan").value.trim());
+    });
+    return;
+  }
   connect(c);
 });
 $("chan-save").addEventListener("click", async () => {

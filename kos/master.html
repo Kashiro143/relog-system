@@ -22,8 +22,9 @@
       .tile.bad b { color: var(--status-offline); }
 
       .dash { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 14px; align-items: start; margin-top: 14px; }
-      @media (max-width: 1000px) { .dash { grid-template-columns: 1fr; } }
-      .col { display: grid; gap: 14px; }
+      @media (max-width: 1000px) { .dash { grid-template-columns: minmax(0, 1fr); } }
+      /* min-width: 0 : le tableau des accès défile dans sa boîte au lieu d'élargir la page (dock étroit). */
+      .col { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; min-width: 0; }
       .card-head { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
       .card-head h4 { margin: 0; }
       .card-head .push { margin-left: auto; }

@@ -21,6 +21,7 @@ export default defineConfig({
         rejoindre: resolve(root, "rejoindre.html"),
         disposition: resolve(root, "disposition.html"),
         knet: resolve(root, "knet.html"),
+        cockpit: resolve(root, "cockpit.html"),
         net: resolve(root, "net.html"),
         agent: resolve(root, "agent.html"),
         console: resolve(root, "console.html"),

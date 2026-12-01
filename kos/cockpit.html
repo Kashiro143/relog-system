@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>K-OS // COCKPIT</title>
+    <link rel="stylesheet" href="/src/theme.css" />
+    <style>
+      html, body { height: 100%; overflow: hidden; }
+      body { padding: 0; display: flex; flex-direction: column; }
+      .ck-bar { flex: none; display: flex; align-items: stretch; gap: 2px; height: 42px; padding: 0 6px 0 10px; background: rgba(0, 0, 0, 0.78); border-bottom: 1px solid rgba(var(--accent-rgb), 0.4); }
+      .ck-brand { align-self: center; font: 400 12px var(--font-display); letter-spacing: 4px; color: #fff; padding-right: 8px; white-space: nowrap; }
+      .ck-brand b { font-weight: 400; color: var(--accent-neon); letter-spacing: 1px; margin-left: 3px; }
+      .ck-tabs { flex: 1; min-width: 0; display: flex; align-items: stretch; gap: 2px; overflow-x: auto; scrollbar-width: none; }
+      .ck-tabs::-webkit-scrollbar { display: none; }
+      .ck-tab { position: relative; display: inline-flex; align-items: center; gap: 6px; padding: 0 11px; border: 0; border-bottom: 2px solid transparent; background: transparent; box-shadow: none; color: var(--text-dim); font-size: 12.5px; font-weight: 600; white-space: nowrap; clip-path: none; border-radius: 0; }
+      .ck-tab:hover { color: #fff; background: rgba(var(--accent-rgb), 0.12); }
+      .ck-tab[aria-selected="true"] { color: #fff; border-bottom-color: var(--accent-neon); background: rgba(var(--accent-rgb), 0.16); }
+      .ck-tab .i { font-size: 15px; }
+      .ck-tab[hidden] { display: none; }
+      /* Point vert : l'outil tourne en fond (il lit le chat ou lance des événements). */
+      .ck-tab .run { position: absolute; top: 7px; right: 4px; width: 6px; height: 6px; border-radius: 50%; background: var(--status-online); box-shadow: 0 0 6px var(--status-online); display: none; }
+      .ck-tab.live .run { display: block; }
+      .ck-sep { flex: none; width: 1px; margin: 10px 4px; background: var(--border-strong); }
+      .ck-sep[hidden] { display: none; }
+      .ck-tools { flex: none; display: flex; align-items: center; gap: 2px; padding-left: 4px; }
+      .ck-tools button { padding: 5px 8px; font-size: 14px; background: transparent; border: 0; box-shadow: none; color: var(--text-dim); }
+      .ck-tools button:hover { color: #fff; background: rgba(var(--accent-rgb), 0.14); }
+      .ck-net { width: 8px; height: 8px; border-radius: 50%; margin: 0 6px; background: var(--text-faint); }
+      .ck-net.ok { background: var(--status-online); box-shadow: 0 0 6px var(--status-online); }
+      .ck-net.bad { background: var(--status-offline); box-shadow: 0 0 6px var(--status-offline); }
+      .ck-stage { position: relative; flex: 1; min-height: 0; }
+      .ck-stage iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: transparent; visibility: hidden; pointer-events: none; }
+      .ck-stage iframe.on { visibility: visible; pointer-events: auto; }
+      .ck-empty { position: absolute; inset: 0; display: grid; place-items: center; color: var(--text-dim); font-size: 13px; }
+      @media (max-width: 760px) {
+        .ck-tab .t { display: none; }
+        .ck-tab { padding: 0 10px; }
+        .ck-brand b { display: none; }
+      }
+      @media (max-width: 420px) { .ck-brand { display: none; } }
+    </style>
+  </head>
+  <body>
+    <header class="ck-bar">
+      <span class="ck-brand">K-OS<b>///</b></span>
+      <nav class="ck-tabs" id="tabs" role="tablist" aria-label="Outils du Cockpit"></nav>
+      <div class="ck-tools">
+        <span class="ck-net" id="net" title="Connexion au K-OS"></span>
+        <button id="reload" title="Recharger l'onglet affiché" aria-label="Recharger l'onglet affiché">↻</button>
+        <button id="popout" title="Ouvrir l'onglet affiché dans une fenêtre à part" aria-label="Ouvrir dans une fenêtre à part">↗</button>
+      </div>
+    </header>
+    <main class="ck-stage" id="stage"><div class="ck-empty">Chargement du Cockpit…</div></main>
+    <script type="module" src="/src/pages/cockpit.ts"></script>
+  </body>
+</html>

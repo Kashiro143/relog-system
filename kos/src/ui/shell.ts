@@ -88,6 +88,10 @@ const STYLE = `
 .kos-closed { position: fixed; inset: var(--shell-h) 0 var(--status-h); z-index: 40; display: grid; place-items: center; padding: 16px; background: rgba(2, 6, 40, 0.94); backdrop-filter: blur(6px); }
 .kos-closed .panel { max-width: 440px; text-align: center; display: grid; gap: 12px; justify-items: center; }
 .kos-closed p { margin: 0; color: var(--text-dim); }
+/* Page affichée dans un onglet du Cockpit : le Cockpit fournit déjà la navigation. */
+.kos-in-cockpit .kos-shell, .kos-in-cockpit .kos-status { display: none; }
+.kos-in-cockpit body { padding-bottom: 0; }
+.kos-in-cockpit .kos-closed { inset: 0; }
 `;
 
 function injectStyleOnce() {
@@ -158,6 +162,29 @@ function setupMenus(nav: HTMLElement) {
   document.addEventListener("keydown", (e) => e.key === "Escape" && close());
 }
 
+/** Vrai si la page est chargée dans un onglet du Cockpit (dock OBS unique). */
+export function inCockpit(): boolean {
+  try {
+    return window.parent !== window && new URLSearchParams(location.search).has("cockpit");
+  } catch {
+    return false;
+  }
+}
+
+/** Dans le Cockpit, les liens internes changent d'onglet au lieu de quitter la page. */
+function routeLinksToCockpit() {
+  document.addEventListener("click", (e) => {
+    if (e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    const a = (e.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
+    if (!a || (a.target && a.target !== "_self") || a.hasAttribute("download")) return;
+    const url = new URL(a.href, location.href);
+    if (url.origin !== location.origin || !url.pathname.startsWith(import.meta.env.BASE_URL)) return;
+    if (url.pathname === location.pathname && url.search === location.search && url.hash) return;
+    e.preventDefault();
+    window.parent.postMessage({ kos: "cockpit-open", href: url.pathname + url.search }, location.origin);
+  });
+}
+
 function currentPage(): string {
   const file = location.pathname.split("/").pop() || "index.html";
   return file.replace(/\.html$/, "") || "index";
@@ -204,6 +231,7 @@ export function mountShell(member: Member, onSignOut: () => void): Promise<boole
       items: [
         ...(me
           ? [
+              { page: "cockpit", href: "cockpit.html", icon: "🎛", label: "Cockpit", title: "Tous tes outils du live dans un seul dock OBS, avec des onglets" },
               { page: "obs", href: "obs.html", icon: "🧩", label: "Installer OBS", title: "Ajouter le K-OS dans tes scènes OBS automatiquement" },
               { page: "disposition", href: "disposition.html", icon: "🧭", label: "Disposition", title: "Placer chaque bloc de l'overlay sur ton stream" },
             ]
@@ -215,6 +243,11 @@ export function mountShell(member: Member, onSignOut: () => void): Promise<boole
   ];
 
   const page = currentPage();
+  const embedded = inCockpit();
+  if (embedded) {
+    document.documentElement.classList.add("kos-in-cockpit");
+    routeLinksToCockpit();
+  }
   const link = (item: NavItem) =>
     `<a href="${appUrl(item.href)}" data-page="${item.page}" title="${item.title}"${item.page === page ? ' aria-current="page"' : ""}><span class="i" aria-hidden="true">${item.icon}</span><span class="t">${item.label}</span></a>`;
   /** Dans un menu : le nom et une ligne d'explication. */
@@ -243,12 +276,13 @@ export function mountShell(member: Member, onSignOut: () => void): Promise<boole
   nav.querySelector(".role")!.textContent = `· ${role}`;
   nav.querySelector(".me button")!.addEventListener("click", onSignOut);
   if (page === "compte") nav.querySelector(".acct")?.setAttribute("aria-current", "page");
-  document.body.prepend(nav);
+  // Le Cockpit a ses propres onglets : la barre reste hors de la page (elle sert encore aux accès).
+  if (page !== "cockpit") document.body.prepend(nav);
   setupMenus(nav);
   if (me) watchPrefs(me);
   const access = guardAccess(member, nav, page);
-  mountStatusBar(member);
-  bootSequence(member);
+  if (!embedded && page !== "cockpit") mountStatusBar(member);
+  if (!embedded) bootSequence(member);
 
   const name = nav.querySelector<HTMLElement>(".name")!;
   // Jamais l'adresse e-mail à l'écran : elle pourrait passer en stream.

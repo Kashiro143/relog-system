@@ -354,7 +354,7 @@ function renderAccess() {
 
 const RX_OPTS: { key: keyof Omit<ReactionSettings, "test">; label: string; hint: string }[] = [
   { key: "on", label: "Réactions activées", hint: "Le chat peut lancer des emojis sur ton stream." },
-  { key: "notify", label: "Notifications", hint: "« Pseudo rigole du virus… » pour les commandes." },
+  { key: "notify", label: "Notifications", hint: "« Pseudo rigole avec toi » pour les commandes." },
   { key: "names", label: "Afficher les pseudos", hint: "Sinon : « Un agent anonyme »." },
   { key: "emotes", label: "Emotes du chat", hint: "Un message fait seulement d'emotes ou d'emojis les fait monter." },
   { key: "phone", label: "Réactions du téléphone", hint: "Celles de la Console agent (anonymes)." },

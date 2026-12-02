@@ -4,7 +4,7 @@ import type { ChatMessage } from "../twitch/chat";
 
 // Réactions du live : le chat (ou le téléphone de la Console agent) lance des
 // emojis qui montent dans une petite zone de l'overlay puis s'effacent, avec
-// une notification « Pseudo rigole du virus Kashiro » pour les commandes.
+// une notification « Pseudo rigole avec Kashiro » pour les commandes.
 // L'overlay lit le chat lui-même : rien n'est écrit dans la base pendant le live.
 // Seuls les réglages du membre y sont : relog/reactions/{membre}.
 
@@ -22,12 +22,12 @@ export interface Reaction {
 }
 
 export const REACTIONS: Reaction[] = [
-  { id: "rire", emoji: "😂", label: "Rire", commands: ["!rire", "!lol", "!mdr"], words: ["😂", "🤣", "kekw", "lul", "omegalul", "lol", "mdr", "ptdr"], text: "{u} rigole du virus {s}", plural: "rigolent du virus {s}" },
+  { id: "rire", emoji: "😂", label: "Rire", commands: ["!rire", "!lol", "!mdr"], words: ["😂", "🤣", "kekw", "lul", "omegalul", "lol", "mdr", "ptdr"], text: "{u} rigole avec {s}", plural: "rigolent avec {s}" },
   { id: "choc", emoji: "😱", label: "Choc", commands: ["!choc", "!omg", "!wtf"], words: ["😱", "😮", "😳", "omg", "wtf", "d:"], text: "{u} est sous le choc", plural: "sont sous le choc" },
-  { id: "gg", emoji: "👏", label: "GG", commands: ["!gg", "!bravo"], words: ["👏", "gg", "ggwp", "clap"], text: "{u} applaudit le virus {s}", plural: "applaudissent le virus {s}" },
-  { id: "coeur", emoji: "💙", label: "Cœur", commands: ["!coeur", "!love", "!cœur"], words: ["❤️", "💙", "💜", "<3", "♥️"], text: "{u} est contaminé(e) d'amour", plural: "sont contaminés d'amour" },
-  { id: "peur", emoji: "😨", label: "Peur", commands: ["!peur"], words: ["😨", "😰", "monkas"], text: "{u} a peur du virus {s}", plural: "ont peur du virus {s}" },
-  { id: "rip", emoji: "💀", label: "RIP", commands: ["!rip", "!mort"], words: ["💀", "☠️", "rip", "f"], text: "{u} rend hommage au défunt", plural: "rendent hommage au défunt" },
+  { id: "gg", emoji: "👏", label: "GG", commands: ["!gg", "!bravo"], words: ["👏", "gg", "ggwp", "clap"], text: "{u} applaudit {s}", plural: "applaudissent {s}" },
+  { id: "coeur", emoji: "💙", label: "Cœur", commands: ["!coeur", "!love", "!cœur"], words: ["❤️", "💙", "💜", "<3", "♥️"], text: "{u} envoie de l'amour à {s}", plural: "envoient de l'amour à {s}" },
+  { id: "peur", emoji: "😨", label: "Peur", commands: ["!peur"], words: ["😨", "😰", "monkas"], text: "{u} a peur pour {s}", plural: "ont peur pour {s}" },
+  { id: "rip", emoji: "💀", label: "RIP", commands: ["!rip", "!mort"], words: ["💀", "☠️", "rip", "f"], text: "{u} rend hommage à {s}", plural: "rendent hommage à {s}" },
   { id: "feu", emoji: "🔥", label: "Feu", commands: ["!feu", "!hype"], words: ["🔥", "pog", "pogchamp", "poggers", "hype"], text: "{u} trouve que ça chauffe chez {s}", plural: "trouvent que ça chauffe chez {s}" },
 ];
 

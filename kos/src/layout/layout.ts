@@ -67,7 +67,7 @@ export const BLOCKS: BlockDef[] = [
   {
     id: "reactions",
     label: "Réactions",
-    hint: "Les emojis lancés par le chat et le téléphone montent ici, avec les notifications (« … rigole avec toi »).",
+    hint: "Les emojis lancés par le chat et le téléphone montent ici, avec les notifications (« L'observateur « … » éclate de rire. »).",
     color: "#ff9f1c",
     def: { x: 980, y: 600, w: 400, h: 440, s: 1 },
     min: { w: 260, h: 220 },

@@ -4,7 +4,8 @@ import type { ChatMessage } from "../twitch/chat";
 
 // Réactions du live : le chat (ou le téléphone de la Console agent) lance des
 // emojis qui montent dans une petite zone de l'overlay puis s'effacent, avec
-// une notification « Pseudo rigole avec Kashiro » pour les commandes.
+// un message à la manière des sponsors des manhwas (« L'observateur « Pseudo »
+// éclate de rire. ») pour les commandes : on voit la réaction, pas le streamer.
 // L'overlay lit le chat lui-même : rien n'est écrit dans la base pendant le live.
 // Seuls les réglages du membre y sont : relog/reactions/{membre}.
 
@@ -15,25 +16,25 @@ export interface Reaction {
   commands: string[];
   /** Mots ou emojis qui, seuls dans un message, comptent comme cette réaction. */
   words: string[];
-  /** {u} = pseudo, {s} = nom du streamer. */
+  /** Ce que fait l'observateur, au singulier (« éclate de rire »). */
   text: string;
-  /** Verbe au pluriel, pour « Pseudo et 3 autres rigolent ». */
+  /** Le même au pluriel, pour « Pseudo et 3 autres observateurs éclatent de rire ». */
   plural: string;
 }
 
 export const REACTIONS: Reaction[] = [
-  { id: "rire", emoji: "😂", label: "Rire", commands: ["!rire", "!lol", "!mdr"], words: ["😂", "🤣", "kekw", "lul", "omegalul", "lol", "mdr", "ptdr"], text: "{u} rigole avec {s}", plural: "rigolent avec {s}" },
-  { id: "choc", emoji: "😱", label: "Choc", commands: ["!choc", "!omg", "!wtf"], words: ["😱", "😮", "😳", "omg", "wtf", "d:"], text: "{u} est sous le choc", plural: "sont sous le choc" },
-  { id: "gg", emoji: "👏", label: "GG", commands: ["!gg", "!bravo"], words: ["👏", "gg", "ggwp", "clap"], text: "{u} applaudit {s}", plural: "applaudissent {s}" },
-  { id: "coeur", emoji: "💙", label: "Cœur", commands: ["!coeur", "!love", "!cœur"], words: ["❤️", "💙", "💜", "<3", "♥️"], text: "{u} envoie de l'amour à {s}", plural: "envoient de l'amour à {s}" },
-  { id: "peur", emoji: "😨", label: "Peur", commands: ["!peur"], words: ["😨", "😰", "monkas"], text: "{u} a peur pour {s}", plural: "ont peur pour {s}" },
-  { id: "rip", emoji: "💀", label: "RIP", commands: ["!rip", "!mort"], words: ["💀", "☠️", "rip", "f"], text: "{u} rend hommage à {s}", plural: "rendent hommage à {s}" },
-  { id: "feu", emoji: "🔥", label: "Feu", commands: ["!feu", "!hype"], words: ["🔥", "pog", "pogchamp", "poggers", "hype"], text: "{u} trouve que ça chauffe chez {s}", plural: "trouvent que ça chauffe chez {s}" },
+  { id: "rire", emoji: "😂", label: "Rire", commands: ["!rire", "!lol", "!mdr"], words: ["😂", "🤣", "kekw", "lul", "omegalul", "lol", "mdr", "ptdr"], text: "éclate de rire", plural: "éclatent de rire" },
+  { id: "choc", emoji: "😱", label: "Choc", commands: ["!choc", "!omg", "!wtf"], words: ["😱", "😮", "😳", "omg", "wtf", "d:"], text: "n'en croit pas ses yeux", plural: "n'en croient pas leurs yeux" },
+  { id: "gg", emoji: "👏", label: "GG", commands: ["!gg", "!bravo"], words: ["👏", "gg", "ggwp", "clap"], text: "salue cette performance", plural: "saluent cette performance" },
+  { id: "coeur", emoji: "💙", label: "Cœur", commands: ["!coeur", "!love", "!cœur"], words: ["❤️", "💙", "💜", "<3", "♥️"], text: "envoie sa bénédiction", plural: "envoient leur bénédiction" },
+  { id: "peur", emoji: "😨", label: "Peur", commands: ["!peur"], words: ["😨", "😰", "monkas"], text: "retient son souffle", plural: "retiennent leur souffle" },
+  { id: "rip", emoji: "💀", label: "RIP", commands: ["!rip", "!mort"], words: ["💀", "☠️", "rip", "f"], text: "se recueille en silence", plural: "se recueillent en silence" },
+  { id: "feu", emoji: "🔥", label: "Feu", commands: ["!feu", "!hype"], words: ["🔥", "pog", "pogchamp", "poggers", "hype"], text: "s'enflamme", plural: "s'enflamment" },
 ];
 
 export interface ReactionSettings {
   on: boolean;
-  /** Afficher le pseudo dans les notifications (sinon « Un agent »). */
+  /** Afficher le pseudo dans les notifications (sinon « Un observateur inconnu »). */
   names: boolean;
   /** Notifications texte pour les commandes. */
   notify: boolean;
@@ -98,7 +99,17 @@ export function detect(m: ChatMessage): Detected | null {
   return null;
 }
 
-export function reactionText(r: Reaction, who: string, streamer: string, others = 0) {
-  if (others > 0) return `${who} et ${others} autre${others > 1 ? "s" : ""} ${r.plural.replace("{s}", streamer)}`;
-  return r.text.replace("{u}", who).replace("{s}", streamer);
+/**
+ * Message d'une réaction, en trois morceaux : avant le pseudo, le pseudo (mis en
+ * valeur), après. `who` vide = observateur anonyme.
+ */
+export function reactionParts(r: Reaction, who: string, others = 0): [string, string, string] {
+  const more = others > 0 ? ` et ${others} autre${others > 1 ? "s" : ""} observateur${others > 1 ? "s" : ""} ${r.plural}.` : "";
+  if (!who) return [`Un observateur inconnu${more || ` ${r.text}.`}`, "", ""];
+  if (more) return ["", `« ${who} »`, more];
+  return ["L'observateur ", `« ${who} »`, ` ${r.text}.`];
+}
+
+export function reactionText(r: Reaction, who: string, others = 0) {
+  return reactionParts(r, who, others).join("");
 }

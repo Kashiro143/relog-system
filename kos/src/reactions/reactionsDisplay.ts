@@ -2,7 +2,7 @@ import { watchActors } from "../registry";
 import { connectChat, emoteUrl, type ChatConnection } from "../twitch/chat";
 import { MOODS } from "../console/model";
 import { watchMood } from "../console/data";
-import { DEFAULT_REACTIONS, REACTIONS, detect, reactionText, watchReactionSettings, type Reaction, type ReactionSettings } from "./reactions";
+import { DEFAULT_REACTIONS, REACTIONS, detect, reactionParts, watchReactionSettings, type Reaction, type ReactionSettings } from "./reactions";
 
 // Zone des réactions sur l'overlay : les emojis naissent en bas de la zone,
 // montent en ondulant et s'effacent ; les notifications s'empilent au-dessus
@@ -13,9 +13,10 @@ const STYLE = `
 .kos-react .fl { position: absolute; bottom: 0; width: 64px; height: 64px; margin-left: -32px; display: grid; place-items: center; font-size: 54px; line-height: 1; will-change: transform, opacity; filter: drop-shadow(0 4px 10px rgba(0,0,0,.45)); }
 .kos-react .fl img { width: 60px; height: 60px; object-fit: contain; }
 .kos-react .notes { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column-reverse; align-items: flex-end; gap: 8px; }
-.kos-react .note { display: flex; align-items: center; gap: 10px; max-width: 100%; padding: 8px 14px 8px 10px; background: rgba(3, 8, 50, 0.9); border-left: 3px solid var(--c, #00d4ff); color: #eef2ff; font: 600 19px/1.25 "Inter", "Segoe UI", sans-serif; animation: kr-in .35s cubic-bezier(.2,.8,.3,1); transition: opacity .6s, transform .6s; }
-.kos-react .note b { font-size: 26px; font-weight: 400; }
+.kos-react .note { position: relative; max-width: 100%; padding: 9px 16px 10px; background: linear-gradient(180deg, rgba(4, 10, 40, 0.92), rgba(2, 6, 28, 0.92)); border: 1px solid rgba(var(--c-rgb, 0, 212, 255), 0.55); box-shadow: 0 0 18px rgba(var(--c-rgb, 0, 212, 255), 0.18), inset 0 0 14px rgba(var(--c-rgb, 0, 212, 255), 0.08); color: #e6ecff; font: 500 18px/1.3 "Inter", "Segoe UI", sans-serif; letter-spacing: .2px; text-align: right; animation: kr-in .4s cubic-bezier(.2,.8,.3,1); transition: opacity .6s, transform .6s; }
+.kos-react .note::before { content: "MESSAGE INDIRECT"; display: block; margin-bottom: 3px; font: 700 10px/1 "Inter", "Segoe UI", sans-serif; letter-spacing: 3px; color: rgba(var(--c-rgb, 0, 212, 255), 0.85); }
 .kos-react .note span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.kos-react .note em { font-style: normal; font-weight: 700; color: #7fe7ff; text-shadow: 0 0 8px rgba(0, 212, 255, 0.55); }
 .kos-react .note.out { opacity: 0; transform: translateX(24px); }
 @keyframes kr-in { from { opacity: 0; transform: translateX(30px); } to { opacity: 1; transform: none; } }
 `;
@@ -41,7 +42,6 @@ export function mountReactionsDisplay(root: HTMLElement, actorId: string) {
   root.appendChild(notes);
 
   let settings: ReactionSettings = DEFAULT_REACTIONS;
-  let streamer = actorId;
   let channel = "";
   let chat: ChatConnection | null = null;
   const lastByUser = new Map<string, number>();
@@ -85,6 +85,16 @@ export function mountReactionsDisplay(root: HTMLElement, actorId: string) {
     };
   }
 
+  /** Texte façon message de sponsor : [L'observateur « Pseudo » éclate de rire.] */
+  function write(el: HTMLElement, r: Reaction, who: string, others: number) {
+    const [before, name, after] = reactionParts(r, who, others);
+    const span = el.querySelector("span")!;
+    span.textContent = "";
+    const em = document.createElement("em");
+    em.textContent = name;
+    span.append(`[${before}`, em, `${after}]`);
+  }
+
   /** Notification, regroupée avec la précédente si c'est la même réaction. */
   const active = new Map<string, { el: HTMLElement; who: string; count: number; timer: ReturnType<typeof setTimeout>; at: number }>();
   function notify(r: Reaction, who: string) {
@@ -92,7 +102,7 @@ export function mountReactionsDisplay(root: HTMLElement, actorId: string) {
     const cur = active.get(r.id);
     if (cur && now - cur.at < GROUP_MS) {
       if (cur.who !== who) cur.count++;
-      cur.el.querySelector("span")!.textContent = reactionText(r, cur.who, streamer, cur.count);
+      write(cur.el, r, cur.who, cur.count);
       clearTimeout(cur.timer);
       cur.timer = setTimeout(() => drop(r.id), NOTE_MS);
       return;
@@ -100,9 +110,8 @@ export function mountReactionsDisplay(root: HTMLElement, actorId: string) {
     if (cur) drop(r.id);
     const el = document.createElement("div");
     el.className = "note";
-    el.innerHTML = `<b></b><span></span>`;
-    el.querySelector("b")!.textContent = r.emoji;
-    el.querySelector("span")!.textContent = reactionText(r, who, streamer);
+    el.innerHTML = `<span></span>`;
+    write(el, r, who, 0);
     notes.appendChild(el);
     active.set(r.id, { el, who, count: 0, timer: setTimeout(() => drop(r.id), NOTE_MS), at: now });
     // 3 notifications au plus : la plus ancienne part.
@@ -140,7 +149,7 @@ export function mountReactionsDisplay(root: HTMLElement, actorId: string) {
         lastByUser.set(m.login, now);
         if (d.kind === "command") {
           burst(d.reaction);
-          if (settings.notify) notify(d.reaction, settings.names && !d.anonymous ? m.user : "Un agent anonyme");
+          if (settings.notify) notify(d.reaction, settings.names && !d.anonymous ? m.user : "");
         } else if (settings.emotes) d.items.forEach((it, i) => setTimeout(() => float(it), i * 120));
       },
     });
@@ -148,7 +157,6 @@ export function mountReactionsDisplay(root: HTMLElement, actorId: string) {
 
   watchActors((actors) => {
     const a = actors[actorId];
-    streamer = a?.name ?? actorId;
     if ((a?.twitch ?? "") !== channel) {
       channel = a?.twitch ?? "";
       connect();
@@ -168,7 +176,7 @@ export function mountReactionsDisplay(root: HTMLElement, actorId: string) {
       const r = REACTIONS.find((x) => x.id === s.test!.kind) ?? REACTIONS[0];
       if (fresh && s.on) {
         burst(r, 5);
-        if (s.notify) notify(r, s.names ? "Viewer_Test" : "Un agent anonyme");
+        if (s.notify) notify(r, s.names ? "Viewer_Test" : "");
       }
     }
     firstSettings = false;

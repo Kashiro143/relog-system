@@ -355,6 +355,13 @@ details.panel[open] > summary { margin-bottom: 14px; }
 @keyframes kos-page-out { to { opacity: 0; transform: translateX(-12px); filter: brightness(1.6) saturate(1.3); } }
 @keyframes kos-page-in { from { opacity: 0; transform: translateX(14px); clip-path: inset(0 0 0 100%); } to { clip-path: inset(0 0 0 0); } }
 
+/* Pages dans le Cockpit : toujours la version compacte, quelle que soit la largeur du dock. */
+.kos-in-cockpit .page { padding: 16px 14px 22px; gap: 18px; }
+.kos-in-cockpit .panel { padding: 14px; }
+.kos-in-cockpit .panel h3, .kos-in-cockpit .panel h4 { font-size: 11px; letter-spacing: 2px; padding: 5px 10px; }
+.kos-in-cockpit .page-head h1 { font-size: 16px; letter-spacing: 2px; }
+.kos-in-cockpit .page-head p { font-size: 12.5px; margin-top: 4px; }
+
 /* Docks OBS et écrans étroits : plus compact, rien de coupé. */
 @media (max-width: 520px) {
   .page { padding: 16px 12px 22px; gap: 18px; }

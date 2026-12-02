@@ -8,7 +8,7 @@
     <style>
       html, body { height: 100%; overflow: hidden; }
       body { padding: 0; display: flex; flex-direction: column; }
-      .ck-bar { flex: none; display: flex; align-items: stretch; gap: 2px; height: 42px; padding: 0 6px 0 10px; background: rgba(0, 0, 0, 0.78); border-bottom: 1px solid rgba(var(--accent-rgb), 0.4); }
+      .ck-bar { flex: none; display: flex; align-items: stretch; gap: 2px; height: 36px; padding: 0 6px 0 10px; background: rgba(0, 0, 0, 0.78); border-bottom: 1px solid rgba(var(--accent-rgb), 0.4); }
       .ck-brand { align-self: center; font: 400 12px var(--font-display); letter-spacing: 4px; color: #fff; padding-right: 8px; white-space: nowrap; }
       .ck-brand b { font-weight: 400; color: var(--accent-neon); letter-spacing: 1px; margin-left: 3px; }
       .ck-tabs { flex: 1; min-width: 0; display: flex; align-items: stretch; gap: 2px; overflow-x: auto; scrollbar-width: none; }
@@ -17,9 +17,13 @@
       .ck-tab:hover { color: #fff; background: rgba(var(--accent-rgb), 0.12); }
       .ck-tab[aria-selected="true"] { color: #fff; border-bottom-color: var(--accent-neon); background: rgba(var(--accent-rgb), 0.16); }
       .ck-tab .i { font-size: 15px; }
+      /* Version condensée : icônes seules, le nom de l'onglet ouvert reste affiché. */
+      .ck-tab { padding: 0 10px; }
+      .ck-tab .t { display: none; }
+      .ck-tab[aria-selected="true"] .t { display: inline; }
       .ck-tab[hidden] { display: none; }
       /* Point vert : l'outil tourne en fond (il lit le chat ou lance des événements). */
-      .ck-tab .run { position: absolute; top: 7px; right: 4px; width: 6px; height: 6px; border-radius: 50%; background: var(--status-online); box-shadow: 0 0 6px var(--status-online); display: none; }
+      .ck-tab .run { position: absolute; top: 5px; right: 4px; width: 6px; height: 6px; border-radius: 50%; background: var(--status-online); box-shadow: 0 0 6px var(--status-online); display: none; }
       .ck-tab.live .run { display: block; }
       .ck-sep { flex: none; width: 1px; margin: 10px 4px; background: var(--border-strong); }
       .ck-sep[hidden] { display: none; }
@@ -33,11 +37,8 @@
       .ck-stage iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: transparent; visibility: hidden; pointer-events: none; }
       .ck-stage iframe.on { visibility: visible; pointer-events: auto; }
       .ck-empty { position: absolute; inset: 0; display: grid; place-items: center; color: var(--text-dim); font-size: 13px; }
-      @media (max-width: 760px) {
-        .ck-tab .t { display: none; }
-        .ck-tab { padding: 0 10px; }
-        .ck-brand b { display: none; }
-      }
+      @media (max-width: 760px) { .ck-brand b { display: none; } }
+      @media (max-width: 480px) { .ck-tab[aria-selected="true"] .t { display: none; } }
       @media (max-width: 420px) { .ck-brand { display: none; } }
     </style>
   </head>

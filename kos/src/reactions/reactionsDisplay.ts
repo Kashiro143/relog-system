@@ -85,14 +85,14 @@ export function mountReactionsDisplay(root: HTMLElement, actorId: string) {
     };
   }
 
-  /** Texte façon message de sponsor : [Pseudo éclate de rire.] */
+  /** Texte façon message de sponsor : Pseudo éclate de rire. */
   function write(el: HTMLElement, r: Reaction, who: string, others: number) {
     const [before, name, after] = reactionParts(r, who, others);
     const span = el.querySelector("span")!;
     span.textContent = "";
     const em = document.createElement("em");
     em.textContent = name;
-    span.append(`[${before}`, em, `${after}]`);
+    span.append(before, em, after);
   }
 
   /** Notification, regroupée avec la précédente si c'est la même réaction. */

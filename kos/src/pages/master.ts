@@ -354,7 +354,7 @@ function renderAccess() {
 
 const RX_OPTS: { key: keyof Omit<ReactionSettings, "test">; label: string; hint: string }[] = [
   { key: "on", label: "Réactions activées", hint: "Le chat peut lancer des emojis sur ton stream." },
-  { key: "notify", label: "Notifications", hint: "Façon sponsor de manhwa : « [Pseudo éclate de rire.] »" },
+  { key: "notify", label: "Notifications", hint: "Façon sponsor de manhwa : « Pseudo éclate de rire. »" },
   { key: "names", label: "Afficher les pseudos", hint: "Sinon : « Un inconnu »." },
   { key: "emotes", label: "Emotes du chat", hint: "Un message fait seulement d'emotes ou d'emojis les fait monter." },
   { key: "phone", label: "Réactions du téléphone", hint: "Celles de la Console agent (anonymes)." },

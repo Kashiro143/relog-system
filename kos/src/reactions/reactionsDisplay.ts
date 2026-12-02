@@ -85,7 +85,7 @@ export function mountReactionsDisplay(root: HTMLElement, actorId: string) {
     };
   }
 
-  /** Texte façon message de sponsor : [L'observateur « Pseudo » éclate de rire.] */
+  /** Texte façon message de sponsor : [« Pseudo » éclate de rire.] */
   function write(el: HTMLElement, r: Reaction, who: string, others: number) {
     const [before, name, after] = reactionParts(r, who, others);
     const span = el.querySelector("span")!;

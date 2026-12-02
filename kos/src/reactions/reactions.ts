@@ -4,7 +4,7 @@ import type { ChatMessage } from "../twitch/chat";
 
 // Réactions du live : le chat (ou le téléphone de la Console agent) lance des
 // emojis qui montent dans une petite zone de l'overlay puis s'effacent, avec
-// un message à la manière des sponsors des manhwas (« L'observateur « Pseudo »
+// un message à la manière des sponsors des manhwas (« « Pseudo »
 // éclate de rire. ») pour les commandes : on voit la réaction, pas le streamer.
 // L'overlay lit le chat lui-même : rien n'est écrit dans la base pendant le live.
 // Seuls les réglages du membre y sont : relog/reactions/{membre}.
@@ -16,9 +16,9 @@ export interface Reaction {
   commands: string[];
   /** Mots ou emojis qui, seuls dans un message, comptent comme cette réaction. */
   words: string[];
-  /** Ce que fait l'observateur, au singulier (« éclate de rire »). */
+  /** Ce que fait le viewer, au singulier (« éclate de rire »). */
   text: string;
-  /** Le même au pluriel, pour « Pseudo et 3 autres observateurs éclatent de rire ». */
+  /** Le même au pluriel, pour « Pseudo et 3 autres éclatent de rire ». */
   plural: string;
 }
 
@@ -34,7 +34,7 @@ export const REACTIONS: Reaction[] = [
 
 export interface ReactionSettings {
   on: boolean;
-  /** Afficher le pseudo dans les notifications (sinon « Un observateur inconnu »). */
+  /** Afficher le pseudo dans les notifications (sinon « Un inconnu »). */
   names: boolean;
   /** Notifications texte pour les commandes. */
   notify: boolean;
@@ -101,13 +101,12 @@ export function detect(m: ChatMessage): Detected | null {
 
 /**
  * Message d'une réaction, en trois morceaux : avant le pseudo, le pseudo (mis en
- * valeur), après. `who` vide = observateur anonyme.
+ * valeur), après. `who` vide = viewer anonyme.
  */
 export function reactionParts(r: Reaction, who: string, others = 0): [string, string, string] {
-  const more = others > 0 ? ` et ${others} autre${others > 1 ? "s" : ""} observateur${others > 1 ? "s" : ""} ${r.plural}.` : "";
-  if (!who) return [`Un observateur inconnu${more || ` ${r.text}.`}`, "", ""];
-  if (more) return ["", `« ${who} »`, more];
-  return ["L'observateur ", `« ${who} »`, ` ${r.text}.`];
+  const more = others > 0 ? ` et ${others} autre${others > 1 ? "s" : ""} ${r.plural}.` : "";
+  if (!who) return [`Un inconnu${more || ` ${r.text}.`}`, "", ""];
+  return ["", `« ${who} »`, more || ` ${r.text}.`];
 }
 
 export function reactionText(r: Reaction, who: string, others = 0) {

@@ -30,6 +30,7 @@ export default defineConfig({
         relog: resolve(root, "relog.html"),
         room: resolve(root, "room.html"),
         watch: resolve(root, "watch.html"),
+        controle: resolve(root, "controle.html"),
         desk: resolve(root, "desk.html"),
         bureau: resolve(root, "bureau.html"),
         kashiroTerminal: resolve(root, "kashiro-terminal.html"),

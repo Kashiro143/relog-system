@@ -33,6 +33,7 @@ links.push(
   { title: "Console GIF", hint: "Dock — envoyer des GIF", url: appUrl("relog.html") },
   { title: "Salons", hint: "Dock ou navigateur — dessin, texte, GIF", url: appUrl("room.html") },
   { title: "Watch-party", hint: "Dock ou navigateur — lancer et piloter une vidéo", url: appUrl("watch.html") },
+  { title: "Salle de contrôle", hint: "Page publique à partager à ta communauté — tous les streams du collectif", url: appUrl("controle.html") },
 );
 if (member.isOwner) {
   links.push(

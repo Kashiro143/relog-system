@@ -45,6 +45,9 @@
       .panic.muted { background: #ffcc33; border-color: #ffcc33; color: #000; }
       .quick { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
       .quick a { font-size: 12px; padding: 6px 10px; border-radius: 999px; border: 1px solid var(--border); color: var(--text-dim); text-decoration: none; }
+      .ctl-hint { margin: 0 0 8px; font-size: 13px; color: var(--text-dim); }
+      .ctl-field { display: flex; gap: 6px; }
+      .ctl-field input { flex: 1; min-width: 0; font-family: var(--font-mono); font-size: 12px; }
       .quick a:hover { color: var(--text-main); border-color: var(--text-dim); }
 
       /* Membres */
@@ -122,6 +125,12 @@
             <div class="quick" id="quick"></div>
           </section>
 
+          <section class="panel" id="ctl-share">
+            <div class="card-head"><h4>🛰 Salle de contrôle</h4><a class="tag push" id="ctl-open" target="_blank" rel="noopener">Ouvrir ↗</a></div>
+            <p class="ctl-hint">Page publique, sans compte : tous les streams du collectif dans une seule interface. Partage ce lien à ta communauté.</p>
+            <div class="ctl-field"><input id="ctl-url" readonly aria-label="Lien de la Salle de contrôle" /><button id="ctl-copy" type="button">Copier</button></div>
+          </section>
+
           <section class="panel">
             <div class="card-head"><h4 id="group-title">🧩 Modules du groupe</h4></div>
             <div class="group-row" id="group-row"></div>
@@ -158,5 +167,6 @@
       </div>
     </main>
     <script type="module" src="/src/pages/master.ts"></script>
+    <script type="module" src="/src/controle/shareCard.ts"></script>
   </body>
 </html>

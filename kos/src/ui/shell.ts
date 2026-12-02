@@ -222,6 +222,7 @@ export function mountShell(member: Member, onSignOut: () => void): Promise<boole
         { page: "relog", href: "relog.html", icon: "💬", label: "GIF", title: "Envoyer des GIF aux autres streams" },
         { page: "room", href: "room.html", icon: "🎨", label: "Salons", title: "Dessiner, écrire, poser des GIF ensemble" },
         { page: "watch", href: "watch.html", icon: "📺", label: "Watch-party", title: "Regarder une vidéo ensemble, sur le stream de tout le salon" },
+        { page: "controle", href: "controle.html", icon: "🛰", label: "Salle de contrôle", title: "Page publique à partager : tous les streams du collectif en direct" },
       ],
     },
     {

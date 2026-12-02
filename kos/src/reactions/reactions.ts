@@ -4,8 +4,8 @@ import type { ChatMessage } from "../twitch/chat";
 
 // Réactions du live : le chat (ou le téléphone de la Console agent) lance des
 // emojis qui montent dans une petite zone de l'overlay puis s'effacent, avec
-// un message à la manière des sponsors des manhwas (« « Pseudo »
-// éclate de rire. ») pour les commandes : on voit la réaction, pas le streamer.
+// un message à la manière des sponsors des manhwas (« Pseudo éclate
+// de rire. ») pour les commandes : on voit la réaction, pas le streamer.
 // L'overlay lit le chat lui-même : rien n'est écrit dans la base pendant le live.
 // Seuls les réglages du membre y sont : relog/reactions/{membre}.
 
@@ -106,7 +106,7 @@ export function detect(m: ChatMessage): Detected | null {
 export function reactionParts(r: Reaction, who: string, others = 0): [string, string, string] {
   const more = others > 0 ? ` et ${others} autre${others > 1 ? "s" : ""} ${r.plural}.` : "";
   if (!who) return [`Un inconnu${more || ` ${r.text}.`}`, "", ""];
-  return ["", `« ${who} »`, more || ` ${r.text}.`];
+  return ["", who, more || ` ${r.text}.`];
 }
 
 export function reactionText(r: Reaction, who: string, others = 0) {

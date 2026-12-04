@@ -18,7 +18,7 @@
       .card .top b { color: var(--accent-neon); }
       .card .txt { margin: 5px 0 9px; font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
       .edit { display: grid; gap: 9px; margin-bottom: 10px; }
-      .edit[hidden] { display: none; }
+      .edit[hidden], .field[hidden] { display: none; }
       .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 9px; }
       .btn-row { display: flex; flex-wrap: wrap; gap: 6px; }
       .now .txt { font-size: 19px; font-weight: 700; overflow-wrap: anywhere; }
@@ -74,10 +74,10 @@
             <h4>Comment on propose</h4>
             <p class="pill" id="chat" style="margin:0 0 8px">chat : connexion…</p>
             <div class="row"><span>Récompense « défi »<small id="st-defi"></small></span><button class="btn-sm" id="ln-defi">Lier</button></div>
-            <div class="row"><span>Récompense « règle »<small id="st-regle"></small></span><button class="btn-sm" id="ln-regle">Lier</button></div>
+            <div class="row"><span>Récompense « règle » (facultatif)<small id="st-regle"></small></span><button class="btn-sm" id="ln-regle">Lier</button></div>
             <div class="row"><span>Commandes des modos<small>!defi texte | 10 &nbsp;·&nbsp; !regle texte | 10</small></span><button class="btn-sm" id="mods"></button></div>
             <div class="field" style="margin-top:10px"><label for="s-min">Durée d'un défi par défaut (minutes, 0 = sans limite)</label><input id="s-min" type="number" min="0" max="600" /></div>
-            <p class="hint">La récompense Twitch doit demander un texte au viewer. Pour pouvoir rembourser un refus, ne coche pas l'option qui valide les demandes toute seule. Le remboursement se fait dans la file de récompenses de Twitch.</p>
+            <p class="hint">Une seule récompense « défi » suffit : en acceptant, ouvre « Modifier » et choisis Défi ou Règle. La récompense Twitch doit demander un texte au viewer. Pour pouvoir rembourser un refus, ne coche pas l'option qui valide les demandes toute seule. Le remboursement se fait dans la file de récompenses de Twitch.</p>
           </section>
           <section class="panel">
             <h4>Ta série</h4>

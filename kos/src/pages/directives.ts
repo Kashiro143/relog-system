@@ -135,7 +135,8 @@ function textInput(value: string, max: number) {
 function makeCard(id: string, p: Proposal) {
   const card = node("div", `card ${p.kind}`);
   const top = node("div", "top");
-  top.append(node("span", "", p.kind === "defi" ? "DÉFI" : "RÈGLE"), node("b", "", p.by), node("span", "", p.mod ? "commande" : "points de chaîne"));
+  const label = node("span", "", p.kind === "defi" ? "DÉFI" : "RÈGLE");
+  top.append(label, node("b", "", p.by), node("span", "", p.mod ? "commande" : "points de chaîne"));
   if (p.minutes) top.append(node("span", "", `${p.minutes} min demandées`));
 
   const edit = node("div", "edit");
@@ -145,24 +146,38 @@ function makeCard(id: string, p: Proposal) {
   minutes.type = "number";
   minutes.min = "0";
   minutes.max = String(LIMITS.minutes);
-  const defaultMinutes = () => String(p.minutes ?? (p.kind === "defi" ? settings.minutes : 0));
+  // Une seule récompense peut tout proposer : le membre choisit ici défi ou règle.
+  const kind = document.createElement("select");
+  kind.innerHTML = `<option value="defi">Défi</option><option value="regle">Règle</option>`;
+  kind.value = p.kind;
+  const defaultMinutes = () => String(p.minutes ?? (kind.value === "defi" ? settings.minutes : 0));
   const reward = textInput("", LIMITS.extra);
   const fail = textInput("", LIMITS.extra);
   const zero = document.createElement("select");
   zero.innerHTML = `<option value="lost">Échoué</option><option value="won">Réussi (ex. survivre)</option>`;
   const two = node("div", "two");
-  two.append(field("Minutes (0 = sans limite)", minutes));
-  edit.append(field("Texte", text), two);
-  if (p.kind === "defi") {
-    two.append(field("Chrono à zéro", zero));
-    edit.append(field("Récompense (facultatif)", reward), field("En cas d'échec (facultatif)", fail));
-  }
+  const zeroField = field("Chrono à zéro", zero);
+  two.append(field("Type", kind), field("Minutes (0 = sans limite)", minutes), zeroField);
+  const extra = node("div", "edit");
+  extra.style.margin = "0";
+  extra.append(field("Récompense (facultatif)", reward), field("En cas d'échec (facultatif)", fail));
+  edit.append(field("Texte", text), two, extra);
+  const syncKind = () => {
+    const defi = kind.value === "defi";
+    card.className = `card ${kind.value}`;
+    label.textContent = defi ? "DÉFI" : "RÈGLE";
+    zeroField.hidden = extra.hidden = !defi;
+    ok.dataset.accept = kind.value;
+    if (!p.minutes) minutes.value = defaultMinutes();
+    refreshAccept();
+  };
+  kind.addEventListener("change", syncKind);
 
   const row = node("div", "btn-row");
   const ok = button("Accepter", "primary btn-sm", async () => {
     ok.disabled = true;
     await accept(id, {
-      kind: p.kind,
+      kind: kind.value as Kind,
       text: text.value,
       minutes: minutesOf(minutes.value || defaultMinutes()),
       reward: reward.value,
@@ -174,6 +189,7 @@ function makeCard(id: string, p: Proposal) {
     refreshAccept();
   });
   ok.dataset.accept = p.kind;
+  zeroField.hidden = extra.hidden = p.kind !== "defi";
   row.append(
     ok,
     button("Modifier", "btn-sm", () => {
@@ -181,7 +197,7 @@ function makeCard(id: string, p: Proposal) {
       if (!minutes.value) minutes.value = defaultMinutes();
     }),
     button("Refuser", "btn-sm", () => run(dropProposal(actor, id), p.mod ? "Refusé." : "Refusé. Pense à rembourser dans la file de récompenses Twitch.")),
-    armed("Refuser à l'écran", "Afficher le refus ?", () => run(refusePublicly(actor, id, p), "Refus affiché sur l'overlay.")),
+    armed("Refuser à l'écran", "Afficher le refus ?", () => run(refusePublicly(actor, id, { ...p, kind: kind.value as Kind }), "Refus affiché sur l'overlay.")),
   );
   card.append(top, node("div", "txt", p.text), edit, row);
   return card;
@@ -190,9 +206,10 @@ function makeCard(id: string, p: Proposal) {
 /** Un seul défi à la fois : « Accepter » attend la fin du défi en cours. */
 function refreshAccept() {
   const busy = live?.state === "live";
-  document.querySelectorAll<HTMLButtonElement>('[data-accept="defi"]').forEach((b) => {
-    b.disabled = busy;
-    b.title = busy ? "Termine d'abord le défi en cours" : "";
+  document.querySelectorAll<HTMLButtonElement>("[data-accept]").forEach((b) => {
+    const blocked = busy && b.dataset.accept === "defi";
+    b.disabled = blocked;
+    b.title = blocked ? "Termine d'abord le défi en cours, ou change le type en règle" : "";
   });
 }
 

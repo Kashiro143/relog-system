@@ -4,6 +4,8 @@
 // ici aussi, avec l'identifiant de la récompense dans le tag custom-reward-id.
 
 export interface ChatMessage {
+  /** Identifiant unique du message chez Twitch. */
+  id: string;
   /** Pseudo d'affichage (avec majuscules). */
   user: string;
   /** Identifiant de connexion (minuscules). */
@@ -122,6 +124,7 @@ export function connectChat(
         // /me arrive encadré par \x01ACTION … \x01
         if (text.startsWith("\u0001ACTION ")) text = text.slice(8, -1);
         handlers.onMessage({
+          id: tags["id"] ?? "",
           user: tags["display-name"] || m[2],
           login: m[2],
           userId: tags["user-id"] ?? "",

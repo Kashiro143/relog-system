@@ -24,6 +24,7 @@ export default defineConfig({
         cockpit: resolve(root, "cockpit.html"),
         net: resolve(root, "net.html"),
         agent: resolve(root, "agent.html"),
+        directives: resolve(root, "directives.html"),
         console: resolve(root, "console.html"),
         player: resolve(root, "player.html"),
         login: resolve(root, "login.html"),

@@ -25,6 +25,8 @@
       /* Point vert : l'outil tourne en fond (il lit le chat ou lance des événements). */
       .ck-tab .run { position: absolute; top: 5px; right: 4px; width: 6px; height: 6px; border-radius: 50%; background: var(--status-online); box-shadow: 0 0 6px var(--status-online); display: none; }
       .ck-tab.live .run { display: block; }
+      .ck-tab .n { min-width: 16px; padding: 0 4px; border-radius: 8px; background: var(--status-offline); color: #fff; font: 700 11px/16px var(--font-mono); text-align: center; }
+      .ck-tab .n[hidden] { display: none; }
       .ck-sep { flex: none; width: 1px; margin: 10px 4px; background: var(--border-strong); }
       .ck-sep[hidden] { display: none; }
       .ck-tools { flex: none; display: flex; align-items: center; gap: 2px; padding-left: 4px; }

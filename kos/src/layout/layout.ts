@@ -72,6 +72,14 @@ export const BLOCKS: BlockDef[] = [
     def: { x: 980, y: 600, w: 400, h: 440, s: 1 },
     min: { w: 260, h: 220 },
   },
+  {
+    id: "directives",
+    label: "Directives",
+    hint: "Le défi en cours (chrono, résultat), les règles actives et les refus affichés.",
+    color: "#b48cff",
+    def: { x: 520, y: 96, w: 420, h: 440, s: 1 },
+    min: { w: 300, h: 160 },
+  },
 ];
 
 export const PROFILES: { id: string; label: string; hint: string }[] = [

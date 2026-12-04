@@ -26,6 +26,7 @@ const docks = [
   { name: "K-OS Watch-party", url: appUrl("watch.html") },
   { name: "K-OS K-NET", url: appUrl("knet.html") },
   { name: "K-OS Console agent", url: appUrl("console.html") },
+  { name: "K-OS Directives", url: appUrl("directives.html") },
   { name: "K-OS Bureau", url: appUrl("bureau.html") },
 ];
 for (const d of docks) {

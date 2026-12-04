@@ -155,6 +155,153 @@
       }
     },
     "relog": {
+      "directives": {
+        "$actor": {
+          ".read": "auth != null && auth.token.email_verified == true && root.child('auth/invites').child(auth.token.email.toLowerCase().replace('.', ',')).child('actorId').val() == $actor",
+          ".write": "auth != null && auth.token.email_verified == true && root.child('auth/invites').child(auth.token.email.toLowerCase().replace('.', ',')).child('actorId').val() == $actor",
+          "settings": {
+            "defiReward": {
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 60"
+            },
+            "regleReward": {
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 60"
+            },
+            "mods": {
+              ".validate": "newData.isBoolean()"
+            },
+            "minutes": {
+              ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 600"
+            },
+            "$other": {
+              ".validate": false
+            }
+          },
+          "inbox": {
+            "$id": {
+              ".validate": "$id.matches(/^[a-z0-9-]{6,40}$/) && newData.hasChildren(['kind', 'text', 'by', 'at'])",
+              "kind": {
+                ".validate": "newData.val() == 'defi' || newData.val() == 'regle'"
+              },
+              "text": {
+                ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 280"
+              },
+              "by": {
+                ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 80"
+              },
+              "mod": {
+                ".validate": "newData.isBoolean()"
+              },
+              "minutes": {
+                ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 600"
+              },
+              "at": {
+                ".validate": "newData.isNumber()"
+              },
+              "$other": {
+                ".validate": false
+              }
+            }
+          },
+          "live": {
+            ".read": true,
+            ".validate": "newData.hasChildren(['id', 'n', 'text', 'startedAt', 'onZero', 'state'])",
+            "id": {
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40"
+            },
+            "n": {
+              ".validate": "newData.isNumber()"
+            },
+            "text": {
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 280"
+            },
+            "by": {
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 80"
+            },
+            "reward": {
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 160"
+            },
+            "fail": {
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 160"
+            },
+            "startedAt": {
+              ".validate": "newData.isNumber()"
+            },
+            "endsAt": {
+              ".validate": "newData.isNumber()"
+            },
+            "endedAt": {
+              ".validate": "newData.isNumber()"
+            },
+            "onZero": {
+              ".validate": "newData.val() == 'won' || newData.val() == 'lost'"
+            },
+            "state": {
+              ".validate": "newData.val() == 'live' || newData.val() == 'won' || newData.val() == 'lost'"
+            },
+            "$other": {
+              ".validate": false
+            }
+          },
+          "rules": {
+            ".read": true,
+            "$id": {
+              ".validate": "$id.matches(/^[a-z0-9-]{6,40}$/) && newData.hasChildren(['text', 'at'])",
+              "text": {
+                ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 280"
+              },
+              "by": {
+                ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 80"
+              },
+              "at": {
+                ".validate": "newData.isNumber()"
+              },
+              "endsAt": {
+                ".validate": "newData.isNumber()"
+              },
+              "$other": {
+                ".validate": false
+              }
+            }
+          },
+          "stats": {
+            ".read": true,
+            "n": {
+              ".validate": "newData.isNumber()"
+            },
+            "won": {
+              ".validate": "newData.isNumber()"
+            },
+            "lost": {
+              ".validate": "newData.isNumber()"
+            },
+            "$other": {
+              ".validate": false
+            }
+          },
+          "notice": {
+            ".read": true,
+            ".validate": "newData.hasChildren(['kind', 'text', 'by', 'at'])",
+            "kind": {
+              ".validate": "newData.val() == 'defi' || newData.val() == 'regle'"
+            },
+            "text": {
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 280"
+            },
+            "by": {
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 80"
+            },
+            "at": {
+              ".validate": "newData.isNumber()"
+            },
+            "$other": {
+              ".validate": false
+            }
+          },
+          "$other": {
+            ".validate": false
+          }
+        }
+      },
       "reactions": {
         "$actor": {
           ".read": true,

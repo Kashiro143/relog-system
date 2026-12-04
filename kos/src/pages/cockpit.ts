@@ -2,6 +2,7 @@ import { ref, onValue } from "firebase/database";
 import { db } from "../firebase";
 import { requireMember } from "../auth";
 import { appUrl } from "../appUrl";
+import { watchInbox } from "../directives/data";
 import { allowed, watchAccess, type AccessMap } from "../access";
 
 // Cockpit : un seul dock OBS avec des onglets. Chaque outil est chargé dans un
@@ -33,6 +34,7 @@ const TABS: Tab[] = [
   { id: "protocoles", page: "protocoles", href: "protocoles.html", icon: "⚙", label: "Protocoles", tool: "protocoles", needsActor: true },
   { id: "bureau", page: "bureau", href: "bureau.html", icon: "🖥", label: "Bureau", tool: "bureau", engine: true, needsActor: true },
   { id: "console", page: "console", href: "console.html", icon: "🛰", label: "Console", tool: "console", engine: true, needsActor: true },
+  { id: "directives", page: "directives", href: "directives.html", icon: "📜", label: "Directives", tool: "directives", engine: true, needsActor: true },
   { id: "terminal", page: "kashiro-terminal", href: "kashiro-terminal.html", icon: "💻", label: "Terminal", tool: "terminal", needsActor: true },
   { id: "gif", page: "relog", href: "relog.html", icon: "💬", label: "GIF", tool: "gif", group: true },
   { id: "room", page: "room", href: "room.html", icon: "🎨", label: "Salons", tool: "room" },
@@ -208,6 +210,21 @@ $("popout").addEventListener("click", () => {
   url.searchParams.delete("cockpit");
   window.open(url.pathname + url.search, "_blank", "noopener");
 });
+
+// Nombre de propositions en attente, affiché sur l'onglet Directives.
+if (me)
+  watchInbox(me, (inbox) => {
+    const n = Object.keys(inbox).length;
+    const b = buttons.get("directives")!;
+    let badge = b.querySelector<HTMLElement>(".n");
+    if (!badge) {
+      badge = document.createElement("span");
+      badge.className = "n";
+      b.appendChild(badge);
+    }
+    badge.textContent = n ? String(n) : "";
+    badge.hidden = !n;
+  });
 
 const net = $("net");
 onValue(ref(db, ".info/connected"), (snap) => {

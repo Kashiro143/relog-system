@@ -6,6 +6,7 @@ import { mountRoomDisplay } from "../relog/roomDisplay";
 import { mountStage } from "../relog/stage";
 import { mountKnetDisplay } from "../knet/knetDisplay";
 import { mountConsoleDisplay } from "../console/consoleDisplay";
+import { mountDirectivesDisplay } from "../directives/directivesDisplay";
 import { mountLayout } from "../layout/layout";
 import { mountReactionsDisplay } from "../reactions/reactionsDisplay";
 
@@ -26,12 +27,14 @@ if (kernel.actorId) {
   const gifs = mountGifDisplay(document.getElementById("gif-layer")!, kernel.actorId);
   // Position de chaque bloc selon la disposition du profil (?disp=…), réglée dans disposition.html.
   mountReactionsDisplay(document.getElementById("react-layer")!, kernel.actorId);
+  mountDirectivesDisplay(document.getElementById("directives-layer")!, kernel.actorId);
   mountLayout(kernel.actorId, {
     knet: document.getElementById("knet-layer"),
     signal: document.getElementById("signal-layer"),
     gifs: document.getElementById("gif-layer"),
     console: document.getElementById("console-layer"),
     reactions: document.getElementById("react-layer"),
+    directives: document.getElementById("directives-layer"),
   });
   watchMuted(kernel.actorId, (muted) => {
     collective.style.display = muted ? "none" : "";

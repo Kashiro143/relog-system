@@ -25,6 +25,7 @@ export const TOOLS: { id: string; label: string; icon: string; pages: string[] }
   { id: "bureau", label: "Bureau", icon: "🖥", pages: ["bureau"] },
   { id: "protocoles", label: "Protocoles", icon: "⚙", pages: ["protocoles"] },
   { id: "console", label: "Console agent", icon: "🛰", pages: ["console"] },
+  { id: "directives", label: "Directives", icon: "📜", pages: ["directives"] },
   { id: "terminal", label: "Terminal", icon: "💻", pages: ["kashiro-terminal"] },
   { id: "disposition", label: "Disposition", icon: "🧭", pages: ["disposition"] },
 ];

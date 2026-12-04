@@ -209,6 +209,7 @@ export function mountShell(member: Member, onSignOut: () => void): Promise<boole
               { page: "protocoles", href: "protocoles.html", icon: "⚙", label: "Protocoles", title: "Tes automatisations : Cookie TTS, commandes, mises en scène" },
               { page: "bureau", href: "bureau.html", icon: "🖥", label: "Bureau", title: "Le Bureau K-OS : fenêtres, alertes ERREUR SYSTÈME, virus" },
               { page: "console", href: "console.html", icon: "🛰", label: "Console agent", title: "Le chat devient une console sur son téléphone : votes, jauge, quiz, casse-code" },
+              { page: "directives", href: "directives.html", icon: "📜", label: "Directives", title: "Le chat propose des défis et des règles, tu acceptes ou tu refuses" },
               { page: "kashiro-terminal", href: "kashiro-terminal.html", icon: "💻", label: "Terminal", title: "Messages du virus sur ton overlay" },
             ]
           : []),

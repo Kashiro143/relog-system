@@ -837,3 +837,22 @@ describe("réactions du live", () => {
     await assertSucceeds(anon().ref("relog/reactions/Reindal").get());
   });
 });
+
+describe("directives", () => {
+  const prop = { kind: "defi", text: "sans sauter", by: "Bob", at: 1 };
+  const live = { id: "abcdef", n: 1, text: "sans sauter", startedAt: 1, onZero: "lost", state: "live" };
+  test("propositions privées ; défi et règles publics ; chacun chez soi", async () => {
+    const r = as("r", REINDAL);
+    await assertSucceeds(r.ref("relog/directives/Reindal/inbox/abc-123").set(prop));
+    await assertSucceeds(r.ref("relog/directives/Reindal/settings").set({ mods: true, minutes: 10, defiReward: "x" }));
+    await assertSucceeds(r.ref("relog/directives/Reindal/live").set(live));
+    await assertSucceeds(r.ref("relog/directives/Reindal").update({ "rules/abc-123": { text: "chut", at: 1 }, "inbox/abc-123": null }));
+    await assertFails(r.ref("relog/directives/Reindal/live/state").set("triche"));
+    await assertFails(r.ref("relog/directives/Reindal/inbox/abc-124").set({ ...prop, text: "x".repeat(300) }));
+    await assertFails(r.ref("relog/directives/Titou/live").set(live));
+    await assertFails(anon().ref("relog/directives/Reindal/live").set(live));
+    for (const p of ["live", "rules", "stats", "notice"]) await assertSucceeds(anon().ref(`relog/directives/Reindal/${p}`).get());
+    await assertFails(anon().ref("relog/directives/Reindal/inbox").get());
+    await assertFails(as("s", STRANGER).ref("relog/directives/Reindal/settings").get());
+  });
+});

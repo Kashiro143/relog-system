@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>K-OS // Directives</title>
+    <link rel="stylesheet" href="/src/theme.css" />
+    <style>
+      .page { max-width: 1100px; }
+      .layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 22px; align-items: start; }
+      .stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; min-width: 0; }
+      @media (max-width: 900px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+      .kos-in-cockpit .layout, .kos-in-cockpit .stack { gap: 12px; }
+      .cards { display: grid; gap: 10px; }
+      .card { padding: 11px 13px; background: var(--panel-bg-alt); border-left: 3px solid var(--accent-neon); }
+      .card.regle { border-left-color: var(--warn); }
+      .card .top { display: flex; flex-wrap: wrap; gap: 4px 10px; font: 12px var(--font-mono); color: var(--text-dim); }
+      .card .top b { color: var(--accent-neon); }
+      .card .txt { margin: 5px 0 9px; font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
+      .edit { display: grid; gap: 9px; margin-bottom: 10px; }
+      .edit[hidden] { display: none; }
+      .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 9px; }
+      .btn-row { display: flex; flex-wrap: wrap; gap: 6px; }
+      .now .txt { font-size: 19px; font-weight: 700; overflow-wrap: anywhere; }
+      .now .clk { font: 700 30px var(--font-mono); color: #fff; }
+      .now .meta { font-size: 13px; color: var(--text-dim); margin: 4px 0 10px; overflow-wrap: anywhere; }
+      .row { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-bottom: 1px solid rgba(140, 165, 255, 0.12); font-size: 14px; }
+      .row:last-child { border-bottom: 0; }
+      .row span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+      .row small { display: block; color: var(--text-dim); font-size: 12px; }
+      .row em { font: 600 12px var(--font-mono); color: var(--warn); }
+      .row button { flex: none; }
+      .stats { display: flex; gap: 22px; font: 12px var(--font-mono); color: var(--text-dim); }
+      .stats b { display: block; font-size: 22px; color: #fff; }
+      .pill { font: 12px var(--font-mono); color: var(--text-dim); }
+      .pill.ok { color: var(--status-online); }
+      .pill.bad { color: var(--status-offline); }
+      .count { color: var(--accent-neon); }
+    </style>
+  </head>
+  <body>
+    <main class="page">
+      <header class="page-head">
+        <h1>📜 Directives</h1>
+        <p>Ton chat propose des défis et des règles. Rien ne s'affiche sur ton stream avant que tu acceptes. Garde cette page (ou le Cockpit) ouverte pendant le live : c'est elle qui reçoit les propositions.</p>
+      </header>
+      <div class="layout">
+        <div class="stack">
+          <section class="panel now"><h4>Défi en cours</h4><div id="now"></div></section>
+          <section class="panel">
+            <h4>Propositions <span class="count" id="count"></span></h4>
+            <div class="cards" id="inbox"></div>
+            <p class="hint" id="empty" style="margin:0">Aucune proposition en attente.</p>
+          </section>
+          <section class="panel"><h4>Règles affichées</h4><div id="rules"></div></section>
+          <div class="feedback" id="fb" aria-live="polite"></div>
+        </div>
+        <div class="stack">
+          <section class="panel">
+            <h4>Créer toi-même</h4>
+            <div class="edit" style="margin:0">
+              <div class="field"><label for="m-kind">Type</label><select id="m-kind"><option value="defi">Défi</option><option value="regle">Règle</option></select></div>
+              <div class="field"><label for="m-text">Texte</label><input id="m-text" maxlength="140" placeholder="Gagner sans sauter" /></div>
+              <div class="field"><label for="m-min">Durée (minutes, 0 = sans limite)</label><input id="m-min" type="number" min="0" max="600" /></div>
+              <div id="m-defi" class="edit" style="margin:0">
+                <div class="field"><label for="m-reward">Récompense (facultatif)</label><input id="m-reward" maxlength="80" /></div>
+                <div class="field"><label for="m-fail">En cas d'échec (facultatif)</label><input id="m-fail" maxlength="80" /></div>
+                <div class="field"><label for="m-zero">Quand le chrono arrive à zéro</label><select id="m-zero"><option value="lost">Échoué</option><option value="won">Réussi (ex. survivre)</option></select></div>
+              </div>
+              <div class="btn-row"><button class="primary btn-sm" id="m-go">Afficher</button></div>
+            </div>
+          </section>
+          <section class="panel">
+            <h4>Comment on propose</h4>
+            <p class="pill" id="chat" style="margin:0 0 8px">chat : connexion…</p>
+            <div class="row"><span>Récompense « défi »<small id="st-defi"></small></span><button class="btn-sm" id="ln-defi">Lier</button></div>
+            <div class="row"><span>Récompense « règle »<small id="st-regle"></small></span><button class="btn-sm" id="ln-regle">Lier</button></div>
+            <div class="row"><span>Commandes des modos<small>!defi texte | 10 &nbsp;·&nbsp; !regle texte | 10</small></span><button class="btn-sm" id="mods"></button></div>
+            <div class="field" style="margin-top:10px"><label for="s-min">Durée d'un défi par défaut (minutes, 0 = sans limite)</label><input id="s-min" type="number" min="0" max="600" /></div>
+            <p class="hint">La récompense Twitch doit demander un texte au viewer. Pour pouvoir rembourser un refus, ne coche pas l'option qui valide les demandes toute seule. Le remboursement se fait dans la file de récompenses de Twitch.</p>
+          </section>
+          <section class="panel">
+            <h4>Ta série</h4>
+            <div class="stats" id="stats"></div>
+            <p class="hint">Place du panneau : <a id="disp" href="#">Disposition</a>, bloc « Directives ». Le bouton panique le coupe aussi.</p>
+          </section>
+        </div>
+      </div>
+    </main>
+    <script type="module" src="/src/pages/directives.ts"></script>
+  </body>
+</html>

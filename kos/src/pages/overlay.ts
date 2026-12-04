@@ -19,7 +19,7 @@ const kernel = new Kernel("overlay", { container, modules: withModule, presence:
 
 if (kernel.actorId) {
   const collective = document.getElementById("collective-layer")!;
-  const roomDisplay = mountRoomDisplay(document.getElementById("room-layer")!, document.getElementById("video-layer")!, kernel.actorId);
+  const roomDisplay = mountRoomDisplay(document.getElementById("room-layer")!, document.getElementById("video-layer")!, kernel.actorId, { screen: params.get("preview") !== "1" });
   mountTerminalDisplay(document.getElementById("signal-layer")!, kernel.actorId);
   mountStage(document.getElementById("stage-layer")!, kernel.actorId);
   mountKnetDisplay(document.getElementById("knet-layer")!, kernel.actorId);

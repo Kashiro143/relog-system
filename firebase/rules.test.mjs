@@ -434,6 +434,20 @@ describe("partage d'écran dans un salon", () => {
     await assertFails(db.ref("relog/roomContent/salon/rtc/Kashiro/offer").set("x".repeat(40000)));
     await assertFails(db.ref("relog/roomContent/salon/rtc/Kashiro/bidon").set(1));
     await assertFails(anon().ref("relog/roomContent/salon/rtc/Kashiro/answer").set("v=0"));
+    // Overlay OBS (sans compte) : seulement sous "obs_…", et si le partage est ouvert aux streams.
+    const obs = anon().ref("relog/roomContent/salon/rtc/obs_abc");
+    await assertFails(obs.set({ req: TS, sharer: "Reindal" }));
+    await assertSucceeds(db.ref("relog/roomContent/salon/screen/stream").set(true));
+    await assertFails(db.ref("relog/roomContent/salon/screen/stream").set("oui"));
+    await assertFails(anon().ref("relog/roomContent/salon/screen/stream").set(true));
+    await assertSucceeds(obs.set({ req: TS, sharer: "Reindal" }));
+    await assertFails(obs.set({ req: TS, sharer: "Titou" }));
+    await assertFails(obs.child("offer").set("v=0 pirate"));
+    await assertSucceeds(db.ref("relog/roomContent/salon/rtc/obs_abc/offer").set("v=0 offre"));
+    await assertSucceeds(obs.child("answer").set("v=0 réponse"));
+    await assertSucceeds(obs.remove());
+    await assertSucceeds(db.ref("relog/roomContent/salon/screen/stream").set(false));
+    await assertFails(obs.set({ req: TS, sharer: "Reindal" }));
     await assertSucceeds(db.ref("relog/roomContent/salon/screen").remove());
   });
 });

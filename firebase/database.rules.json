@@ -626,6 +626,9 @@
             "by": {
               ".validate": "newData.isString() && newData.val().length <= 64 && (newData.val() == root.child('auth/invites').child(auth.token.email.toLowerCase().replace('.', ',')).child('actorId').val() || root.child('auth/owner').val() == auth.token.email.toLowerCase().replace('.', ','))"
             },
+            "stream": {
+              ".validate": "newData.isBoolean()"
+            },
             "startedAt": {
               ".validate": "newData.isNumber() && newData.val() <= now"
             },
@@ -635,7 +638,7 @@
           },
           "rtc": {
             "$viewer": {
-              ".write": "(auth != null && auth.token.email_verified == true && root.child('auth/owner').val() == auth.token.email.toLowerCase().replace('.', ',')) || ((auth != null && auth.token.email_verified == true && root.child('auth/invites').child(auth.token.email.toLowerCase().replace('.', ',')).exists()) && root.child('relog/overlay').child(root.child('auth/invites').child(auth.token.email.toLowerCase().replace('.', ',')).child('actorId').val()).child('room').val() == $room)",
+              ".write": "(auth != null && auth.token.email_verified == true && root.child('auth/owner').val() == auth.token.email.toLowerCase().replace('.', ',')) || ((auth != null && auth.token.email_verified == true && root.child('auth/invites').child(auth.token.email.toLowerCase().replace('.', ',')).exists()) && root.child('relog/overlay').child(root.child('auth/invites').child(auth.token.email.toLowerCase().replace('.', ',')).child('actorId').val()).child('room').val() == $room) || ($viewer.beginsWith('obs_') && $viewer.length <= 40 && (!newData.exists() || (root.child('relog/roomContent').child($room).child('screen/stream').val() == true && newData.child('sharer').val() == root.child('relog/roomContent').child($room).child('screen/by').val())))",
               "req": {
                 ".validate": "newData.isNumber() && newData.val() <= now"
               },
@@ -643,7 +646,7 @@
                 ".validate": "newData.isString() && newData.val().length <= 64"
               },
               "offer": {
-                ".validate": "newData.isString() && newData.val().length <= 30000"
+                ".validate": "newData.isString() && newData.val().length <= 30000 && (auth != null || newData.val() == data.val())"
               },
               "answer": {
                 ".validate": "newData.isString() && newData.val().length <= 30000"

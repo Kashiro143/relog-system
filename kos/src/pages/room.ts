@@ -744,6 +744,11 @@ armed($<HTMLButtonElement>("clear-all"), () => {
 
 let share: ScreenShare | null = null;
 let sharer: string | null = null;
+const toStreams = $<HTMLInputElement>("screen-streams");
+toStreams.addEventListener("change", () => {
+  share?.setToStreams(toStreams.checked).catch(() => showError("Changement refusé."));
+  renderShareButton();
+});
 
 function screenBadge(text: string | null) {
   let b = document.getElementById("screen-badge");
@@ -769,12 +774,12 @@ function renderShareButton() {
   const mine = !!share?.sharing;
   btn.textContent = mine ? "🖥 Arrêter le partage" : sharer ? "🖥 Partager à la place" : "🖥 Partager mon écran";
   btn.title = mine
-    ? "Ton écran est envoyé aux membres du salon"
+    ? `Ton écran est envoyé aux membres du salon${toStreams.checked ? " et sur leurs streams" : ""}`
     : sharer
       ? `${actors[sharer]?.name || sharer} partage son écran : le tien le remplacera`
-      : "Les membres du salon voient ton écran en fond (pas sur les streams)";
+      : "Les membres du salon voient ton écran en fond (sur leurs streams aussi si la case est cochée)";
   const name = sharer ? actors[sharer]?.name || sharer : null;
-  screenBadge(mine ? "🖥 Tu partages ton écran au salon" : name ? `🖥 Écran de ${name}` : null);
+  screenBadge(mine ? (toStreams.checked ? "🔴 Ton écran passe sur les streams du salon" : "🖥 Tu partages ton écran au salon") : name ? `🖥 Écran de ${name}` : null);
 }
 
 function setupShare(roomId: string | null) {
@@ -806,7 +811,7 @@ $("screen-bg").addEventListener("click", async () => {
     return renderShareButton();
   }
   try {
-    const stream = await share.start();
+    const stream = await share.start(toStreams.checked);
     showScreen(stream); // aperçu local
     stream.getVideoTracks()[0]?.addEventListener("ended", () => {
       showScreen(null);

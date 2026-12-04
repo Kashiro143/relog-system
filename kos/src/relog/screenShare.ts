@@ -1,15 +1,24 @@
-import { ref, set, remove, onValue, onChildAdded, onChildChanged, onDisconnect, serverTimestamp, type Unsubscribe } from "firebase/database";
+import { ref, set, remove, onValue, onChildAdded, onChildChanged, onChildRemoved, onDisconnect, serverTimestamp, type Unsubscribe } from "firebase/database";
 import { db } from "../firebase";
 
 // Partage d'écran entre les membres d'un salon, en pair à pair (WebRTC).
 // Firebase ne sert qu'à se présenter (signalisation) :
-// relog/roomContent/{salon}/screen       : { by, startedAt }  qui partage
+// relog/roomContent/{salon}/screen       : { by, startedAt, stream }  qui partage
+//   stream : true si l'écran passe aussi sur les overlays OBS des membres.
 // relog/roomContent/{salon}/rtc/{membre} : { req, sharer, offer, answer }
+// L'overlay OBS n'est pas connecté à un compte : il regarde sous un identifiant
+// "obs_…", et n'obtient l'image que si stream vaut true.
 // Chaque spectateur demande (req) ; le partageur répond par une offre, le
 // spectateur par une réponse. Les candidats réseau sont inclus dans l'offre et
 // la réponse (pas d'échange au fil de l'eau) : plus simple, un peu plus lent.
 
 const ICE: RTCConfiguration = { iceServers: [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] }] };
+
+const OBS_PREFIX = "obs_";
+/** Identifiant de spectateur d'un overlay (un par source OBS ouverte). */
+export const newObsViewerId = () => OBS_PREFIX + crypto.getRandomValues(new Uint32Array(2)).reduce((id, n) => id + n.toString(36), "");
+const isObsViewer = (id: string) => id.startsWith(OBS_PREFIX);
+const RETRY_MS = 5000;
 
 /** Attend la fin de la collecte des candidats réseau (au plus 3 s). */
 function gathered(pc: RTCPeerConnection): Promise<void> {
@@ -39,7 +48,9 @@ export interface ScreenShareEvents {
 
 export interface ScreenShare {
   /** Partage mon écran au salon. Rejette si l'utilisateur annule. */
-  start(): Promise<MediaStream>;
+  start(toStreams: boolean): Promise<MediaStream>;
+  /** Pendant un partage : l'écran passe-t-il aussi sur les streams ? */
+  setToStreams(on: boolean): Promise<void>;
   stop(): void;
   readonly sharing: boolean;
   destroy(): void;
@@ -54,6 +65,7 @@ export function createScreenShare(room: string, me: string, ev: ScreenShareEvent
 
   // ----- Côté partageur -----
   let stream: MediaStream | null = null;
+  let toStreams = false;
   const outgoing = new Map<string, RTCPeerConnection>();
   let rtcStops: Unsubscribe[] = [];
 
@@ -73,11 +85,17 @@ export function createScreenShare(room: string, me: string, ev: ScreenShareEvent
     const viewer = snap.key;
     const v = snap.val();
     if (!viewer || viewer === me || !v || v.sharer !== me || !stream) return;
+    if (isObsViewer(viewer) && !toStreams) return;
     if (!v.offer) offerTo(viewer).catch(() => {}); // nouvelle demande (ou page rechargée)
     else if (v.answer) {
       const pc = outgoing.get(viewer);
       if (pc && pc.signalingState === "have-local-offer") pc.setRemoteDescription(unpack(v.answer)).catch(() => {});
     }
+  }
+
+  function dropViewer(viewer: string) {
+    outgoing.get(viewer)?.close();
+    outgoing.delete(viewer);
   }
 
   function stopSharing() {
@@ -93,8 +111,20 @@ export function createScreenShare(room: string, me: string, ev: ScreenShareEvent
   let incoming: RTCPeerConnection | null = null;
   let watching: string | null = null;
   let offerStop: Unsubscribe | null = null;
+  let retryTimer: ReturnType<typeof setTimeout> | null = null;
+
+  /** Overlay : personne n'est là pour recharger la page, on redemande l'image. */
+  function retry(sharer: string) {
+    if (!isObsViewer(me) || retryTimer) return;
+    retryTimer = setTimeout(() => {
+      retryTimer = null;
+      if (watching === sharer && incoming?.connectionState !== "connected") watch(sharer).catch(() => {});
+    }, RETRY_MS);
+  }
 
   function closeIncoming() {
+    if (retryTimer) clearTimeout(retryTimer);
+    retryTimer = null;
     offerStop?.();
     offerStop = null;
     incoming?.close();
@@ -107,7 +137,12 @@ export function createScreenShare(room: string, me: string, ev: ScreenShareEvent
     closeIncoming();
     watching = sharer;
     onDisconnect(myRtc).remove();
-    await set(myRtc, { req: serverTimestamp(), sharer }).catch(() => ev.onError("Impossible de demander l'écran partagé."));
+    await set(myRtc, { req: serverTimestamp(), sharer }).catch(() => {
+      ev.onError("Impossible de demander l'écran partagé.");
+      retry(sharer);
+    });
+    // Entre-temps, le partage a pu s'arrêter ou changer de main.
+    if (watching !== sharer) return;
     let handled = "";
     offerStop = onValue(ref(db, `${base}/rtc/${me}/offer`), async (snap) => {
       const offer = snap.val();
@@ -118,6 +153,8 @@ export function createScreenShare(room: string, me: string, ev: ScreenShareEvent
       incoming = pc;
       pc.ontrack = (e) => ev.onRemote(e.streams[0] ?? new MediaStream([e.track]), sharer);
       pc.onconnectionstatechange = () => {
+        if (incoming !== pc) return;
+        if (pc.connectionState === "failed" || pc.connectionState === "disconnected") retry(sharer);
         if (pc.connectionState === "failed") ev.onError("Connexion à l'écran partagé impossible (réseau trop restrictif ?).");
       };
       try {
@@ -128,6 +165,7 @@ export function createScreenShare(room: string, me: string, ev: ScreenShareEvent
         await set(ref(db, `${base}/rtc/${me}/answer`), pack(pc.localDescription));
       } catch {
         ev.onError("Écran partagé illisible.");
+        retry(sharer);
       }
     });
   }
@@ -135,7 +173,8 @@ export function createScreenShare(room: string, me: string, ev: ScreenShareEvent
   // Qui partage ? On suit le nœud "screen" du salon.
   stops.push(
     onValue(screenRef, (snap) => {
-      const by: string | null = snap.val()?.by ?? null;
+      const screen = snap.val();
+      const by: string | null = isObsViewer(me) && screen?.stream !== true ? null : (screen?.by ?? null);
       ev.onSharer(by);
       if (stream && by !== me) {
         // Quelqu'un a pris la main : on arrête notre partage.
@@ -154,16 +193,28 @@ export function createScreenShare(room: string, me: string, ev: ScreenShareEvent
     get sharing() {
       return !!stream;
     },
-    async start() {
+    async start(streams: boolean) {
       if (!navigator.mediaDevices?.getDisplayMedia) throw new Error("Ce navigateur ne permet pas de capturer l'écran (utilise Chrome ou Edge).");
       const s = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 30 }, audio: false });
       stopSharing();
       stream = s;
+      toStreams = streams;
       s.getVideoTracks()[0]?.addEventListener("ended", () => this.stop());
       onDisconnect(screenRef).remove();
-      await set(screenRef, { by: me, startedAt: serverTimestamp() });
-      rtcStops = [onChildAdded(rtcBase, onViewer), onChildChanged(rtcBase, onViewer)];
+      await set(screenRef, { by: me, startedAt: serverTimestamp(), stream: streams });
+      rtcStops = [
+        onChildAdded(rtcBase, onViewer),
+        onChildChanged(rtcBase, onViewer),
+        onChildRemoved(rtcBase, (snap) => snap.key && dropViewer(snap.key)),
+      ];
       return s;
+    },
+    async setToStreams(on) {
+      if (!stream || on === toStreams) return;
+      toStreams = on;
+      // On coupe les overlays tout de suite, sans attendre la base.
+      if (!on) [...outgoing.keys()].filter(isObsViewer).forEach(dropViewer);
+      await set(ref(db, `${base}/screen/stream`), on);
     },
     stop() {
       const was = !!stream;

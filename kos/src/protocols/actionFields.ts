@@ -2,6 +2,7 @@ import type { ObsClient } from "../obs/obsClient";
 import { obsAllSources, obsFilters, obsSceneSources, obsScenes } from "./obsActions";
 import { addSound, playSound, type SoundMeta } from "./sounds";
 import type { ObsFilterFields, ObsSceneFields, ObsSourceFields, SoundFields, TerminalFields } from "./timeline";
+import type { SpeakFields } from "./recipe";
 
 // Champs des actions « son », « Terminal » et « OBS », partagés par le mode
 // simple (liste d'étapes) et le studio : les deux modifient le même objet.
@@ -186,3 +187,49 @@ export const ACTION_ICONS: Record<string, string> = {
   "obs-source": "👁 Source OBS",
   "obs-filter": "✨ Filtre OBS",
 };
+
+/** Champs de « Parler » : texte, voix du navigateur courant, vitesse, hauteur, bulle. */
+export function speakFields(s: SpeakFields, voices: () => SpeechSynthesisVoice[], onChange: () => void): HTMLElement[] {
+  const t = document.createElement("input");
+  t.className = "wide";
+  t.value = s.text;
+  t.placeholder = "{pseudo} dit : {message}";
+  t.setAttribute("aria-label", "Texte à lire");
+  t.addEventListener("input", () => {
+    s.text = t.value;
+    onChange();
+  });
+  const sel = document.createElement("select");
+  const list = voices().length ? voices() : [{ name: s.voice } as SpeechSynthesisVoice];
+  for (const v of list) sel.appendChild(new Option(v.name.replace(/^Microsoft /, ""), v.name));
+  if (![...sel.options].some((o) => o.value === s.voice)) sel.appendChild(new Option(`${s.voice.replace(/^Microsoft /, "")} (absente ici)`, s.voice));
+  sel.value = s.voice;
+  sel.addEventListener("change", () => {
+    s.voice = sel.value;
+    onChange();
+  });
+  const num = (text: string, key: "rate" | "pitch", min: number, max: number) => {
+    const inp = document.createElement("input");
+    inp.type = "number";
+    inp.min = String(min);
+    inp.max = String(max);
+    inp.step = "0.1";
+    inp.value = String(s[key]);
+    inp.addEventListener("input", () => {
+      s[key] = Math.max(min, Math.min(max, Number(inp.value) || 1));
+      onChange();
+    });
+    return label(text, inp);
+  };
+  const cap = document.createElement("label");
+  cap.className = "row";
+  const c = document.createElement("input");
+  c.type = "checkbox";
+  c.checked = s.caption;
+  c.addEventListener("change", () => {
+    s.caption = c.checked;
+    onChange();
+  });
+  cap.append(c, "bulle de texte");
+  return [t, label("Voix", sel), num("vitesse", "rate", 0.5, 2), num("hauteur", "pitch", 0, 2), cap];
+}

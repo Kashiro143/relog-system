@@ -108,17 +108,8 @@
                 <div class="field"><label for="e-cooldown">Délai entre deux déclenchements (s)</label><input id="e-cooldown" type="number" min="0" max="3600" /></div>
                 <div class="field"><label for="e-max">Longueur max. du message lu</label><input id="e-max" type="number" min="10" max="500" /></div>
               </div>
-              <div class="mode-row">
-                <span class="hint" id="mode-state"></span>
-                <button type="button" class="btn-sm primary" id="studio-open">🎬 Studio timeline</button>
-                <button type="button" class="btn-sm" id="mode-simple" hidden>Revenir au mode simple</button>
-              </div>
               <div id="steps-zone" class="stack" style="gap:8px">
-                <div class="field"><span class="field-label">Étapes</span><div class="steps" id="steps"></div></div>
-                <div class="btn-row">
-                  <select id="add-step" aria-label="Étape à ajouter"></select>
-                  <button type="button" class="btn-sm" id="add-step-btn">+ Ajouter l'étape</button>
-                </div>
+                <div class="field"><span class="field-label">Recette</span><p class="hint" style="margin:0">Les blocs s'exécutent de haut en bas. « Jouer une scène » lance une mise en scène du studio. Textes à trous : {pseudo}, {message}, {var:nom}, {hasard:1-6}.</p><div id="steps"></div></div>
               </div>
               <div class="btn-row">
                 <button type="submit" class="primary">Enregistrer</button>

@@ -6,26 +6,19 @@ import { inCockpit } from "../ui/shell";
 import { watchActors } from "../registry";
 import { connectChat, type ChatConnection } from "../twitch/chat";
 import { ProtocolEngine, type EngineLog } from "../protocols/engine";
-import { normalizeTimeline, stepsToTimeline } from "../protocols/timeline";
+import { normalizeTimeline } from "../protocols/timeline";
+import { migrateProtocol, type Scene } from "../protocols/recipe";
+import { mountRecipe } from "../protocols/recipeView";
+import { newSceneId, saveScene, watchScenes, watchVars } from "../protocols/scenes";
 import { openStudio } from "../protocols/studio";
 import { ObsClient } from "../obs/obsClient";
-import { actionFields, isExtraAction, type FieldContext } from "../protocols/actionFields";
+import type { FieldContext } from "../protocols/actionFields";
 import { addSound, deleteSound, listSounds, playSound, type SoundMeta } from "../protocols/sounds";
 import { deleteMedia, mediaUrl, uploadMedia, watchMedia, type MediaMeta } from "../protocols/media";
-import {
-  AVATARS,
-  DEFAULT_VOICE,
-  STEP_LABELS,
-  cookieTtsProtocol,
-  newStep,
-  ttsCommandProtocol,
-  type Protocol,
-  type Step,
-  type Trigger,
-} from "../protocols/model";
+import { DEFAULT_VOICE, cookieTtsProtocol, ttsCommandProtocol, type Protocol, type Trigger } from "../protocols/model";
 
 const member = await requireMember();
-const me = member.actorId;
+const me = member.actorId as string;
 if (!me) {
   blockPage("Compte non relié", "Ton adresse n'est liée à aucun membre Re:log.");
   throw new Error("no actor");
@@ -53,6 +46,12 @@ function fb(id: string, kind: "ok" | "err", text: string) {
 let voices: SpeechSynthesisVoice[] = [];
 /** Protocole ouvert dans l'éditeur (copie de travail). */
 let editing: Protocol | null = null;
+/** Scène issue de la conversion d'un ancien protocole, enregistrée avec lui. */
+let pendingScene: Scene | null = null;
+let recipeView: { refresh(): void } | null = null;
+/** Bibliothèque de scènes et noms des variables du membre. */
+let scenes: Record<string, Scene> = {};
+let varNames: string[] = [];
 function loadVoices() {
   voices = speechSynthesis.getVoices();
   const natural = voices.some((v) => /Online \(Natural\)/.test(v.name));
@@ -61,7 +60,7 @@ function loadVoices() {
   const pill = $("voice-pill");
   pill.className = `pill ${henri ? "ok" : natural ? "" : "bad"}`;
   pill.textContent = henri ? "voix : Henri prête" : natural ? "voix naturelles (sans Henri)" : voices.length ? "voix : système" : "voix : chargement…";
-  if (editing) renderSteps();
+  recipeView?.refresh();
 }
 speechSynthesis.addEventListener?.("voiceschanged", loadVoices);
 loadVoices();
@@ -318,7 +317,7 @@ $("image-file").addEventListener("change", async () => {
   }
 });
 
-/** Champs des étapes son / Terminal / OBS du mode simple. */
+/** Champs des blocs son / Terminal / OBS de la recette. */
 const stepFieldCtx: FieldContext = {
   sounds: () => sounds,
   onSoundAdded: () => refreshSounds(),
@@ -352,7 +351,8 @@ function renderList() {
     sw.addEventListener("change", () => update(ref(db, `relog/protocols/${me}/list/${p.id}`), { enabled: sw.checked }));
     row.querySelector(".nm")!.textContent = p.name;
     const tr = row.querySelector<HTMLElement>(".tr")!;
-    tr.textContent = `${triggerText(p.trigger)} · ${p.steps.length} étape${p.steps.length > 1 ? "s" : ""}`;
+    const n = migrateProtocol(p).recipe.length;
+    tr.textContent = `${triggerText(p.trigger)} · ${n} bloc${n > 1 ? "s" : ""}`;
     if (p.trigger.kind === "reward" && !p.trigger.rewardId) tr.classList.add("missing");
     const acts = row.querySelector(".acts")!;
     const mk = (label: string, cls = "") => {
@@ -415,10 +415,11 @@ $("test-go").addEventListener("click", () => {
 
 const form = $<HTMLFormElement>("editor");
 
-for (const [type, label] of Object.entries(STEP_LABELS)) $<HTMLSelectElement>("add-step").appendChild(new Option(label, type));
-
 function openEditor(p: Protocol) {
   editing = structuredClone(p);
+  const { recipe, scene } = migrateProtocol(editing);
+  editing.recipe = recipe;
+  pendingScene = scene && !scenes[scene.id] ? scene : null;
   form.hidden = false;
   $<HTMLInputElement>("e-name").value = editing.name;
   $<HTMLSelectElement>("e-trigger").value = editing.trigger.kind;
@@ -429,35 +430,20 @@ function openEditor(p: Protocol) {
   $<HTMLSelectElement>("e-who").value = t.kind === "command" ? t.who : "broadcaster";
   $<HTMLInputElement>("e-users").value = t.kind === "users" ? t.users.join(", ") : "";
   showTrigger();
-  renderSteps();
-  showMode();
+  recipeView = mountRecipe($("steps"), editing.recipe, recipeCtx);
   form.scrollIntoView({ block: "nearest", behavior: "smooth" });
 }
 
-/** Mode simple (liste d'étapes) ou timeline (studio). */
-function showMode() {
-  const tlMode = editing?.mode === "timeline";
-  $("steps-zone").hidden = tlMode;
-  $("mode-simple").hidden = !tlMode;
-  $("mode-state").textContent = tlMode
-    ? "Mode timeline : la mise en scène se règle dans le studio. La liste d'étapes est gardée de côté."
-    : "Mode simple : une liste d'étapes. Le studio permet d'aller plus loin (placement à la souris, images clés).";
-}
+/** Scènes visibles dans l'éditeur : la bibliothèque + la scène convertie en attente. */
+const allScenes = () => (pendingScene ? { ...scenes, [pendingScene.id]: pendingScene } : scenes);
 
-$("mode-simple").addEventListener("click", () => {
-  if (!editing) return;
-  editing.mode = "steps";
-  showMode();
-  fb("e-fb", "ok", "Mode simple : pense à enregistrer.");
-});
-
-$("studio-open").addEventListener("click", () => {
-  if (!editing) return;
-  const p = editing;
-  const tl = p.mode === "timeline" && p.timeline ? normalizeTimeline(p.timeline) : stepsToTimeline(p.steps);
+/** Ouvre le studio sur une scène (la scène en attente est enregistrée au premier « Enregistrer »). */
+function openSceneStudio(id: string) {
+  const scene = allScenes()[id];
+  if (!scene) return;
   openStudio({
-    title: $<HTMLInputElement>("e-name").value.trim() || p.name,
-    timeline: tl,
+    title: scene.name,
+    timeline: normalizeTimeline(scene.timeline),
     voices: () => voices,
     testText: () => $<HTMLInputElement>("test-text").value,
     actor: me,
@@ -465,15 +451,41 @@ $("studio-open").addEventListener("click", () => {
     sounds: () => sounds,
     onSoundAdded: () => refreshSounds(),
     obs: () => obs,
-    onTest: (t) => engine.trigger({ ...p, mode: "timeline", timeline: t, cooldown: 0 }, "Test", $<HTMLInputElement>("test-text").value),
+    onTest: (t) => engine.testScene({ ...scene, timeline: t }, $<HTMLInputElement>("test-text").value),
     onSave: async (t) => {
-      p.mode = "timeline";
-      p.timeline = t;
-      const saved = protocols[p.id] ?? p;
-      await set(ref(db, `relog/protocols/${me}/list/${p.id}`), JSON.parse(JSON.stringify({ ...saved, mode: "timeline", timeline: t })));
-      if (editing === p) showMode();
+      const cur = allScenes()[id] ?? scene;
+      await saveScene(me, { ...cur, timeline: t });
+      if (pendingScene?.id === id) pendingScene = null;
     },
   });
+}
+
+async function createScene(name: string) {
+  const s: Scene = { id: newSceneId(me), name: name.slice(0, 60), timeline: normalizeTimeline({}) };
+  await saveScene(me, s);
+  scenes = { ...scenes, [s.id]: s };
+  return s.id;
+}
+
+const recipeCtx = {
+  ...stepFieldCtx,
+  voices: () => voices,
+  scenes: allScenes,
+  varNames: () => varNames,
+  openScene: openSceneStudio,
+  createScene,
+};
+
+watchScenes(me, (s) => {
+  scenes = s;
+  engine.scenes = s;
+  if (pendingScene && s[pendingScene.id]) pendingScene = null;
+  recipeView?.refresh();
+  renderList();
+});
+watchVars(me, (v) => {
+  engine.vars = v;
+  varNames = Object.keys(v).sort();
 });
 
 function showTrigger() {
@@ -502,120 +514,10 @@ $("capture-cancel").addEventListener("click", () => {
   $("capture").hidden = true;
 });
 
-function renderSteps() {
-  if (!editing) return;
-  const box = $("steps");
-  box.replaceChildren();
-  editing.steps.forEach((s, i) => {
-    const row = document.createElement("div");
-    row.className = "step";
-    const body = document.createElement("div");
-    body.className = "body";
-    const title = document.createElement("b");
-    title.textContent = STEP_LABELS[s.type];
-    const fields = document.createElement("div");
-    fields.className = "fields";
-    body.append(title, fields);
-
-    const num = (label: string, key: string, min: number, max: number, step = 1) => {
-      const l = document.createElement("label");
-      l.textContent = label;
-      const inp = document.createElement("input");
-      inp.type = "number";
-      inp.min = String(min);
-      inp.max = String(max);
-      inp.step = String(step);
-      inp.value = String((s as any)[key]);
-      inp.addEventListener("input", () => ((s as any)[key] = Number(inp.value)));
-      l.appendChild(inp);
-      fields.appendChild(l);
-    };
-    const check = (label: string, key: string) => {
-      const l = document.createElement("label");
-      const inp = document.createElement("input");
-      inp.type = "checkbox";
-      inp.checked = !!(s as any)[key];
-      inp.addEventListener("change", () => ((s as any)[key] = inp.checked));
-      l.append(inp, label);
-      fields.appendChild(l);
-    };
-
-    if (s.type === "avatar-in") {
-      const l = document.createElement("label");
-      l.textContent = "Avatar";
-      const sel = document.createElement("select");
-      for (const [id, a] of Object.entries(AVATARS)) sel.appendChild(new Option(a.label, id));
-      sel.value = s.avatar;
-      sel.addEventListener("change", () => (s.avatar = sel.value));
-      l.appendChild(sel);
-      fields.appendChild(l);
-      num("x", "x", -500, 2420);
-      num("y", "y", -500, 1580);
-      num("taille", "scale", 0.1, 3, 0.05);
-      check("fumigène", "smoke");
-      if (s.flip === undefined) s.flip = true;
-      check("miroir", "flip");
-    } else if (s.type === "speak") {
-      const t = document.createElement("input");
-      t.className = "wide";
-      t.value = s.text;
-      t.placeholder = "{pseudo} dit : {message}";
-      t.setAttribute("aria-label", "Texte à lire");
-      t.addEventListener("input", () => (s.text = t.value));
-      fields.appendChild(t);
-      const l = document.createElement("label");
-      l.textContent = "Voix";
-      const sel = document.createElement("select");
-      const list = voices.length ? voices : [{ name: s.voice } as SpeechSynthesisVoice];
-      for (const v of list) sel.appendChild(new Option(v.name.replace(/^Microsoft /, ""), v.name));
-      if (![...sel.options].some((o) => o.value === s.voice)) sel.appendChild(new Option(`${s.voice} (absente ici)`, s.voice));
-      sel.value = s.voice;
-      sel.addEventListener("change", () => (s.voice = sel.value));
-      l.appendChild(sel);
-      fields.appendChild(l);
-      num("vitesse", "rate", 0.5, 2, 0.1);
-      num("hauteur", "pitch", 0, 2, 0.1);
-      check("bulle de texte", "caption");
-    } else if (s.type === "avatar-out") {
-      check("fumigène", "smoke");
-    } else if (s.type === "wait") {
-      num("ms", "ms", 0, 60000, 100);
-    } else if (isExtraAction(s)) {
-      for (const el of actionFields(s, stepFieldCtx)) fields.appendChild(el);
-    }
-
-    const ctl = document.createElement("div");
-    ctl.className = "ctl";
-    const mkb = (label: string, title: string, fn: () => void, dis = false) => {
-      const b = document.createElement("button");
-      b.type = "button";
-      b.className = "btn-sm";
-      b.textContent = label;
-      b.title = title;
-      b.disabled = dis;
-      b.addEventListener("click", () => {
-        fn();
-        renderSteps();
-      });
-      ctl.appendChild(b);
-    };
-    const steps = editing!.steps;
-    mkb("↑", "Monter", () => ([steps[i - 1], steps[i]] = [steps[i], steps[i - 1]]), i === 0);
-    mkb("↓", "Descendre", () => ([steps[i + 1], steps[i]] = [steps[i], steps[i + 1]]), i === steps.length - 1);
-    mkb("✕", "Retirer", () => steps.splice(i, 1));
-    row.append(body, ctl);
-    box.appendChild(row);
-  });
-  if (!editing.steps.length) box.innerHTML = `<p class="empty">Aucune étape : ajoute « Faire apparaître un avatar », puis « Parler ».</p>`;
-}
-
-$("add-step-btn").addEventListener("click", () => {
-  if (!editing) return;
-  editing.steps.push(newStep($<HTMLSelectElement>("add-step").value as Step["type"]));
-  renderSteps();
-});
 $("e-cancel").addEventListener("click", () => {
   editing = null;
+  pendingScene = null;
+  recipeView = null;
   engine.captureReward = null;
   form.hidden = true;
 });
@@ -637,9 +539,12 @@ form.addEventListener("submit", async (e) => {
     maxChars: Math.max(10, Math.min(500, Number($<HTMLInputElement>("e-max").value) || 250)),
   };
   try {
+    if (pendingScene && !scenes[pendingScene.id]) await saveScene(me, pendingScene);
     await set(ref(db, `relog/protocols/${me}/list/${p.id}`), JSON.parse(JSON.stringify(p)));
     fb("e-fb", "ok", "Protocole enregistré ✓");
     editing = null;
+    pendingScene = null;
+    recipeView = null;
     form.hidden = true;
   } catch {
     fb("e-fb", "err", "Transmission refusée : protocole non enregistré.");

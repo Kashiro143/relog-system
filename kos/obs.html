@@ -58,6 +58,17 @@
       .legend { display: grid; gap: 4px; font-size: 12px; color: var(--text-dim); margin: 0 0 12px; }
       .legend b { color: var(--text-main); }
       .summary { font-size: 13px; color: var(--text-dim); min-height: 18px; }
+      .sum { display: grid; gap: 6px; margin: 0 0 14px; }
+      .sum-t { margin: 4px 0 2px; font: 600 10.5px var(--font-mono); letter-spacing: 3px; color: var(--text-faint); }
+      .sum-row { display: flex; align-items: center; gap: 10px; padding: 8px 12px; background: rgba(0,0,0,.28); border: 1px solid var(--border); font-size: 13px; }
+      .sum-row.on { border-color: rgba(var(--accent-rgb), .6); }
+      .sum-row.off { opacity: .45; }
+      .sum-row.off b { text-decoration: line-through; }
+      .sum-row small { color: var(--text-faint); }
+      .sum-row a { margin-left: auto; font-size: 12px; }
+      details.manual { margin-top: 12px; }
+      details.manual summary { cursor: pointer; color: var(--text-dim); font-size: 12px; }
+      details.manual .docks { margin-top: 10px; }
       .docks { display: grid; gap: 8px; }
       .dock-row { display: grid; grid-template-columns: 150px minmax(0, 1fr) auto; gap: 8px; align-items: center; }
       .dock-row b { font-size: 13px; }
@@ -73,6 +84,15 @@
       </header>
 
       <div class="steps">
+        <section class="panel" id="obs-summary">
+          <h4>Ce qui sera installé</h4>
+          <div class="sum-t">// DANS TES SCÈNES</div>
+          <div class="sum" id="sum-scenes"></div>
+          <div class="sum-t">// PANNEAU</div>
+          <div class="sum"><div class="sum-row on">🎛 <b>Cockpit</b> <small>ses onglets suivent tes outils</small></div></div>
+          <p class="hint" style="margin:0">D'après tes outils allumés sur l'<a href="index.html">Accueil</a>. Un outil éteint n'est jamais retiré d'OBS : il n'affiche plus rien.</p>
+        </section>
+
         <section class="panel step" id="step-connect">
           <h4><span class="n">1</span> Relier cette page à OBS</h4>
           <ol class="how">
@@ -81,7 +101,7 @@
             <li>Clique <b>Afficher les infos de connexion</b> et copie le <b>mot de passe du serveur</b>.</li>
             <li>Colle-le ci-dessous. Il reste dans ce navigateur, il n'est envoyé nulle part ailleurs qu'à ton OBS.</li>
           </ol>
-          <p class="hint" style="margin:0 0 12px">Astuce : le plus fiable est d'ouvrir cette page <b>dans OBS</b>, en dock (étape 3, ligne « K-OS Installer »). Dans Chrome, accepte la demande d'accès au réseau local si elle apparaît.</p>
+          <p class="hint" style="margin:0 0 12px">Astuce : le plus fiable est d'ouvrir cette page <b>dans OBS</b>, dans le Cockpit (étape 3). Dans Chrome, accepte la demande d'accès au réseau local si elle apparaît.</p>
           <form class="conn" id="conn-form" autocomplete="off">
             <div class="field"><label class="field-label" for="obs-port">Port</label><input id="obs-port" inputmode="numeric" value="4455" /></div>
             <div class="field"><label class="field-label" for="obs-pass">Mot de passe du serveur</label><input id="obs-pass" type="password" autocomplete="off" placeholder="Mot de passe OBS WebSocket" /></div>
@@ -112,14 +132,17 @@
         </section>
 
         <section class="panel step" id="step-docks">
-          <h4><span class="n">3</span> Ajouter les panneaux (docks) dans OBS</h4>
+          <h4><span class="n">3</span> Ajouter le Cockpit dans OBS</h4>
           <ol class="how">
             <li>Dans OBS : <b>Docks → Docks de navigateur personnalisés…</b></li>
-            <li>Pour chaque ligne ci-dessous : un nom à gauche, l'adresse copiée à droite, puis <b>Appliquer</b>.</li>
-            <li>Connecte-toi une fois avec Google dans un dock : les autres suivent.</li>
+            <li>Nom : <b>K-OS Cockpit</b>, adresse : celle ci-dessous, puis <b>Appliquer</b>.</li>
+            <li>Connecte-toi une fois avec Google dans le dock.</li>
           </ol>
-          <p class="hint" style="margin:0 0 12px">🎛 <b>Le plus simple : la ligne « K-OS Cockpit » seule.</b> Elle regroupe le tableau de bord, K-NET, Protocoles, Bureau, Console, Terminal, GIF, Salons et Watch-party dans un seul dock à onglets. Si tu l'utilises, retire les anciens docks K-NET, Bureau et Console : sinon ces outils tournent deux fois. Garde la page Protocoles ouverte dans Edge pour les voix.</p>
           <div class="docks" id="docks"></div>
+          <details class="manual">
+            <summary>Je préfère copier les liens moi-même</summary>
+            <div class="docks" id="manual"></div>
+          </details>
         </section>
       </div>
     </main>

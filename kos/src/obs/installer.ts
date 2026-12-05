@@ -251,3 +251,31 @@ export async function applyPlan(
   }
   return res;
 }
+
+export const STARTING_SCENE = "K-OS · Starting soon";
+const STARTING_INPUT = "K-OS · Starting soon";
+
+/**
+ * Scène de l'écran d'attente (outil Starting soon) : créée si elle n'existe pas,
+ * avec une source navigateur plein cadre. Ne touche à rien si elle existe déjà.
+ * true si la scène a été créée.
+ */
+export async function ensureStartingScene(obs: ObsClient): Promise<boolean> {
+  const { scenes } = await obs.request<{ scenes: { sceneName: string }[] }>("GetSceneList");
+  if (scenes.some((s) => s.sceneName === STARTING_SCENE)) return false;
+  const video = await obs.request("GetVideoSettings");
+  await obs.request("CreateScene", { sceneName: STARTING_SCENE });
+  const { sceneItemId } = await obs.request("CreateInput", {
+    sceneName: STARTING_SCENE,
+    inputName: STARTING_INPUT,
+    inputKind: "browser_source",
+    inputSettings: { url: appUrl("starting-soon/display.html"), width: 1920, height: 1080 },
+    sceneItemEnabled: true,
+  });
+  await obs.request("SetSceneItemTransform", {
+    sceneName: STARTING_SCENE,
+    sceneItemId,
+    sceneItemTransform: { positionX: 0, positionY: 0, alignment: 5, boundsType: "OBS_BOUNDS_STRETCH", boundsAlignment: 0, boundsWidth: video.baseWidth, boundsHeight: video.baseHeight },
+  });
+  return true;
+}

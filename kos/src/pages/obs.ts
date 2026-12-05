@@ -2,7 +2,11 @@ import "../theme.css";
 import { requireMember, blockPage } from "../auth";
 import { appUrl } from "../appUrl";
 import { ObsClient } from "../obs/obsClient";
-import { PART_INFO, WATCH_SCENE, applyPlan, defaultPlan, readState, retargetUrl, sceneThumbnail, type ObsState, type Part, type Plan, type SceneState } from "../obs/installer";
+import { deskUrl } from "../desk/obsDesk";
+import { watchActors } from "../registry";
+import { obsItems, type ObsItem, type ObsItemId, type ToolId } from "../tools";
+import { watchMyTools } from "../toolsLive";
+import { PART_INFO, WATCH_SCENE, applyPlan, ensureStartingScene, defaultPlan, readState, retargetUrl, sceneThumbnail, type ObsState, type Part, type Plan, type SceneState } from "../obs/installer";
 
 const member = await requireMember();
 const me = member.actorId;
@@ -14,34 +18,31 @@ if (!me) {
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const PORT_KEY = "kos.obs.port";
 
-// ---------- Docks ----------
+// ---------- Ce qui sert ----------
+// Calculé d'après les outils allumés : seulement ce qui sert est proposé.
 
 const u = encodeURIComponent(me);
-const docks = [
-  { name: "K-OS Cockpit", url: appUrl("cockpit.html") },
-  { name: "K-OS Installer", url: appUrl("obs.html") },
-  { name: "K-OS Player", url: appUrl(`player.html?u=${u}`) },
-  { name: "K-OS GIF", url: appUrl("relog.html") },
-  { name: "K-OS Salons", url: appUrl("room.html") },
-  { name: "K-OS Watch-party", url: appUrl("watch.html") },
-  { name: "K-OS K-NET", url: appUrl("knet.html") },
-  { name: "K-OS Console agent", url: appUrl("console.html") },
-  { name: "K-OS Directives", url: appUrl("directives.html") },
-  { name: "K-OS Bureau", url: appUrl("bureau.html") },
-];
-for (const d of docks) {
+const ITEM_INFO: Record<ObsItemId, { icon: string; label: string; url: string }> = {
+  overlay: { icon: "📺", label: "Overlay K-OS", url: `${appUrl("overlay.html")}?u=${u}&module=0` },
+  module: { icon: "🎮", label: "Module", url: `${appUrl("module.html")}?u=${u}` },
+  bureau: { icon: "🖥", label: "Bureau", url: deskUrl(me) },
+  startingsoon: { icon: "⏳", label: "Starting soon", url: appUrl("starting-soon/display.html") },
+};
+const COCKPIT_URL = appUrl("cockpit.html");
+
+function linkRow(name: string, url: string) {
   const row = document.createElement("div");
   row.className = "dock-row";
   row.innerHTML = `<b></b><input readonly /><button class="btn-sm">Copier</button>`;
-  row.querySelector("b")!.textContent = d.name;
+  row.querySelector("b")!.textContent = name;
   const input = row.querySelector("input")!;
-  input.value = d.url;
-  input.setAttribute("aria-label", `Adresse du dock ${d.name}`);
+  input.value = url;
+  input.setAttribute("aria-label", `Adresse : ${name}`);
   input.addEventListener("focus", () => input.select());
   const btn = row.querySelector("button")!;
   btn.addEventListener("click", async () => {
     try {
-      await navigator.clipboard.writeText(d.url);
+      await navigator.clipboard.writeText(url);
       btn.textContent = "Copié ✓";
     } catch {
       input.select();
@@ -49,8 +50,44 @@ for (const d of docks) {
     }
     setTimeout(() => (btn.textContent = "Copier"), 1500);
   });
-  $("docks").appendChild(row);
+  return row;
 }
+$("docks").appendChild(linkRow("K-OS Cockpit", COCKPIT_URL));
+
+let items: ObsItem[] = [];
+let toolsActive: (id: ToolId) => boolean = () => true;
+let hasModule = false;
+const wanted = (id: ObsItemId) => !!items.find((i) => i.id === id)?.wanted;
+
+function renderSummary() {
+  items = obsItems(toolsActive, hasModule);
+  const box = $("sum-scenes");
+  box.replaceChildren();
+  for (const it of items) {
+    const info = ITEM_INFO[it.id];
+    const row = document.createElement("div");
+    row.className = `sum-row ${it.wanted ? "on" : "off"}`;
+    row.innerHTML = `<span aria-hidden="true"></span> <b></b> <small></small>`;
+    row.querySelector("span")!.textContent = info.icon;
+    row.querySelector("b")!.textContent = info.label;
+    row.querySelector("small")!.textContent = it.wanted ? (it.id === "startingsoon" ? "sa propre scène" : "") : it.reason;
+    // La scène Bureau a besoin du jeu et de la cam : elle se crée depuis la page Bureau.
+    if (it.wanted && it.id === "bureau") row.insertAdjacentHTML("beforeend", `<a href="${appUrl("bureau.html")}">Régler dans Bureau →</a>`);
+    box.appendChild(row);
+  }
+  const manual = $("manual");
+  manual.replaceChildren(...items.filter((i) => i.wanted).map((i) => linkRow(ITEM_INFO[i.id].label, ITEM_INFO[i.id].url)), linkRow("K-OS Cockpit", COCKPIT_URL));
+  if (state) renderScenes();
+}
+watchMyTools(member, (t) => {
+  toolsActive = t.active;
+  renderSummary();
+});
+watchActors((actors) => {
+  const mode = actors[me]?.currentMode;
+  hasModule = !!mode && mode !== "idle";
+  renderSummary();
+});
 
 // ---------- Connexion ----------
 
@@ -113,6 +150,9 @@ function onDisconnected() {
 
 // ---------- Scènes ----------
 
+/** Colonnes proposées dans la grille des scènes : Module seulement si un module est choisi. */
+const shownParts = (): Part[] => (wanted("module") ? ["relog", "module"] : ["relog"]);
+
 async function refresh() {
   try {
     state = await readState(obs, me!);
@@ -121,6 +161,8 @@ async function refresh() {
     return;
   }
   plan = defaultPlan(state);
+  // Sans module choisi : on ne propose pas d'en ajouter, et on ne retire pas ceux qui sont là.
+  if (!wanted("module")) for (const sc of state.scenes) plan[sc.name].module = !!sc.items.module;
   $("step-scenes").hidden = false;
   const hasWatch = state.scenes.some((s) => s.name === WATCH_SCENE);
   $("watch-scene-opt").hidden = hasWatch;
@@ -173,7 +215,7 @@ function sceneCard(s: SceneState): HTMLElement {
   card.querySelector(".nm")!.textContent = s.name;
   (card.querySelector(".nm") as HTMLElement).title = s.name;
   const tgs = card.querySelector(".tgs")!;
-  for (const part of ["relog", "module"] as Part[]) {
+  for (const part of shownParts()) {
     const b = document.createElement("button");
     b.type = "button";
     b.className = `tg ${part}`;
@@ -197,13 +239,14 @@ function updateCard(card: HTMLElement, s: SceneState) {
   for (const part of ["relog", "module"] as Part[]) {
     const on = !!want?.[part], has = !!s.items[part];
     card.classList.toggle(`with-${part}`, on);
-    const b = card.querySelector<HTMLButtonElement>(`.tg.${part}`)!;
+    const b = card.querySelector<HTMLButtonElement>(`.tg.${part}`);
+    if (on && !has) adds++;
+    if (!on && has) rems++;
+    if (!b) continue; // colonne Module cachée (aucun module choisi)
     b.classList.toggle("on", on);
     b.classList.toggle("chg", on !== has);
     b.setAttribute("aria-pressed", String(on));
     b.setAttribute("aria-label", `${PART_INFO[part].label} dans ${s.name} : ${on ? "affiché" : "non affiché"}${on !== has ? " (changement en attente)" : ""}`);
-    if (on && !has) adds++;
-    if (!on && has) rems++;
   }
   card.classList.toggle("pending", adds + rems > 0);
   const badge = card.querySelector<HTMLElement>(".badge")!;
@@ -281,6 +324,10 @@ $("obs-apply").addEventListener("click", async () => {
       createWatchScene: makeWatch,
       onStep: (t) => feedback(fb, "", t),
     });
+    if (wanted("startingsoon")) {
+      feedback(fb, "", "Scène Starting soon…");
+      if (await ensureStartingScene(obs)) res.created.push("K-OS · Starting soon");
+    }
     const parts = [
       res.created.length && `scène « ${res.created.join(", ")} » créée`,
       res.added && `${res.added} source${res.added > 1 ? "s" : ""} ajoutée${res.added > 1 ? "s" : ""}`,

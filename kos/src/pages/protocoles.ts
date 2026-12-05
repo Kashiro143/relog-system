@@ -190,7 +190,7 @@ const OBS_PORT_KEY = "kos.obs.port";
 try {
   $<HTMLInputElement>("obs-port").value = localStorage.getItem(OBS_PORT_KEY) || "4455";
 } catch {}
-function obsStatus(text: string, kind: "" | "ok" | "bad") {
+function obsStatus(text: string, kind: "" | "ok" | "bad" | "warn") {
   const pill = $("obs-pill");
   pill.className = `pill ${kind}`.trim();
   pill.textContent = text;
@@ -216,6 +216,8 @@ $("obs-form").addEventListener("submit", async (e) => {
     btn.textContent = "Déconnecter";
     obsStatus("OBS : connecté ✓", "ok");
     log({ at: Date.now(), kind: "info", text: "OBS connecté : les actions OBS sont actives." });
+    // Sources restées déplacées (page fermée ou OBS coupé en pleine scène) : remises à leur place.
+    void engine.restorePendingObs();
   } catch (err) {
     obsStatus("OBS : échec", "bad");
     log({ at: Date.now(), kind: "error", text: (err as Error).message });
@@ -223,6 +225,7 @@ $("obs-form").addEventListener("submit", async (e) => {
     btn.disabled = false;
   }
 });
+engine.onSlow = () => obsStatus("OBS : moteur ralenti", "warn");
 obs.onClose = () => {
   $("obs-connect").textContent = "Connecter OBS";
   obsStatus("OBS : coupé", "bad");

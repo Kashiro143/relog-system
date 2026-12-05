@@ -2,7 +2,10 @@ import { ref, set, update, remove, serverTimestamp } from "firebase/database";
 import { db } from "../firebase";
 import type { ChatMessage } from "../twitch/chat";
 import type { Protocol, Who } from "./model";
-import { normalizeTimeline, type Timeline, type TlAction } from "./timeline";
+import { clampToHold, normalizeTimeline, publicTimeline, type Timeline, type TlAction } from "./timeline";
+import { ObsAnimator, type MotionClock } from "./obsMotion";
+import { workerTicker } from "./ticker";
+import { serverNow } from "../relog/serverTime";
 import { fillText, migrateProtocol, type Scene, type VarDef } from "./recipe";
 import { runRecipe, type ActionBlock, type Runtime } from "./runner";
 import { setVarValue } from "./scenes";
@@ -68,10 +71,38 @@ export class ProtocolEngine {
   private termTimer: ReturnType<typeof setTimeout> | undefined;
   onLog?: (l: EngineLog) => void;
   onQueue?: (running: Job | null, waiting: Job[]) => void;
+  /** La cadence OBS est tombée trop bas (fenêtre en veille ?). */
+  onSlow?: (fps: number) => void;
+  /** Sources OBS et caméra des scènes (30 im/s, remises en place à la fin). */
+  private animator: ObsAnimator;
+  /** Reprise de la scène en cours (copie locale de seg/hold publiés). */
+  private seg = { from: 0, at: 0, hold: false };
 
   constructor(actor: string) {
     this.actor = actor;
     this.stageRef = ref(db, `relog/stage/${actor}`);
+    this.animator = new ObsAnimator({
+      obs: () => (this.obs?.connected ? this.obs : null),
+      store: window.localStorage,
+      key: `kos-obs-restore-${actor}`,
+      log: (kind, text) => this.log(kind === "error" ? "error" : "info", text),
+      ticker: workerTicker(),
+      onSlow: (fps) => {
+        this.log("error", `Le moteur ralentit (${fps} im/s) : garde la fenêtre Protocoles ouverte ou réduite, pas cachée par un onglet en veille.`);
+        this.onSlow?.(fps);
+      },
+    });
+  }
+
+  /** OBS (re)connecté : remet les sources restées déplacées (page fermée, OBS coupé…). */
+  restorePendingObs() {
+    return this.animator.restorePending().catch(() => {});
+  }
+
+  /** Publie la reprise de la timeline (pause « parler » ou reprise). */
+  private setSeg(from: number, hold: boolean, extra: Record<string, unknown> = {}) {
+    this.seg = { from, at: serverNow(), hold };
+    return update(this.stageRef, { hold, seg: { from, at: serverTimestamp() }, ...extra }).catch(() => {});
   }
 
   private log(kind: EngineLog["kind"], text: string) {
@@ -231,7 +262,19 @@ export class ProtocolEngine {
    */
   private async playTimeline(tl: Timeline, job: Job, token: number, sceneTok = this.sceneToken) {
     const alive = () => token === this.runToken && sceneTok === this.sceneToken;
-    await set(this.stageRef, { seq: ++this.seq, phase: "timeline", ts: serverTimestamp(), tl: JSON.parse(JSON.stringify(tl)), seg: { from: 0, at: serverTimestamp() }, hold: false });
+    // Sans les sources OBS ni la caméra : lecture publique, et les overlays n'en ont pas besoin.
+    // ts (écrit une seule fois) sert aussi de départ des mouvements en boucle.
+    await set(this.stageRef, { seq: ++this.seq, phase: "timeline", ts: serverTimestamp(), tl: JSON.parse(JSON.stringify(publicTimeline(tl))), seg: { from: 0, at: serverTimestamp() }, hold: false });
+    const t0 = serverNow();
+    this.seg = { from: 0, at: t0, hold: false };
+    const clock: MotionClock = {
+      t: () => clampToHold(tl, this.seg.from, this.seg.from + Math.max(0, serverNow() - this.seg.at), this.seg.hold),
+      realMs: () => serverNow() - t0,
+      now: () => performance.now(),
+    };
+    // Chaque scène prend la main sur OBS (ce que la précédente avait déplacé et
+    // que celle-ci ne vise pas est remis tout de suite).
+    this.animator.start(tl, clock).catch((e) => this.log("error", `OBS : ${(e as Error).message}`));
     let cur = 0;
     for (const a of tl.actions) {
       if (!alive()) return;
@@ -242,7 +285,10 @@ export class ProtocolEngine {
       await this.runAction(a, job, token, alive);
     }
     await this.sleepWhile(Math.max(0, tl.length - cur) + 300, alive);
-    if (alive()) await remove(this.stageRef).catch(() => {});
+    if (alive()) {
+      await remove(this.stageRef).catch(() => {});
+      await this.animator.restore();
+    }
   }
 
   /** Action d'une timeline : « parler » et « son en attendant » suspendent la scène. */
@@ -251,10 +297,10 @@ export class ProtocolEngine {
     if (a.type === "smoke") return;
     if (a.type === "sound" && a.wait && a.sound) {
       const vol = a.volume * this.settings.volume;
-      await update(this.stageRef, { hold: true, seg: { from: a.t, at: serverTimestamp() } }).catch(() => {});
+      await this.setSeg(a.t, true);
       const r = await playSound(a.sound, vol);
       if (r !== "ok") this.soundError(a.name, r);
-      if (alive()) await update(this.stageRef, { hold: false, seg: { from: a.t, at: serverTimestamp() } }).catch(() => {});
+      if (alive()) await this.setSeg(a.t, false);
       return;
     }
     return this.runPlainAction(a, job, token);
@@ -307,10 +353,10 @@ export class ProtocolEngine {
   private async speakAction(a: Extract<TlAction, { type: "speak" }>, job: Job, token: number, alive: () => boolean) {
     const text = a.text.trim();
     if (!text) return;
-    await update(this.stageRef, { hold: true, seg: { from: a.t, at: serverTimestamp() }, text: text.slice(0, 500), who: job.user.slice(0, 40), caption: a.caption }).catch(() => {});
+    await this.setSeg(a.t, true, { text: text.slice(0, 500), who: job.user.slice(0, 40), caption: a.caption });
     await this.say(text, a, token);
     // Scène remplacée entre-temps : ne pas toucher à la mise en scène de la suivante.
-    if (alive()) await update(this.stageRef, { hold: false, seg: { from: a.t, at: serverTimestamp() } }).catch(() => {});
+    if (alive()) await this.setSeg(a.t, false);
   }
 
   /** Lit le texte et attend la fin réelle de la voix (avec une limite de sécurité). */
@@ -360,6 +406,7 @@ export class ProtocolEngine {
     speechSynthesis.cancel();
     stopAllSounds();
     remove(this.stageRef).catch(() => {});
+    this.animator.restore().catch(() => {});
     this.emitQueue();
     this.log("info", "■ Tout coupé : file vidée, avatar retiré.");
   }

@@ -13,10 +13,10 @@ const STYLE = `
 .kos-react .fl { position: absolute; bottom: 0; width: 64px; height: 64px; margin-left: -32px; display: grid; place-items: center; font-size: 54px; line-height: 1; will-change: transform, opacity; filter: drop-shadow(0 4px 10px rgba(0,0,0,.45)); }
 .kos-react .fl img { width: 60px; height: 60px; object-fit: contain; }
 .kos-react .notes { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column-reverse; align-items: flex-end; gap: 8px; }
-.kos-react .note { position: relative; max-width: 100%; padding: 9px 16px 10px; background: linear-gradient(180deg, rgba(4, 10, 40, 0.92), rgba(2, 6, 28, 0.92)); border: 1px solid rgba(var(--c-rgb, 0, 212, 255), 0.55); box-shadow: 0 0 18px rgba(var(--c-rgb, 0, 212, 255), 0.18), inset 0 0 14px rgba(var(--c-rgb, 0, 212, 255), 0.08); color: #e6ecff; font: 500 18px/1.3 "Inter", "Segoe UI", sans-serif; letter-spacing: .2px; text-align: right; animation: kr-in .4s cubic-bezier(.2,.8,.3,1); transition: opacity .6s, transform .6s; }
-.kos-react .note::before { content: "MESSAGE INDIRECT"; display: block; margin-bottom: 3px; font: 700 10px/1 "Inter", "Segoe UI", sans-serif; letter-spacing: 3px; color: rgba(var(--c-rgb, 0, 212, 255), 0.85); }
+.kos-react .note { position: relative; max-width: 100%; padding: 9px 16px 10px; background: var(--ov-bg, linear-gradient(180deg, rgba(4, 10, 40, 0.92), rgba(2, 6, 28, 0.92))); border-radius: var(--ov-radius, 0); border: 1px solid rgba(var(--c-rgb, var(--ov-accent, 0, 212, 255)), 0.55); box-shadow: var(--ov-shadow, 0 0 18px rgba(var(--c-rgb, var(--ov-accent, 0, 212, 255)), 0.18), inset 0 0 14px rgba(var(--c-rgb, var(--ov-accent, 0, 212, 255)), 0.08)); color: var(--ov-text, #e6ecff); font: 500 18px/1.3 var(--ov-font, "Inter", "Segoe UI", sans-serif); letter-spacing: .2px; text-align: right; animation: kr-in .4s cubic-bezier(.2,.8,.3,1); transition: opacity .6s, transform .6s; }
+.kos-react .note::before { content: "MESSAGE INDIRECT"; display: block; margin-bottom: 3px; font: 700 10px/1 var(--ov-head, "Inter", "Segoe UI", sans-serif); letter-spacing: 3px; color: rgba(var(--c-rgb, var(--ov-accent, 0, 212, 255)), 0.85); }
 .kos-react .note span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.kos-react .note em { font-style: normal; font-weight: 700; color: #7fe7ff; text-shadow: 0 0 8px rgba(0, 212, 255, 0.55); }
+.kos-react .note em { font-style: normal; font-weight: 700; color: var(--ov-strong, #7fe7ff); text-shadow: 0 0 8px rgba(var(--ov-accent, 0, 212, 255), 0.55); }
 .kos-react .note.out { opacity: 0; transform: translateX(24px); }
 @keyframes kr-in { from { opacity: 0; transform: translateX(30px); } to { opacity: 1; transform: none; } }
 `;

@@ -1,6 +1,6 @@
 import { ref, onValue, update, type Unsubscribe } from "firebase/database";
 import { db } from "./firebase";
-import { STYLES, cleanStyle, type StyleId } from "./styles";
+import { STYLES, cleanStyle, fontHref, type StyleId } from "./styles";
 
 // Préférences du compte d'un membre : relog/prefs/{membre} (lisibles et
 // modifiables par lui seul). Une copie locale permet d'appliquer le style dès
@@ -40,11 +40,26 @@ const listeners = new Set<(p: Prefs) => void>();
 
 export const getPrefs = () => current;
 
+/** Police Google du style actif (aucune pour Cockpit et Holo verre). */
+function setStyleFont(id: StyleId) {
+  const href = fontHref(id);
+  let link = document.getElementById("kos-style-font") as HTMLLinkElement | null;
+  if (!href) return link?.remove();
+  if (!link) {
+    link = document.createElement("link");
+    link.id = "kos-style-font";
+    link.rel = "stylesheet";
+    document.head.appendChild(link);
+  }
+  if (link.href !== href) link.href = href;
+}
+
 /** Applique les préférences à la page (style, animations) et prévient les abonnés. */
 export function applyPrefs(p: Prefs) {
   current = p;
   const root = document.documentElement;
   root.dataset.kosTheme = p.theme;
+  setStyleFont(p.theme);
   root.dataset.motion = p.motion;
   try {
     localStorage.setItem(CACHE_KEY, JSON.stringify(p));

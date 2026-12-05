@@ -15,7 +15,8 @@ export interface Archive {
   raid: boolean;
 }
 
-export type Skin = "classic" | "techwear";
+/** auto = « Style du compte » : suit le style choisi dans Mon compte (Cockpit = Classique). */
+export type Skin = "auto" | "classic" | "techwear";
 
 export interface LiveState {
   text: string;

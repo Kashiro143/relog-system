@@ -19,7 +19,7 @@ export function renderTerminalPanel(container: HTMLElement, opts: { actorId: str
   const ACTOR_ID = opts.actorId;
   let archives: Record<string, Archive> = {};
   let queue: string[] = [];
-  let skin: Skin = "classic";
+  let skin: Skin = "auto";
   let isLooping = false;
   let isRunning = false;
   let current = -1;
@@ -36,6 +36,7 @@ export function renderTerminalPanel(container: HTMLElement, opts: { actorId: str
             <label class="check" title="Effet de glitch rouge"><input type="checkbox" id="term-quick-raid" /> Mode RAID</label>
             <label class="check push">Style
               <select id="term-skin">
+                <option value="auto">Style du compte</option>
                 <option value="classic">Classique</option>
                 <option value="techwear">Techwear</option>
               </select>

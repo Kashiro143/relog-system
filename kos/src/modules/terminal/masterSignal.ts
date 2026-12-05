@@ -5,7 +5,7 @@ import { watchMuted } from "../../relog/overlayControl";
 
 /** Panneau Master : Kashiro envoie un signal (texte libre ou archive) vers l'overlay d'un acteur choisi. */
 export function renderMasterSignalPanel(container: HTMLElement, actorId: string, from?: string): () => void {
-  let skin: Skin = "classic";
+  let skin: Skin = "auto";
 
   container.innerHTML = `
     <div class="panel" style="display:grid; gap:10px;">
@@ -16,6 +16,7 @@ export function renderMasterSignalPanel(container: HTMLElement, actorId: string,
         <label class="check"><input type="checkbox" id="ms-raid" /> Mode RAID</label>
         <label class="check push">Style
           <select id="ms-skin">
+            <option value="auto">Style du compte</option>
             <option value="classic">Classique</option>
             <option value="techwear">Techwear</option>
           </select>

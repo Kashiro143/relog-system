@@ -1,5 +1,7 @@
 import { watchLive } from "./data";
 import type { LiveState } from "./data";
+import { termSkinClass } from "./skin";
+import { OV_STYLE_EVENT } from "../../overlay/overlayStyle";
 
 const RAID_DURATION_MS = 12000;
 
@@ -52,6 +54,20 @@ const STYLE = `
 .kos-term-root.skin-techwear.raid .kos-term-box { border-left-color: #000; }
 .kos-term-root.skin-techwear.raid .kos-term-text,
 .kos-term-root.skin-techwear.raid .kos-term-meta { color: #000; font-weight: 700; }
+
+/* --- Skin OV : « Style du compte », couleurs et polices du style de l'overlay (ovStyles.css) --- */
+.kos-term-root.skin-ov { font: 500 24px/1.4 var(--ov-font, "Inter", "Segoe UI", sans-serif); color: var(--ov-text, #eef2ff); }
+.kos-term-root.skin-ov .kos-term-box {
+  position: absolute; bottom: 40px; left: 40px; max-width: 85%; padding: 14px 20px;
+  background: var(--ov-bg, rgba(3, 8, 50, 0.9)); border-left: 3px solid rgb(var(--ov-accent, 0, 212, 255));
+  border-radius: var(--ov-radius, 0); box-shadow: var(--ov-shadow, none);
+  opacity: 0; transform: translateY(10px); transition: opacity .3s, transform .3s;
+}
+.kos-term-root.skin-ov .kos-term-text { white-space: pre-wrap; }
+.kos-term-root.skin-ov .kos-term-box.visible { opacity: 1; transform: none; }
+.kos-term-root.skin-ov .kos-term-meta { margin-bottom: 6px; font: 700 12px/1.2 var(--ov-head, "Inter", "Segoe UI", sans-serif); letter-spacing: 3px; color: rgb(var(--ov-accent, 0, 212, 255)); }
+.kos-term-root.skin-ov.raid .kos-term-box { border-left-color: rgb(var(--ov-bad, 255, 84, 112)); animation: kos-term-shake 0.2s infinite; }
+.kos-term-root.skin-ov.raid .kos-term-meta { color: rgb(var(--ov-bad, 255, 84, 112)); }
 `;
 
 function injectStyleOnce() {
@@ -85,9 +101,16 @@ export function mountTerminalDisplay(root: HTMLElement, actorId: string) {
   let raidTimer: ReturnType<typeof setTimeout> | undefined;
   let runId = 0;
 
+  let skin: string | undefined;
+  const applySkin = () => {
+    root.classList.remove("skin-classic", "skin-techwear", "skin-ov");
+    root.classList.add(termSkinClass(skin, document.documentElement.dataset.ovStyle));
+  };
+  window.addEventListener(OV_STYLE_EVENT, applySkin);
+
   async function render(state: LiveState) {
-    root.classList.remove("skin-classic", "skin-techwear");
-    root.classList.add(`skin-${state.skin}`);
+    skin = state.skin;
+    applySkin();
 
     if (state.type === "RESET" || !state.text) {
       textEl.textContent = "";

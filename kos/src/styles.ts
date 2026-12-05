@@ -22,7 +22,7 @@ export const STYLES: StyleDef[] = [
   { id: "sobre", label: "Sobre", hint: "Laque sombre, filets dorés, sceau rouge. Posé et solennel.", light: false, fonts: "family=Shippori+Mincho:wght@500;700" },
   { id: "cloudy", label: "Cloudy", hint: "Blanc nacré et ciel pastel, doux et aérien.", light: true, fonts: "family=Quicksand:wght@400;600" },
   { id: "minimal", label: "Minimal", hint: "Blanc et noir, net, sans effet. Passe partout.", light: true, fonts: "family=Inter:wght@600;800" },
-  { id: "arcade", label: "Arcade rétro", hint: "Pixels, jaune et cyan, bords épais.", light: false, fonts: "family=Press+Start+2P" },
+  { id: "arcade", label: "Arcade rétro", hint: "Pixels, jaune et cyan, bords épais.", light: false, fonts: "family=Pixelify+Sans:wght@400;600;700&family=Press+Start+2P" },
   { id: "cozy", label: "Cozy", hint: "Pêche et crème, tout arrondi. Pour les streams chill.", light: true, fonts: "family=Fredoka:wght@500;600" },
 ];
 

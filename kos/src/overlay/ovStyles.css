@@ -139,10 +139,11 @@
   --ov-text: #fff;
   --ov-dim: #dccbff;
   --ov-strong: #00f0ff;
-  --ov-font: "Press Start 2P", "Consolas", monospace;
-  --ov-head: "Press Start 2P", "Consolas", monospace;
+  /* Press Start 2P n'a pas d'accents : seulement pour les chiffres. */
+  --ov-font: "Pixelify Sans", "Consolas", monospace;
+  --ov-head: "Pixelify Sans", "Consolas", monospace;
   --ov-num: "Press Start 2P", "Consolas", monospace;
-  --ov-res: "Press Start 2P", "Consolas", monospace;
+  --ov-res: "Pixelify Sans", "Consolas", monospace;
   --ov-radius: 0;
   --ov-shadow: 4px 4px 0 #ff2fa0;
   --ov-ok: 80, 255, 140;
@@ -173,3 +174,77 @@
 }
 
 /* ---------- Ornements propres à chaque style (ajoutés avec les panneaux) ---------- */
+
+/* Communs à tous les styles sauf Cockpit : le filet décalé et les barres /// sont propres à Cockpit. */
+:root[data-ov-style]:not([data-ov-style="cockpit"]) .cag .box::after { display: none; }
+:root[data-ov-style]:not([data-ov-style="cockpit"]) :is(.knet-ov, .cag) .hd i { width: auto; height: auto; background: none; font-style: normal; color: rgb(var(--ov-accent)); }
+:root[data-ov-style]:not([data-ov-style="cockpit"]) :is(.knet-ov, .cag) .hd i::before { content: var(--ov-glyph, ""); }
+:root[data-ov-style]:not([data-ov-style="cockpit"]) .kdir .win { position: relative; }
+:root[data-ov-style="terminal"] { --ov-glyph: "_"; }
+:root[data-ov-style="holo"] { --ov-glyph: "●"; }
+:root[data-ov-style="fantasy"] { --ov-glyph: "✦"; }
+:root[data-ov-style="sobre"] { --ov-glyph: "◆"; }
+:root[data-ov-style="cloudy"] { --ov-glyph: "☁"; }
+:root[data-ov-style="arcade"] { --ov-glyph: "▶"; }
+:root[data-ov-style="cozy"] { --ov-glyph: "♡"; }
+
+/* Styles clairs : lignes et cases visibles sur fond blanc. */
+:root:is([data-ov-style="cloudy"], [data-ov-style="minimal"], [data-ov-style="cozy"]) :is(.cag .opt, .cag .mood div, .cag .bar) { background: rgba(var(--ov-accent), 0.1); }
+:root:is([data-ov-style="cloudy"], [data-ov-style="minimal"], [data-ov-style="cozy"]) :is(.knet-ov, .kos-react, .kdir, .cag) em { text-shadow: none; }
+
+/* Terminal : lignes d'écran, lueur verte, invite « > » et curseur. */
+:root[data-ov-style="terminal"] :is(.kdir .win, .cag .box, .kos-react .note, .knet-ov .post) {
+  background-image: repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.28) 0 1px, transparent 1px 3px);
+  border: 1px solid rgba(61, 255, 176, 0.7);
+  text-shadow: 0 0 6px rgba(61, 255, 176, 0.55);
+}
+:root[data-ov-style="terminal"] .knet-ov .post { border-left: 2px dashed var(--c, #3dffb0); }
+:root[data-ov-style="terminal"] :is(.kdir, .knet-ov, .cag, .kos-react) { font-size-adjust: 0.56; }
+:root[data-ov-style="terminal"] .kdir .tx::before { content: "> "; }
+:root[data-ov-style="terminal"] .kdir .tx::after { content: "_"; animation: ov-blink 1s steps(1) infinite; }
+@keyframes ov-blink { 50% { opacity: 0; } }
+
+/* Holo verre : flou derrière les panneaux. */
+:root[data-ov-style="holo"] :is(.kdir .win, .cag .box, .kos-react .note, .knet-ov .post) { backdrop-filter: blur(12px); border: 1px solid rgba(160, 200, 255, 0.35); }
+:root[data-ov-style="holo"] .knet-ov .post { border-left: 3px solid var(--c, #7af0ff); }
+
+/* Fantasy : coins taillés en gemme, filet rose, titres espacés. */
+:root[data-ov-style="fantasy"] :is(.kdir .win, .cag .box, .kos-react .note) {
+  clip-path: polygon(10px 0, calc(100% - 10px) 0, 100% 10px, 100% calc(100% - 10px), calc(100% - 10px) 100%, 10px 100%, 0 calc(100% - 10px), 0 10px);
+  border: 1px solid rgba(214, 170, 90, 0.7);
+}
+:root[data-ov-style="fantasy"] .kdir .win::before { content: ""; position: absolute; left: 14px; right: 14px; top: 3px; height: 1px; background: linear-gradient(90deg, transparent, #ff4fd8, transparent); }
+:root[data-ov-style="fantasy"] .knet-ov .post { border-left: 2px solid #ff4fd8; border-right: 1px solid rgba(214, 170, 90, 0.5); }
+:root[data-ov-style="fantasy"] :is(.kdir .hd, .knet-ov .hd b, .cag .hd b) { letter-spacing: 3px; }
+:root[data-ov-style="fantasy"] .kdir .hd b { text-shadow: 0 0 8px #ff4fd8; color: #ff9be9; }
+
+/* Sobre : filets dorés en haut et en bas seulement, sceau rouge, lettres espacées. */
+:root[data-ov-style="sobre"] :is(.kdir .win, .cag .box, .kos-react .note) { border-width: 1px 0; border-style: solid; border-color: #b89a5e; }
+:root[data-ov-style="sobre"] .kdir .win { padding-right: 46px; }
+:root[data-ov-style="sobre"] .kdir .win::after { content: "令"; position: absolute; right: 12px; bottom: 10px; width: 26px; height: 26px; display: grid; place-items: center; font: 500 15px var(--ov-font); color: #f1e8d8; background: #b0302a; border-radius: 3px; }
+:root[data-ov-style="sobre"] .knet-ov .post { border-left: 2px solid #b0302a; }
+:root[data-ov-style="sobre"] :is(.kdir .hd, .kos-react .note::before) { letter-spacing: 5px; }
+:root[data-ov-style="sobre"] :is(.knet-ov .hd b, .cag .hd b) { letter-spacing: 6px; border-bottom: 1px solid #b89a5e; }
+
+/* Cloudy : nacré, flou doux. */
+:root[data-ov-style="cloudy"] :is(.kdir .win, .cag .box, .kos-react .note, .knet-ov .post) { backdrop-filter: blur(8px); border-color: transparent; }
+:root[data-ov-style="cloudy"] .knet-ov .post { border-left: 3px solid var(--c, #8b8fd6); }
+
+/* Arcade rétro : bords épais, ombre décalée, majuscules. */
+:root[data-ov-style="arcade"] :is(.kdir .win, .cag .box, .kos-react .note) { border: 3px solid #ffe14f; }
+:root[data-ov-style="arcade"] .kos-react .note { border-color: #ff2fa0; }
+:root[data-ov-style="arcade"] .knet-ov .post { border: 2px solid #00f0ff; box-shadow: none; }
+:root[data-ov-style="arcade"] :is(.kdir .hd, .knet-ov .hd b, .cag .hd b, .kos-react .note::before) { text-transform: uppercase; }
+
+/* Cozy : bord pêche et ombre « bouton ». */
+:root[data-ov-style="cozy"] :is(.kdir .win, .cag .box, .kos-react .note) { border: 3px solid #e7a98f; }
+:root[data-ov-style="cozy"] .knet-ov .post { border: 2px solid #f0c3ad; border-left: 3px solid var(--c, #e7a98f); box-shadow: none; }
+
+/* Directives : le bord garde la couleur de l'état (réussi, raté, règle) dans tous les styles. */
+:root:is([data-ov-style="terminal"], [data-ov-style="fantasy"], [data-ov-style="sobre"], [data-ov-style="arcade"], [data-ov-style="cozy"]) .kdir .win:is(.won, .lost, .no, .rules) { border-color: rgba(var(--k), 0.85); }
+:root[data-ov-style="fantasy"] .kdir .tx { font-family: var(--ov-res); }
+/* Styles clairs : les couleurs de pseudo (souvent claires) sont foncées pour rester lisibles sur blanc. */
+:root:is([data-ov-style="cloudy"], [data-ov-style="minimal"], [data-ov-style="cozy"]) .knet-ov .meta .u { color: color-mix(in srgb, var(--uc, #333) 50%, #1d1d2b); }
+/* Arcade : Press Start 2P (sans accents) réservée aux chiffres. */
+:root[data-ov-style="arcade"] :is(.cag .meta, .cag .big, .cag .idle, .cag .mood div, .knet-ov .hd span, .knet-ov .tr, .knet-ov .meta .souche, .kos-gif-tag) { font-family: var(--ov-font); }
+:root[data-ov-style="arcade"] .cag .meta .t { font-family: var(--ov-num); }

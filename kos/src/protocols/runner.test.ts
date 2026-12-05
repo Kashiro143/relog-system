@@ -106,3 +106,15 @@ test("tout couper pendant une attente dans un répéter", async () => {
   assert.equal(r, "cancelled");
   assert.ok(!rt.calls.includes("scene x wait"));
 });
+
+test("boucle qui s'emballe : rend la main au navigateur régulièrement", async () => {
+  let inner: Block = { type: "var", name: "x", op: "add", value: "1" };
+  for (let i = 0; i < 4; i++) inner = { type: "repeat", times: "100", blocks: [inner] };
+  const rt = makeRt({});
+  let yields = 0;
+  rt.yieldNow = async () => {
+    yields++;
+  };
+  await runRecipe([inner], rt);
+  assert.ok(yields >= MAX_BLOCKS / 50 - 1, `yields=${yields}`);
+});

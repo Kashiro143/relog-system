@@ -22,7 +22,12 @@ export interface Runtime {
   now(): number;
   rng(): number;
   log(kind: "info" | "error", text: string): void;
+  /** Rend la main au navigateur (appelé tous les YIELD_EVERY blocs). */
+  yieldNow?(): Promise<void>;
 }
+
+/** Une boucle de blocs instantanés ne doit pas geler la page. */
+export const YIELD_EVERY = 50;
 
 export type RunResult = "done" | "stopped" | "cancelled" | "limit";
 
@@ -40,7 +45,8 @@ export async function runRecipe(blocks: Block[], rt: Runtime): Promise<RunResult
   async function runList(list: Block[]): Promise<RunResult | null> {
     for (const b of list) {
       if (rt.cancelled()) return "cancelled";
-      if (++count > MAX_BLOCKS) {
+      if (++count % YIELD_EVERY === 0) await rt.yieldNow?.();
+      if (count > MAX_BLOCKS) {
         rt.log("error", "Recette arrêtée : trop de blocs (boucle ?).");
         return "limit";
       }

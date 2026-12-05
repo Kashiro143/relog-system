@@ -163,15 +163,16 @@ export class ProtocolEngine {
       message: job.message,
       vars: Object.fromEntries(Object.entries(this.vars).map(([k, v]) => [k, v.value])),
       setVar: (name, value) => {
-        const exists = !!this.vars[name];
+        if (!this.pendingVars.has(name)) this.pendingVars.set(name, { value, exists: !!this.vars[name] });
+        else this.pendingVars.get(name)!.value = value;
         this.vars[name] = { ...(this.vars[name] ?? { initial: 0, persist: false }), value };
-        setVarValue(this.actor, name, value, exists).catch(() => this.log("error", `Variable « ${name} » non enregistrée.`));
+        this.varTimer ??= setTimeout(() => this.flushVars(), 250);
       },
       playScene: async (id, wait) => {
         const s = scenes[id];
         if (!s) return "missing";
         const st = ++this.sceneToken;
-        const p = this.playTimeline(this.buildTimeline(s.timeline, job, rt.vars), job, token, st);
+        const p = this.playTimeline(this.buildTimeline(s.timeline, job, rt.vars), job, token, st).catch((e) => this.log("error", `Scène « ${s.name} » : ${(e as Error).message}`));
         if (wait) {
           await p;
           background = null;
@@ -184,10 +185,28 @@ export class ProtocolEngine {
       now: () => Date.now(),
       rng: () => Math.random(),
       log: (kind, text) => this.log(kind, text),
+      yieldNow: () => sleep(0),
     };
     const r = await runRecipe(recipe, rt);
+    this.flushVars();
     if (background) await background;
     return r;
+  }
+
+  /** Variables changées par les recettes : écrites ensemble (une boucle ne fait pas 10 000 écritures). */
+  private pendingVars = new Map<string, { value: number | string; exists: boolean }>();
+  private varTimer: ReturnType<typeof setTimeout> | undefined;
+  private flushVars() {
+    clearTimeout(this.varTimer);
+    this.varTimer = undefined;
+    for (const [name, { value, exists }] of this.pendingVars) {
+      if (typeof value === "number" && !Number.isFinite(value)) {
+        this.log("error", `Variable « ${name} » : nombre trop grand, non enregistrée.`);
+        continue;
+      }
+      setVarValue(this.actor, name, value, exists).catch(() => this.log("error", `Variable « ${name} » non enregistrée.`));
+    }
+    this.pendingVars.clear();
   }
 
   /** Copie de la timeline avec les textes remplis ({pseudo}, {message}, {var:…}). */
@@ -219,22 +238,22 @@ export class ProtocolEngine {
       await this.sleepWhile(Math.max(0, a.t - cur), alive);
       cur = a.t;
       if (!alive()) return;
-      await this.runAction(a, job, token);
+      await this.runAction(a, job, token, alive);
     }
     await this.sleepWhile(Math.max(0, tl.length - cur) + 300, alive);
     if (alive()) await remove(this.stageRef).catch(() => {});
   }
 
   /** Action d'une timeline : « parler » et « son en attendant » suspendent la scène. */
-  private async runAction(a: TlAction, job: Job, token: number) {
-    if (a.type === "speak") return this.speakAction(a, job, token);
+  private async runAction(a: TlAction, job: Job, token: number, alive: () => boolean) {
+    if (a.type === "speak") return this.speakAction(a, job, token, alive);
     if (a.type === "smoke") return;
     if (a.type === "sound" && a.wait && a.sound) {
       const vol = a.volume * this.settings.volume;
       await update(this.stageRef, { hold: true, seg: { from: a.t, at: serverTimestamp() } }).catch(() => {});
       const r = await playSound(a.sound, vol);
       if (r !== "ok") this.soundError(a.name, r);
-      if (token === this.runToken) await update(this.stageRef, { hold: false, seg: { from: a.t, at: serverTimestamp() } }).catch(() => {});
+      if (alive()) await update(this.stageRef, { hold: false, seg: { from: a.t, at: serverTimestamp() } }).catch(() => {});
       return;
     }
     return this.runPlainAction(a, job, token);
@@ -284,12 +303,13 @@ export class ProtocolEngine {
     this.log("error", r === "missing" ? `Son « ${name} » introuvable dans ce navigateur : réimporte-le.` : `Son « ${name} » illisible.`);
   }
 
-  private async speakAction(a: Extract<TlAction, { type: "speak" }>, job: Job, token: number) {
+  private async speakAction(a: Extract<TlAction, { type: "speak" }>, job: Job, token: number, alive: () => boolean) {
     const text = a.text.trim();
     if (!text) return;
     await update(this.stageRef, { hold: true, seg: { from: a.t, at: serverTimestamp() }, text: text.slice(0, 500), who: job.user.slice(0, 40), caption: a.caption }).catch(() => {});
     await this.say(text, a, token);
-    if (token === this.runToken) await update(this.stageRef, { hold: false, seg: { from: a.t, at: serverTimestamp() } }).catch(() => {});
+    // Scène remplacée entre-temps : ne pas toucher à la mise en scène de la suivante.
+    if (alive()) await update(this.stageRef, { hold: false, seg: { from: a.t, at: serverTimestamp() } }).catch(() => {});
   }
 
   /** Lit le texte et attend la fin réelle de la voix (avec une limite de sécurité). */

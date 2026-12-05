@@ -12,6 +12,7 @@ import { watchRooms, type RoomMeta } from "../relog/room";
 import { SOURCE_LABELS, sourceOf, watchParties, watchVideo, type PartyMeta, type RoomVideo } from "../relog/watch";
 import type { Unsubscribe } from "firebase/database";
 import { CATALOG } from "../tools";
+import { watchMyTools, type MyTools } from "../toolsLive";
 import { TOOLS, allowed, groupAllows, memberOverride, setGroupAccess, setMemberAccess, watchAccess, type AccessKind, type AccessMap } from "../access";
 import { appUrl } from "../appUrl";
 import { REACTIONS, saveReactionSettings, testReaction, watchReactionSettings, type ReactionSettings } from "../reactions/reactions";
@@ -135,10 +136,13 @@ function renderMyTeam() {
   }
 }
 
-/** Raccourcis vers les outils ouverts au membre. */
+/** Outils allumés de la personne connectée (tout tant que ce n'est pas chargé). */
+let tools: MyTools = { state: () => "on", active: () => true };
+
+/** Raccourcis vers les outils allumés (Réactions se règle ici même, plus bas). */
 function renderQuick() {
   const box = $("quick");
-  const links: [string, string][] = CATALOG.filter((t) => allowed(access, me, "tools", t.id, owner)).map((t) => [t.href, `${t.icon} ${t.label}`]);
+  const links: [string, string][] = CATALOG.filter((t) => t.id !== "reactions" && tools.active(t.id)).map((t) => [t.href, `${t.icon} ${t.label}`]);
   links.push(["obs.html", "🧩 Installer OBS"]);
   const key = links.map((l) => l[0]).join("|");
   if (box.dataset.key === key) return;
@@ -361,7 +365,12 @@ const RX_OPTS: { key: keyof Omit<ReactionSettings, "test">; label: string; hint:
 ];
 
 if (me) {
-  $("rx-panel").hidden = false;
+  // Le panneau Réactions n'apparaît que si l'outil est allumé.
+  watchMyTools(member, (t) => {
+    tools = t;
+    $("rx-panel").hidden = !t.active("reactions");
+    renderQuick();
+  });
   $("rx-help").innerHTML = REACTIONS.map((r) => `<li>${r.emoji} <code>${r.commands[0]}</code>${r.commands.length > 1 ? ` (ou ${r.commands.slice(1).map((c) => `<code>${c}</code>`).join(", ")})` : ""} · ajoute <code>anon</code> pour rester anonyme</li>`).join("");
   $("rx-test").innerHTML = REACTIONS.map((r) => `<button class="btn-sm" data-rx="${r.id}" title="Tester « ${r.label} » sur ton overlay">${r.emoji}</button>`).join("");
   $("rx-test").querySelectorAll<HTMLButtonElement>("[data-rx]").forEach((b) => (b.onclick = () => testReaction(me, b.dataset.rx!).catch(() => {})));

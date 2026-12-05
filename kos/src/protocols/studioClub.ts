@@ -204,9 +204,10 @@ async function programScene(obs: ObsClient): Promise<string> {
 function obsFields(l: Layer, ctx: ClubCtx, done: () => void): HTMLElement[] {
   const o = l.obs!;
   const f: FieldContext = { ...ctx.field, onChange: () => ctx.changed() };
-  const take = async () => {
+  /** Lit la taille (et la pose) actuelle de la source dans OBS ; null si introuvable. */
+  const read = async () => {
     const obs = ctx.obs();
-    if (!obs?.connected) return ctx.feedback("Connecte OBS sur la page Protocoles.");
+    if (!obs?.connected || !o.source) return null;
     try {
       const sceneName = o.scene || (await programScene(obs));
       const { sceneItemId } = await obs.request<{ sceneItemId: number }>("GetSceneItemId", { sceneName, sourceName: o.source });
@@ -218,17 +219,34 @@ function obsFields(l: Layer, ctx: ClubCtx, done: () => void): HTMLElement[] {
         l.width = Math.round(w);
         l.ratio = studioHeightOf(x, c) / w || l.ratio;
       }
-      upsertKey(l, ctx.t(), { ...poseOfObs(x, c), opacity: 1 });
-      ctx.feedback("Place actuelle reprise ✓");
-      done();
+      return poseOfObs(x, c);
     } catch {
-      ctx.feedback(`Source « ${o.source} » introuvable dans OBS.`);
+      return null;
     }
+  };
+  const take = async () => {
+    if (!ctx.obs()?.connected) return ctx.feedback("Connecte OBS sur la page Protocoles.");
+    const pose = await read();
+    if (!pose) return ctx.feedback(`Source « ${o.source} » introuvable dans OBS.`);
+    upsertKey(l, ctx.t(), { ...pose, opacity: 1 });
+    ctx.feedback("Place actuelle reprise ✓");
+    done();
+  };
+  // Source choisie : sa vraie taille est lue tout de suite (sinon OBS la redimensionnerait).
+  let sizeTimer: ReturnType<typeof setTimeout> | undefined;
+  const readSizeSoon = () => {
+    clearTimeout(sizeTimer);
+    sizeTimer = setTimeout(async () => {
+      if (await read()) {
+        ctx.feedback(`Taille de « ${o.source} » lue dans OBS ✓`);
+        done();
+      }
+    }, 700);
   };
   return [
     h3("Source OBS"),
-    suggest("Scène (vide = scène en direct)", o.scene, (v) => (o.scene = v.slice(0, 200)), () => obsScenes(ctx.obs()!), f),
-    suggest("Source", o.source, (v) => (o.source = v.slice(0, 200)), async () => obsSceneSources(ctx.obs()!, o.scene || (await programScene(ctx.obs()!))), f),
+    suggest("Scène (vide = scène en direct)", o.scene, (v) => ((o.scene = v.slice(0, 200)), readSizeSoon()), () => obsScenes(ctx.obs()!), f),
+    suggest("Source", o.source, (v) => ((o.source = v.slice(0, 200)), readSizeSoon()), async () => obsSceneSources(ctx.obs()!, o.scene || (await programScene(ctx.obs()!))), f),
     button("📍 Prendre la place actuelle dans OBS", () => void take(), "Lit la taille et la position de la source dans OBS"),
     check("garder la nouvelle place à la fin", o.keep, (v) => ((o.keep = v), done())),
     hint("Le cadre pointillé montre la source. L'opacité n'est pas envoyée à OBS. À la fin de la scène, la source revient à sa place."),

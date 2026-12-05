@@ -74,7 +74,7 @@ const STYLE = `
 .studio .st-act.on { outline: 1px solid #fff; }
 .studio .st-act.smoke { overflow: hidden; text-overflow: ellipsis; box-sizing: border-box; min-width: 18px; }
 .studio .st-res { position: absolute; right: 0; top: 0; bottom: 0; width: 7px; cursor: ew-resize; background: rgba(255, 255, 255, 0.35); }
-.studio .st-zone { position: absolute; z-index: 700; border: 3px dashed #c4cdf3; background: rgba(196, 205, 243, 0.08); pointer-events: auto; cursor: move; box-sizing: border-box; }
+.studio .st-zone { position: absolute; z-index: 45000; border: 3px dashed #c4cdf3; background: rgba(196, 205, 243, 0.08); pointer-events: auto; cursor: move; box-sizing: border-box; }
 .studio .st-zone::before { content: "zone du fumigène"; position: absolute; left: 6px; top: 4px; font: 600 22px var(--font-ui, sans-serif); color: #c4cdf3; }
 .studio .st-zone i { position: absolute; right: -10px; bottom: -10px; width: 20px; height: 20px; background: #c4cdf3; cursor: nwse-resize; }
 .studio .st-avs { display: grid; gap: 2px; max-height: 140px; overflow-y: auto; padding: 4px; background: var(--panel-bg-alt); }

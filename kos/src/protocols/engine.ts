@@ -287,7 +287,8 @@ export class ProtocolEngine {
     await this.sleepWhile(Math.max(0, tl.length - cur) + 300, alive);
     if (alive()) {
       await remove(this.stageRef).catch(() => {});
-      await this.animator.restore();
+      // Une nouvelle scène a pu démarrer pendant l'effacement : ne pas couper son OBS.
+      if (alive()) await this.animator.restore();
     }
   }
 
@@ -406,7 +407,8 @@ export class ProtocolEngine {
     speechSynthesis.cancel();
     stopAllSounds();
     remove(this.stageRef).catch(() => {});
-    this.animator.restore().catch(() => {});
+    // Tout couper : tout revient à sa place, même les sources « garder ».
+    this.animator.restore(true).catch(() => {});
     this.emitQueue();
     this.log("info", "■ Tout coupé : file vidée, avatar retiré.");
   }

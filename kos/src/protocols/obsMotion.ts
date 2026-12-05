@@ -64,6 +64,14 @@ export class ObsAnimator {
   private token = 0;
   private busy = false;
   private win = { start: -1, frames: 0, slowRuns: 0, told: false };
+  /** start / restore / restorePending passent l'un après l'autre (sinon une remise en cours peut effacer l'original d'une nouvelle scène). */
+  private ops: Promise<unknown> = Promise.resolve();
+
+  private serial<T>(fn: () => Promise<T>): Promise<T> {
+    const p = this.ops.then(fn, fn);
+    this.ops = p.catch(() => {});
+    return p;
+  }
 
   private deps: AnimatorDeps;
 
@@ -72,9 +80,14 @@ export class ObsAnimator {
     this.load();
   }
 
-  async start(tl: Timeline, clock: MotionClock): Promise<void> {
+  start(tl: Timeline, clock: MotionClock): Promise<void> {
     this.stop();
     const token = ++this.token;
+    return this.serial(() => this.doStart(tl, clock, token));
+  }
+
+  private async doStart(tl: Timeline, clock: MotionClock, token: number): Promise<void> {
+    if (token !== this.token) return;
     this.targets = [];
     this.tl = tl;
     this.clock = clock;
@@ -175,26 +188,31 @@ export class ObsAnimator {
     }
   }
 
-  /** Fin de scène ou « Tout couper » : remet les cibles (sauf « garder »). */
-  async restore(): Promise<void> {
+  /** Fin de scène : remet les cibles (sauf « garder »). all : « Tout couper », tout est remis. */
+  restore(all = false): Promise<void> {
     this.stop();
     this.token++;
-    for (const x of this.targets) if (x.keep) this.pending.delete(x.key);
+    const targets = this.targets;
     this.targets = [];
-    this.save();
-    const obs = this.deps.obs();
-    if (obs) await this.restoreKeys(obs, [...this.pending.keys()]);
+    return this.serial(async () => {
+      if (!all) for (const x of targets) if (x.keep) this.pending.delete(x.key);
+      this.save();
+      const obs = this.deps.obs();
+      if (obs) await this.restoreKeys(obs, [...this.pending.keys()]);
+    });
   }
 
   /** Au démarrage ou à la reconnexion OBS : remet ce qui était resté en attente. */
-  async restorePending(): Promise<void> {
-    this.load();
-    const obs = this.deps.obs();
-    if (!obs) return;
-    await this.restoreKeys(
-      obs,
-      [...this.pending.keys()].filter((k) => !this.targets.some((x) => x.key === k)),
-    );
+  restorePending(): Promise<void> {
+    return this.serial(async () => {
+      this.load();
+      const obs = this.deps.obs();
+      if (!obs) return;
+      await this.restoreKeys(
+        obs,
+        [...this.pending.keys()].filter((k) => !this.targets.some((x) => x.key === k)),
+      );
+    });
   }
 
   /** Arrête la cadence sans rien remettre. */

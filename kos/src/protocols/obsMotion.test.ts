@@ -10,11 +10,12 @@ function fakeObs(o: { program?: string; items?: Record<string, number> } = {}) {
   const reqs: Req[] = [];
   const xf = new Map<number, any>();
   const items = o.items ?? { "Live|Vtuber": 1, "Live|Autre": 2, "Live|K-OS Club": 3 };
-  const state = { program: o.program ?? "Live", fail: false };
+  const state = { program: o.program ?? "Live", fail: false, delay: 0 };
   const port: ObsPort = {
     async request(type: string, data?: any) {
       reqs.push({ type, data });
       if (state.fail) throw new Error("parti");
+      if (state.delay && type === "SetSceneItemTransform") await new Promise((r) => setTimeout(r, state.delay));
       switch (type) {
         case "GetVideoSettings":
           return { baseWidth: 1920, baseHeight: 1080 } as any;
@@ -187,4 +188,31 @@ test("source introuvable : nommée dans le journal", async () => {
   const a = s.make();
   await a.start(obsTl("Fantôme"), s.clock);
   assert.ok(s.logs.some((l) => l.includes("Fantôme") && l.includes("Live")), s.logs.join(" | "));
+});
+
+test("Tout couper puis scène tout de suite : l'original n'est pas perdu", async () => {
+  const s = setup();
+  const a = s.make();
+  await a.start(obsTl(), s.clock);
+  s.set({ t: 1000 });
+  await a.frame();
+  s.obs.state.delay = 5;
+  const cut = a.restore(); // pas attendu, comme stopAll
+  await a.start(obsTl(), s.clock);
+  await cut;
+  s.set({ t: 1000 });
+  await a.frame();
+  await a.restore();
+  assert.equal(s.obs.xf.get(1).positionX, 100);
+  assert.equal(s.store.getItem("k"), null);
+});
+
+test("Tout couper remet aussi les sources « garder »", async () => {
+  const s = setup();
+  const a = s.make();
+  await a.start(obsTl("Vtuber", true), s.clock);
+  s.set({ t: 500 });
+  await a.frame();
+  await a.restore(true);
+  assert.equal(s.obs.xf.get(1).positionX, 100);
 });

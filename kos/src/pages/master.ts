@@ -11,6 +11,7 @@ import { panic, unmute } from "../relog/overlayControl";
 import { watchRooms, type RoomMeta } from "../relog/room";
 import { SOURCE_LABELS, sourceOf, watchParties, watchVideo, type PartyMeta, type RoomVideo } from "../relog/watch";
 import type { Unsubscribe } from "firebase/database";
+import { CATALOG } from "../tools";
 import { TOOLS, allowed, groupAllows, memberOverride, setGroupAccess, setMemberAccess, watchAccess, type AccessKind, type AccessMap } from "../access";
 import { appUrl } from "../appUrl";
 import { REACTIONS, saveReactionSettings, testReaction, watchReactionSettings, type ReactionSettings } from "../reactions/reactions";
@@ -137,9 +138,8 @@ function renderMyTeam() {
 /** Raccourcis vers les outils ouverts au membre. */
 function renderQuick() {
   const box = $("quick");
-  const links: [string, string][] = TOOLS.filter((t) => allowed(access, me, "tools", t.id, owner)).map((t) => [`${t.pages[0]}.html`, `${t.icon} ${t.label}`]);
+  const links: [string, string][] = CATALOG.filter((t) => allowed(access, me, "tools", t.id, owner)).map((t) => [t.href, `${t.icon} ${t.label}`]);
   links.push(["obs.html", "🧩 Installer OBS"]);
-  if (owner) links.push(["starting-soon/controller.html", "⏳ Starting soon"]);
   const key = links.map((l) => l[0]).join("|");
   if (box.dataset.key === key) return;
   box.dataset.key = key;

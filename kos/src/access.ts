@@ -1,5 +1,6 @@
 import { ref, onValue, set, remove, type Unsubscribe } from "firebase/database";
 import { db } from "./firebase";
+import { CATALOG, toolOfPage } from "./tools";
 
 // Accès des membres aux modules (PokeMMO…) et aux outils du K-OS.
 // registry/access = {
@@ -18,23 +19,10 @@ export interface AccessMap {
   owner?: string;
 }
 
-/** Outils que le propriétaire peut ouvrir ou fermer. `page` = nom du fichier HTML. */
-export const TOOLS: { id: string; label: string; icon: string; pages: string[] }[] = [
-  { id: "gif", label: "GIF", icon: "💬", pages: ["relog"] },
-  { id: "room", label: "Salons", icon: "🎨", pages: ["room"] },
-  { id: "watch", label: "Watch-party", icon: "📺", pages: ["watch"] },
-  { id: "knet", label: "K-NET", icon: "📡", pages: ["knet"] },
-  { id: "bureau", label: "Bureau", icon: "🖥", pages: ["bureau"] },
-  { id: "protocoles", label: "Protocoles", icon: "⚙", pages: ["protocoles"] },
-  { id: "console", label: "Console agent", icon: "🛰", pages: ["console"] },
-  { id: "directives", label: "Directives", icon: "📜", pages: ["directives"] },
-  { id: "terminal", label: "Terminal", icon: "💻", pages: ["kashiro-terminal"] },
-  { id: "disposition", label: "Disposition", icon: "🧭", pages: ["disposition"] },
-];
+/** Outils que le propriétaire peut ouvrir ou fermer : ceux du catalogue (tools.ts). */
+export const TOOLS: { id: string; label: string; icon: string; pages: string[] }[] = CATALOG.map(({ id, label, icon, pages }) => ({ id, label, icon, pages }));
 
-export function toolOfPage(page: string) {
-  return TOOLS.find((t) => t.pages.includes(page));
-}
+export { toolOfPage };
 
 export function watchAccess(cb: (a: AccessMap) => void): Unsubscribe {
   return onValue(ref(db, "registry/access"), (s) => cb((s.val() as AccessMap) ?? {}));

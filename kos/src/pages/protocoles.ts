@@ -11,6 +11,7 @@ import { cleanVarName, migrateProtocol, sceneIdsUsed, toNumber, type Scene, type
 import { mountRecipe } from "../protocols/recipeView";
 import { deleteScene, deleteVar, newSceneId, saveScene, saveVar, watchScenes, watchVars } from "../protocols/scenes";
 import { openStudio } from "../protocols/studio";
+import { CLUB_DEVANT, CLUB_FOND, checkClub, ensureClub } from "../obs/club";
 import { ObsClient } from "../obs/obsClient";
 import type { FieldContext } from "../protocols/actionFields";
 import { addSound, deleteSound, listSounds, playSound, type SoundMeta } from "../protocols/sounds";
@@ -218,6 +219,7 @@ $("obs-form").addEventListener("submit", async (e) => {
     log({ at: Date.now(), kind: "info", text: "OBS connecté : les actions OBS sont actives." });
     // Sources restées déplacées (page fermée ou OBS coupé en pleine scène) : remises à leur place.
     void engine.restorePendingObs();
+    void fillClubSources();
   } catch (err) {
     obsStatus("OBS : échec", "bad");
     log({ at: Date.now(), kind: "error", text: (err as Error).message });
@@ -226,6 +228,62 @@ $("obs-form").addEventListener("submit", async (e) => {
   }
 });
 engine.onSlow = () => obsStatus("OBS : moteur ralenti", "warn");
+
+// ---------- Scène « K-OS Club » ----------
+const CLUB_VTUBER_KEY = "kos.club.vtuber";
+function clubFb(kind: "ok" | "err", text: string) {
+  fb("club-fb", kind, text);
+}
+async function fillClubSources() {
+  const sel = $<HTMLSelectElement>("club-vtuber");
+  if (!obs.connected) return;
+  try {
+    const { inputs } = await obs.request<{ inputs: { inputName: string }[] }>("GetInputList");
+    let saved = "";
+    try {
+      saved = localStorage.getItem(CLUB_VTUBER_KEY) ?? "";
+    } catch {}
+    const names = inputs.map((i) => i.inputName).filter((n) => n !== CLUB_FOND && n !== CLUB_DEVANT);
+    sel.replaceChildren(new Option("— choisis ta source vtuber —", ""), ...names.map((n) => new Option(n, n)));
+    if (names.includes(saved)) sel.value = saved;
+    await showClubState();
+  } catch {
+    /* OBS occupé : on réessaiera au prochain clic */
+  }
+}
+async function showClubState() {
+  const c = await checkClub(obs, me, $<HTMLSelectElement>("club-vtuber").value);
+  const mark = (ok: boolean, label: string) => `${ok ? "✓" : "✗"} ${label}`;
+  $("club-state").textContent = c.scene
+    ? `Club : ${[mark(c.fond, "fond"), mark(c.vtuber, "vtuber"), mark(c.devant, "devant")].join(" · ")}. Ajoute la scène « K-OS Club » en plein écran dans ta scène de stream.`
+    : "Pas encore de scène « K-OS Club » dans OBS.";
+}
+$("club-vtuber").addEventListener("change", () => {
+  try {
+    localStorage.setItem(CLUB_VTUBER_KEY, $<HTMLSelectElement>("club-vtuber").value);
+  } catch {}
+  if (obs.connected) void showClubState().catch(() => {});
+});
+$("club-check").addEventListener("click", async () => {
+  if (!obs.connected) return clubFb("err", "Connecte OBS d'abord.");
+  await fillClubSources();
+});
+$("club-create").addEventListener("click", async () => {
+  if (!obs.connected) return clubFb("err", "Connecte OBS d'abord.");
+  const vtuber = $<HTMLSelectElement>("club-vtuber").value;
+  if (!vtuber) return clubFb("err", "Choisis d'abord la source de ton vtuber.");
+  const btn = $<HTMLButtonElement>("club-create");
+  btn.disabled = true;
+  try {
+    const steps = await ensureClub(obs, me, vtuber);
+    clubFb("ok", steps.length ? steps.join(" ") : "Le Club était déjà complet.");
+    await showClubState();
+  } catch (e) {
+    clubFb("err", `OBS a refusé : ${(e as Error).message}`);
+  } finally {
+    btn.disabled = false;
+  }
+});
 obs.onClose = () => {
   $("obs-connect").textContent = "Connecter OBS";
   obsStatus("OBS : coupé", "bad");

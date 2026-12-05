@@ -2,8 +2,10 @@ import "../theme.css";
 import { requireMember, blockPage } from "../auth";
 import { appUrl } from "../appUrl";
 import { layoutRects, LAYOUTS, type LayoutId } from "../desk/model";
-import { BLOCKS, PROFILES, H, W, blockDef, clampPos, posOf, resetBlock, resetProfile, saveBlock, watchLayout, type BlockPos, type Layout } from "../layout/layout";
+import { BLOCKS as ALL_BLOCKS, PROFILES, H, W, blockDef, clampPos, posOf, resetBlock, resetProfile, saveBlock, watchLayout, type BlockPos, type Layout } from "../layout/layout";
 import type { Unsubscribe } from "firebase/database";
+import { toolOfBlock } from "../tools";
+import { watchMyTools } from "../toolsLive";
 
 const member = await requireMember();
 const me = member.actorId;
@@ -22,6 +24,8 @@ const GRID = 8;
 let profile = new URLSearchParams(location.search).get("disp") ?? "principal";
 let ghost: LayoutId | "" = "";
 let layout: Layout = {};
+/** Blocs des outils allumés seulement (les autres ne s'affichent pas sur l'overlay). */
+let BLOCKS = ALL_BLOCKS;
 let selected = BLOCKS[0].id;
 let dragging = false;
 let stop: Unsubscribe | null = null;
@@ -69,13 +73,6 @@ function setProfile(p: string) {
   if ($<HTMLInputElement>("live").checked) preview.src = overlayUrl(p, true);
   const info = PROFILES.find((x) => x.id === p);
   $("profile-hint").textContent = info?.hint ?? "";
-  $<HTMLInputElement>("url").value = overlayUrl(p);
-  $("url-hint").textContent =
-    p === "principal"
-      ? "C'est l'adresse habituelle de ta source « K-OS · Re:log » : l'installateur OBS la met déjà."
-      : p === "bureau"
-        ? "Rien à changer dans OBS : ta source Re:log passe toute seule sur cette disposition quand la source Bureau est à l'écran."
-        : `Pour que cette disposition s'applique, la source Re:log de la scène doit avoir « disp=${p} » dans son adresse.`;
 }
 
 function renderBars() {
@@ -313,11 +310,13 @@ document.addEventListener("keydown", (e) => {
 });
 
 $("reset-all").addEventListener("click", () => resetProfile(me, profile));
-$("url-copy").addEventListener("click", async (e) => {
-  const b = e.currentTarget as HTMLButtonElement;
-  await navigator.clipboard.writeText($<HTMLInputElement>("url").value);
-  b.textContent = "✓";
-  setTimeout(() => (b.textContent = "Copier"), 1500);
+watchMyTools(member, (tools) => {
+  BLOCKS = ALL_BLOCKS.filter((b) => {
+    const t = toolOfBlock(b.id);
+    return !t || tools.active(t.id);
+  });
+  if (BLOCKS.length && !BLOCKS.some((b) => b.id === selected)) selected = BLOCKS[0].id;
+  render();
 });
 
 setProfile(PROFILES.some((p) => p.id === profile) ? profile : "principal");

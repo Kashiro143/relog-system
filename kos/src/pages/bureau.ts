@@ -78,19 +78,6 @@ const fit = () => (frame.style.transform = `scale(${$("preview").clientWidth / W
 new ResizeObserver(fit).observe($("preview"));
 fit();
 
-$<HTMLInputElement>("desk-link").value = deskUrl(me);
-$("desk-copy").addEventListener("click", async () => {
-  const btn = $("desk-copy");
-  try {
-    await navigator.clipboard.writeText(deskUrl(me));
-    btn.textContent = "Copié ✓";
-  } catch {
-    $<HTMLInputElement>("desk-link").select();
-    btn.textContent = "Ctrl+C";
-  }
-  setTimeout(() => (btn.textContent = "Copier"), 1500);
-});
-
 // ---------- Réglages ----------
 
 function seg(id: string, value: string, onPick: (v: string) => void) {

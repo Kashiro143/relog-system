@@ -9,6 +9,8 @@ import { mountConsoleDisplay } from "../console/consoleDisplay";
 import { mountDirectivesDisplay } from "../directives/directivesDisplay";
 import { mountLayout } from "../layout/layout";
 import { mountReactionsDisplay } from "../reactions/reactionsDisplay";
+import { CATALOG } from "../tools";
+import { watchActorTools } from "../toolsLive";
 
 const container = document.getElementById("module-container") as HTMLIFrameElement;
 // ?module=0 : le module (ex. équipe PokeMMO) est affiché par sa propre source OBS (module.html).
@@ -36,9 +38,26 @@ if (kernel.actorId) {
     reactions: document.getElementById("react-layer"),
     directives: document.getElementById("directives-layer"),
   });
-  watchMuted(kernel.actorId, (muted) => {
+  // Outils éteints (ou fermés par le propriétaire) : leur couche ne s'affiche pas.
+  let muted = false;
+  let watchOn = true;
+  let gifOn = true;
+  const applyVideo = () => {
+    roomDisplay.setMuted(muted || !watchOn);
+    gifs.setMuted(muted || !gifOn);
+  };
+  watchActorTools(kernel.actorId, (active) => {
+    for (const t of CATALOG) for (const id of t.layers ?? []) {
+      const el = document.getElementById(id);
+      if (el) el.style.display = active(t.id) ? "" : "none";
+    }
+    watchOn = active("watch");
+    gifOn = active("gif");
+    applyVideo();
+  });
+  watchMuted(kernel.actorId, (value) => {
+    muted = value;
     collective.style.display = muted ? "none" : "";
-    gifs.setMuted(muted);
-    roomDisplay.setMuted(muted);
+    applyVideo();
   });
 }

@@ -1,0 +1,108 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { runRecipe, type Runtime } from "./runner.ts";
+import { MAX_BLOCKS, type Block } from "./recipe.ts";
+
+type FakeRt = Runtime & { calls: string[]; logs: string[]; cancel(): void };
+
+function makeRt(o: { user?: string; message?: string; vars?: Record<string, number | string>; rng?: () => number; missing?: string[] }): FakeRt {
+  let t = 0;
+  let stop = false;
+  const rt: FakeRt = {
+    user: o.user ?? "Test",
+    message: o.message ?? "",
+    vars: { ...(o.vars ?? {}) },
+    calls: [],
+    logs: [],
+    cancel: () => (stop = true),
+    setVar: () => {},
+    playScene: async (id, wait) => {
+      rt.calls.push(`scene ${id}${wait ? " wait" : ""}`);
+      return o.missing?.includes(id) ? "missing" : "ok";
+    },
+    act: async (b) => {
+      rt.calls.push(`act ${b.type}${"text" in b ? ` ${b.text}` : ""}`);
+    },
+    sleep: async (ms) => {
+      rt.calls.push(`sleep ${ms}`);
+      t += ms;
+    },
+    cancelled: () => stop,
+    now: () => t,
+    rng: o.rng ?? (() => 0),
+    log: (_k, text) => rt.logs.push(text),
+  };
+  return rt;
+}
+
+test("ordre des blocs et textes remplis", async () => {
+  const rt = makeRt({ user: "Kuro", message: "yo" });
+  await runRecipe([{ type: "terminal", text: "{pseudo}: {message}", raid: false, dur: 0 }, { type: "wait", ms: 500 }, { type: "scene", scene: "a", wait: true }], rt);
+  assert.deepEqual(rt.calls, ["act terminal Kuro: yo", "sleep 500", "scene a wait"]);
+});
+
+test("variables : add, set depuis {message}, add sur texte = 0", async () => {
+  const rt = makeRt({ message: "12", vars: { morts: 2, nom: "abc" } });
+  await runRecipe([{ type: "var", name: "morts", op: "add", value: "1" }, { type: "var", name: "Score", op: "set", value: "{message}" }, { type: "var", name: "nom", op: "add", value: "1" }], rt);
+  assert.equal(rt.vars.morts, 3);
+  assert.equal(rt.vars.score, 12);
+  assert.equal(rt.vars.nom, 1);
+  assert.ok(rt.logs.some((l) => l.includes("nom")));
+});
+
+test("si / sinon", async () => {
+  const rt = makeRt({ vars: { morts: 10 } });
+  await runRecipe([{ type: "if", match: "all", conds: [{ left: "{var:morts}", op: "ge", right: "10" }], then: [{ type: "scene", scene: "boss", wait: true }], else: [{ type: "scene", scene: "normal", wait: true }] }], rt);
+  assert.deepEqual(rt.calls, ["scene boss wait"]);
+});
+
+test("au hasard : une seule branche, selon rng", async () => {
+  const rt = makeRt({ rng: () => 0.9 });
+  await runRecipe([{ type: "random", branches: [{ weight: 1, blocks: [{ type: "scene", scene: "a", wait: true }] }, { weight: 1, blocks: [{ type: "scene", scene: "b", wait: true }] }] }], rt);
+  assert.deepEqual(rt.calls, ["scene b wait"]);
+});
+
+test("répéter : borné à 100, nombre depuis variable", async () => {
+  const rt = makeRt({ vars: { n: 3 } });
+  await runRecipe([{ type: "repeat", times: "{var:n}", blocks: [{ type: "var", name: "c", op: "add", value: "1" }] }, { type: "repeat", times: "5000", blocks: [{ type: "var", name: "d", op: "add", value: "1" }] }], rt);
+  assert.equal(rt.vars.c, 3);
+  assert.equal(rt.vars.d, 100);
+});
+
+test("arrêter remonte à travers les imbrications", async () => {
+  const rt = makeRt({});
+  const r = await runRecipe([{ type: "repeat", times: "3", blocks: [{ type: "stop" }] }, { type: "scene", scene: "x", wait: true }], rt);
+  assert.equal(r, "stopped");
+  assert.deepEqual(rt.calls, []);
+});
+
+test("boucle qui s'emballe : plafond de blocs, pas de gel", async () => {
+  let inner: Block = { type: "var", name: "x", op: "add", value: "1" };
+  for (let i = 0; i < 4; i++) inner = { type: "repeat", times: "100", blocks: [inner] };
+  const rt = makeRt({});
+  assert.equal(await runRecipe([inner], rt), "limit");
+  assert.ok((rt.vars.x as number) <= MAX_BLOCKS);
+});
+
+test("plus de 2 minutes hors scènes : limite", async () => {
+  const rt = makeRt({});
+  assert.equal(await runRecipe([{ type: "repeat", times: "100", blocks: [{ type: "wait", ms: 60000 }] }], rt), "limit");
+});
+
+test("scène introuvable : on continue", async () => {
+  const rt = makeRt({ missing: ["gone"] });
+  const r = await runRecipe([{ type: "scene", scene: "gone", wait: true }, { type: "scene", scene: "ok", wait: true }], rt);
+  assert.equal(r, "done");
+  assert.deepEqual(rt.calls, ["scene gone wait", "scene ok wait"]);
+  assert.ok(rt.logs.some((l) => l.includes("introuvable")));
+});
+
+test("tout couper pendant une attente dans un répéter", async () => {
+  const rt = makeRt({});
+  rt.sleep = async () => {
+    rt.cancel();
+  };
+  const r = await runRecipe([{ type: "repeat", times: "10", blocks: [{ type: "wait", ms: 1000 }, { type: "scene", scene: "x", wait: true }] }], rt);
+  assert.equal(r, "cancelled");
+  assert.ok(!rt.calls.includes("scene x wait"));
+});

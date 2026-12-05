@@ -14,6 +14,8 @@ export type AccessKind = "modules" | "tools";
 export interface AccessMap {
   group?: Partial<Record<AccessKind, Record<string, boolean>>>;
   members?: Record<string, Partial<Record<AccessKind, Record<string, boolean>>>>;
+  /** Membre du propriétaire, publié pour que son overlay (sans connexion) ignore les verrous. */
+  owner?: string;
 }
 
 /** Outils que le propriétaire peut ouvrir ou fermer. `page` = nom du fichier HTML. */
@@ -58,6 +60,10 @@ export function allowed(a: AccessMap, actor: string | null, kind: AccessKind, id
 export function setGroupAccess(kind: AccessKind, id: string, on: boolean) {
   // On n'enregistre que les refus : « absent » veut dire autorisé.
   return on ? remove(ref(db, `registry/access/group/${kind}/${id}`)) : set(ref(db, `registry/access/group/${kind}/${id}`), false);
+}
+
+export function publishOwnerActor(actor: string) {
+  return set(ref(db, "registry/access/owner"), actor);
 }
 
 export function setMemberAccess(actor: string, kind: AccessKind, id: string, value: boolean | undefined) {

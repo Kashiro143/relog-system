@@ -127,6 +127,9 @@
             }
           }
         },
+        "owner": {
+          ".validate": "newData.isString() && newData.val().matches(/^[a-zA-Z0-9_-]{1,32}$/)"
+        },
         "$other": {
           ".validate": false
         }
@@ -746,6 +749,12 @@
           },
           "motion": {
             ".validate": "newData.val() == 'full' || newData.val() == 'reduced'"
+          },
+          "tools": {
+            ".read": true,
+            "$id": {
+              ".validate": "newData.isBoolean() && $id.matches(/^(gif|room|watch|reactions|knet|directives|console|protocoles|bureau|terminal|startingsoon)$/)"
+            }
           },
           "$other": {
             ".validate": false

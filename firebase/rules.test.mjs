@@ -453,6 +453,16 @@ describe("partage d'écran dans un salon", () => {
 });
 
 describe("compte et préférences", () => {
+  test("outils allumés : réglés par le membre, lisibles par l'overlay sans compte", async () => {
+    const db = as("r", REINDAL);
+    await assertSucceeds(db.ref("relog/prefs/Reindal/tools").set({ gif: true, knet: false }));
+    await assertFails(db.ref("relog/prefs/Reindal/tools/bidon").set(true));
+    await assertFails(db.ref("relog/prefs/Reindal/tools/gif").set("oui"));
+    await assertFails(db.ref("relog/prefs/Titou/tools/gif").set(true));
+    await assertSucceeds(anon().ref("relog/prefs/Reindal/tools").get());
+    await assertFails(anon().ref("relog/prefs/Reindal/theme").get());
+  });
+
   test("chacun règle ses préférences et son nom / sa couleur, pas ceux des autres", async () => {
     const db = as("r", REINDAL);
     await assertSucceeds(db.ref("relog/prefs/Reindal").set({ theme: "terminal", sound: true, boot: false, motion: "reduced" }));
@@ -813,6 +823,13 @@ describe("accès des membres (modules et outils)", () => {
     await assertFails(as("k", OWNER).ref("registry/access/group/tools/knet").set("non"));
     await assertFails(as("r", REINDAL).ref("registry/access/members/Reindal/tools/knet").set(true));
     await assertSucceeds(anon().ref("registry/access").get());
+  });
+
+  test("le propriétaire publie son membre pour que son overlay ne subisse pas les verrous", async () => {
+    await assertSucceeds(as("k", OWNER).ref("registry/access/owner").set("Kashiro"));
+    await assertFails(as("k", OWNER).ref("registry/access/owner").set("pas valide !"));
+    await assertFails(as("r", REINDAL).ref("registry/access/owner").set("Reindal"));
+    await assertSucceeds(anon().ref("registry/access/owner").get());
   });
 
   test("un membre change son propre module, seulement parmi ceux ouverts", async () => {

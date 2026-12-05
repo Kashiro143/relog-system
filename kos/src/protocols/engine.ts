@@ -1,8 +1,11 @@
 import { ref, set, update, remove, serverTimestamp } from "firebase/database";
 import { db } from "../firebase";
 import type { ChatMessage } from "../twitch/chat";
-import { fill, type Protocol, type Who } from "./model";
-import { normalizeTimeline, stepsToTimeline, type Timeline, type TlAction } from "./timeline";
+import type { Protocol, Who } from "./model";
+import { normalizeTimeline, type Timeline, type TlAction } from "./timeline";
+import { fillText, migrateProtocol, type Scene, type VarDef } from "./recipe";
+import { runRecipe, type ActionBlock, type Runtime } from "./runner";
+import { setVarValue } from "./scenes";
 import type { ObsClient } from "../obs/obsClient";
 import { dispatchLive, resetLive } from "../modules/terminal/data";
 import { runObsAction } from "./obsActions";
@@ -32,6 +35,8 @@ interface Job {
   protocol: Protocol;
   user: string;
   message: string;
+  /** Scènes pas encore enregistrées (test depuis le studio). */
+  extraScenes?: Record<string, Scene>;
 }
 
 const canRun = (who: Who, m: ChatMessage) =>
@@ -43,6 +48,11 @@ const canRun = (who: Who, m: ChatMessage) =>
 
 export class ProtocolEngine {
   protocols: Protocol[] = [];
+  /** Bibliothèque de scènes et variables du membre (remplies par la page). */
+  scenes: Record<string, Scene> = {};
+  vars: Record<string, VarDef> = {};
+  /** Change à chaque nouvelle scène : la précédente (non attendue) s'arrête. */
+  private sceneToken = 0;
   settings: EngineSettings = { banned: [], paused: false, volume: 1 };
   private queue: Job[] = [];
   private running: Job | null = null;
@@ -106,7 +116,7 @@ export class ProtocolEngine {
   }
 
   /** Lance un protocole (depuis le chat ou un bouton de test). */
-  trigger(p: Protocol, user: string, message: string) {
+  trigger(p: Protocol, user: string, message: string, extraScenes?: Record<string, Scene>) {
     const now = Date.now();
     const last = this.lastRun.get(p.id) ?? 0;
     if (p.cooldown > 0 && now - last < p.cooldown * 1000) {
@@ -114,7 +124,7 @@ export class ProtocolEngine {
       return;
     }
     this.lastRun.set(p.id, now);
-    this.queue.push({ protocol: p, user, message: this.clean(message, p.maxChars) });
+    this.queue.push({ protocol: p, user, message: this.clean(message, p.maxChars), extraScenes });
     this.log("trigger", `« ${p.name} » déclenché par ${user}`);
     this.emitQueue();
     this.pump();
@@ -129,7 +139,8 @@ export class ProtocolEngine {
     const token = ++this.runToken;
     this.log("run", `▶ ${job.protocol.name} · ${job.user}`);
     try {
-      await this.playTimeline(this.buildTimeline(job), job, token);
+      const r = await this.runJob(job, token);
+      if (r === "stopped") this.log("info", `■ « ${job.protocol.name} » : recette arrêtée par le bloc Arrêter`);
       if (token === this.runToken) this.log("done", `✓ ${job.protocol.name} terminé`);
     } catch (e) {
       this.log("error", `Erreur dans « ${job.protocol.name} » : ${(e as Error).message}`);
@@ -142,39 +153,100 @@ export class ProtocolEngine {
     }
   }
 
-  /** Tout protocole devient une timeline : le mode simple est traduit ici. */
-  private buildTimeline(job: Job): Timeline {
-    const p = job.protocol;
-    const tl = p.mode === "timeline" ? normalizeTimeline(p.timeline) : stepsToTimeline(p.steps);
-    const vars = { message: job.message, user: job.user };
-    for (const l of tl.layers) if (l.text) l.text = fill(l.text, vars).slice(0, 500);
-    for (const a of tl.actions) if (a.type === "speak" || a.type === "terminal") a.text = fill(a.text, vars);
+  /** Joue la recette du protocole (les anciens protocoles sont convertis ici). */
+  private async runJob(job: Job, token: number) {
+    const { recipe, scene } = migrateProtocol(job.protocol);
+    const scenes: Record<string, Scene> = { ...this.scenes, ...(scene && !this.scenes[scene.id] ? { [scene.id]: scene } : {}), ...job.extraScenes };
+    let background: Promise<void> | null = null;
+    const rt: Runtime = {
+      user: job.user,
+      message: job.message,
+      vars: Object.fromEntries(Object.entries(this.vars).map(([k, v]) => [k, v.value])),
+      setVar: (name, value) => {
+        const exists = !!this.vars[name];
+        this.vars[name] = { ...(this.vars[name] ?? { initial: 0, persist: false }), value };
+        setVarValue(this.actor, name, value, exists).catch(() => this.log("error", `Variable « ${name} » non enregistrée.`));
+      },
+      playScene: async (id, wait) => {
+        const s = scenes[id];
+        if (!s) return "missing";
+        const st = ++this.sceneToken;
+        const p = this.playTimeline(this.buildTimeline(s.timeline, job, rt.vars), job, token, st);
+        if (wait) {
+          await p;
+          background = null;
+        } else background = p;
+        return "ok";
+      },
+      act: (b) => this.runPlainAction(b, job, token),
+      sleep: (ms) => this.sleepWhile(ms, () => token === this.runToken),
+      cancelled: () => token !== this.runToken,
+      now: () => Date.now(),
+      rng: () => Math.random(),
+      log: (kind, text) => this.log(kind, text),
+    };
+    const r = await runRecipe(recipe, rt);
+    if (background) await background;
+    return r;
+  }
+
+  /** Copie de la timeline avec les textes remplis ({pseudo}, {message}, {var:…}). */
+  private buildTimeline(src: Timeline, job: Job, vars: Record<string, number | string>): Timeline {
+    const tl = normalizeTimeline(structuredClone(src));
+    const v = { message: job.message, user: job.user, vars };
+    for (const l of tl.layers) if (l.text) l.text = fillText(l.text, v).slice(0, 500);
+    for (const a of tl.actions) if (a.type === "speak" || a.type === "terminal") a.text = fillText(a.text, v);
     return tl;
+  }
+
+  /** Attente interrompue dès que alive() devient faux. */
+  private async sleepWhile(ms: number, alive: () => boolean) {
+    const end = Date.now() + ms;
+    while (alive() && Date.now() < end) await sleep(Math.min(100, end - Date.now()));
   }
 
   /**
    * Publie la timeline pour l'overlay et joue les voix à leur instant : chaque
    * « parler » suspend la timeline (hold) jusqu'à la fin de la voix.
    */
-  private async playTimeline(tl: Timeline, job: Job, token: number) {
+  private async playTimeline(tl: Timeline, job: Job, token: number, sceneTok = this.sceneToken) {
+    const alive = () => token === this.runToken && sceneTok === this.sceneToken;
     await set(this.stageRef, { seq: ++this.seq, phase: "timeline", ts: serverTimestamp(), tl: JSON.parse(JSON.stringify(tl)), seg: { from: 0, at: serverTimestamp() }, hold: false });
     let cur = 0;
     for (const a of tl.actions) {
-      if (token !== this.runToken) return;
+      if (!alive()) return;
       if (a.type === "smoke") continue; // dessiné par l'overlay lui-même
-      await sleep(Math.max(0, a.t - cur));
+      await this.sleepWhile(Math.max(0, a.t - cur), alive);
       cur = a.t;
-      if (token !== this.runToken) return;
+      if (!alive()) return;
       await this.runAction(a, job, token);
     }
-    await sleep(Math.max(0, tl.length - cur) + 300);
-    if (token === this.runToken) await remove(this.stageRef).catch(() => {});
+    await this.sleepWhile(Math.max(0, tl.length - cur) + 300, alive);
+    if (alive()) await remove(this.stageRef).catch(() => {});
   }
 
+  /** Action d'une timeline : « parler » et « son en attendant » suspendent la scène. */
   private async runAction(a: TlAction, job: Job, token: number) {
+    if (a.type === "speak") return this.speakAction(a, job, token);
+    if (a.type === "smoke") return;
+    if (a.type === "sound" && a.wait && a.sound) {
+      const vol = a.volume * this.settings.volume;
+      await update(this.stageRef, { hold: true, seg: { from: a.t, at: serverTimestamp() } }).catch(() => {});
+      const r = await playSound(a.sound, vol);
+      if (r !== "ok") this.soundError(a.name, r);
+      if (token === this.runToken) await update(this.stageRef, { hold: false, seg: { from: a.t, at: serverTimestamp() } }).catch(() => {});
+      return;
+    }
+    return this.runPlainAction(a, job, token);
+  }
+
+  /** Action simple (bloc de recette ou action de timeline sans pause). */
+  private async runPlainAction(a: ActionBlock | Exclude<TlAction, { type: "smoke" }>, _job: Job, token: number) {
     switch (a.type) {
       case "speak":
-        return this.speakAction(a, job, token);
+        // Hors scène : la voix seule (la bouche de l'avatar ne bouge que dans une scène).
+        if (a.text.trim()) await this.say(a.text.trim(), a, token);
+        return;
       case "sound": {
         if (!a.sound) return this.log("error", "Son : aucun son choisi.");
         const vol = a.volume * this.settings.volume;
@@ -182,10 +254,8 @@ export class ProtocolEngine {
           playSound(a.sound, vol).then((r) => r !== "ok" && this.soundError(a.name, r));
           return;
         }
-        await update(this.stageRef, { hold: true, seg: { from: a.t, at: serverTimestamp() } }).catch(() => {});
         const r = await playSound(a.sound, vol);
         if (r !== "ok") this.soundError(a.name, r);
-        if (token === this.runToken) await update(this.stageRef, { hold: false, seg: { from: a.t, at: serverTimestamp() } }).catch(() => {});
         return;
       }
       case "terminal": {
@@ -257,6 +327,7 @@ export class ProtocolEngine {
   /** Bouton panique : coupe la voix, vide la file, retire l'avatar. */
   stopAll() {
     this.runToken++;
+    this.sceneToken++;
     this.queue = [];
     this.running = null;
     speechSynthesis.cancel();
@@ -264,6 +335,30 @@ export class ProtocolEngine {
     remove(this.stageRef).catch(() => {});
     this.emitQueue();
     this.log("info", "■ Tout coupé : file vidée, avatar retiré.");
+  }
+
+  /** Teste une scène (même pas encore enregistrée). */
+  testScene(scene: Scene, message: string) {
+    const p: Protocol = {
+      id: `test-${scene.id}`,
+      name: scene.name,
+      enabled: true,
+      trigger: { kind: "command", command: "", who: "broadcaster" },
+      steps: [],
+      cooldown: 0,
+      maxChars: 500,
+      recipe: [{ type: "scene", scene: scene.id, wait: true }],
+    };
+    this.trigger(p, "Test", message, { [scene.id]: scene });
+  }
+
+  /** Variables non gardées : retour à la valeur de départ (au lancement du moteur). */
+  resetSessionVars() {
+    for (const [name, v] of Object.entries(this.vars)) {
+      if (v.persist || v.value === v.initial) continue;
+      this.vars[name] = { ...v, value: v.initial };
+      setVarValue(this.actor, name, v.initial, true).catch(() => {});
+    }
   }
 
   setPaused(paused: boolean) {

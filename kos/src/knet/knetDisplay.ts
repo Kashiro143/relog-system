@@ -6,28 +6,28 @@ import { pinnedOf, trending, watchPosts, watchSettings, DEFAULT_SETTINGS, type K
 // Sobre par défaut : il disparaît quand personne n'a posté depuis 5 minutes.
 
 const STYLE = `
-.knet-ov { position: absolute; left: 0; top: 0; width: 100%; max-height: 100%; overflow: hidden; align-content: start; display: grid; gap: 10px; font: 500 19px/1.35 "Inter", "Segoe UI", sans-serif; color: #eef2ff; transition: opacity .5s, transform .5s; }
+.knet-ov { position: absolute; left: 0; top: 0; width: 100%; max-height: 100%; overflow: hidden; align-content: start; display: grid; gap: 10px; font: 500 19px/1.35 var(--ov-font, "Inter", "Segoe UI", sans-serif); color: var(--ov-text, #eef2ff); transition: opacity .5s, transform .5s; }
 .knet-ov.off { opacity: 0; transform: translateX(30px); }
 .knet-ov .hd { display: flex; align-items: center; gap: 12px; }
-.knet-ov .hd b { background: #000; color: #fff; font: 400 15px "MADE Outer Sans Alt", "Michroma", sans-serif; letter-spacing: 4px; padding: 6px 14px; }
+.knet-ov .hd b { background: var(--ov-tag-bg, #000); color: var(--ov-tag-fg, #fff); border-radius: var(--ov-radius, 0); font: 400 15px var(--ov-res, "MADE Outer Sans Alt", "Michroma", sans-serif); letter-spacing: 4px; padding: 6px 14px; }
 .knet-ov .hd i { width: 34px; height: 14px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 14'%3E%3Cg fill='%2300d4ff'%3E%3Cpath d='M6 0h7L7 14H0z'/%3E%3Cpath d='M19 0h7l-6 14h-7z'/%3E%3Cpath d='M32 0h7l-6 14h-7z'/%3E%3C/g%3E%3C/svg%3E") no-repeat center / contain; }
-.knet-ov .hd span { margin-left: auto; font: 13px "JetBrains Mono", Consolas, monospace; color: #9fb0ff; }
-.knet-ov .tr { display: flex; flex-wrap: wrap; gap: 6px; font: 600 14px "JetBrains Mono", Consolas, monospace; }
-.knet-ov .tr span { padding: 3px 9px; background: rgba(0, 212, 255, 0.16); color: #00d4ff; border: 1px solid rgba(0, 212, 255, 0.5); }
+.knet-ov .hd span { margin-left: auto; font: 13px var(--ov-num, "JetBrains Mono", Consolas, monospace); color: var(--ov-dim, #9fb0ff); }
+.knet-ov .tr { display: flex; flex-wrap: wrap; gap: 6px; font: 600 14px var(--ov-num, "JetBrains Mono", Consolas, monospace); }
+.knet-ov .tr span { padding: 3px 9px; border-radius: var(--ov-radius, 0); background: rgba(var(--ov-accent, 0, 212, 255), 0.16); color: rgb(var(--ov-accent, 0, 212, 255)); border: 1px solid rgba(var(--ov-accent, 0, 212, 255), 0.5); }
 .knet-ov .feed { display: grid; gap: 8px; }
-.knet-ov .post { position: relative; padding: 10px 14px 10px 16px; background: rgba(3, 8, 50, 0.9); border-left: 3px solid var(--c, #00d4ff); animation: knet-in .45s cubic-bezier(.2,.8,.3,1); }
-.knet-ov .post.tx { background: linear-gradient(90deg, rgba(var(--crgb, 0, 212, 255), 0.22), rgba(3, 8, 50, 0.92) 70%); }
-.knet-ov .post.pin { border: 1px solid var(--c, #00d4ff); border-left-width: 3px; }
-.knet-ov .meta { display: flex; align-items: center; gap: 8px; font-size: 14px; color: #c4cdf3; margin-bottom: 3px; }
+.knet-ov .post { position: relative; padding: 10px 14px 10px 16px; background: var(--ov-bg2, rgba(3, 8, 50, 0.9)); border-radius: var(--ov-radius, 0); box-shadow: var(--ov-shadow, none); border-left: 3px solid var(--c, rgb(var(--ov-accent, 0, 212, 255))); animation: knet-in .45s cubic-bezier(.2,.8,.3,1); }
+.knet-ov .post.tx { background: linear-gradient(90deg, rgba(var(--crgb, var(--ov-accent, 0, 212, 255)), 0.22), var(--ov-bg2, rgba(3, 8, 50, 0.92)) 70%); }
+.knet-ov .post.pin { border: 1px solid var(--c, rgb(var(--ov-accent, 0, 212, 255))); border-left-width: 3px; }
+.knet-ov .meta { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--ov-dim, #c4cdf3); margin-bottom: 3px; }
 .knet-ov .meta .u { font-weight: 700; color: var(--uc, #fff); font-size: 16px; }
-.knet-ov .meta .souche { font: 600 11px "JetBrains Mono", Consolas, monospace; letter-spacing: 1px; text-transform: uppercase; padding: 1px 6px; color: #00102a; background: var(--c, #00d4ff); }
-.knet-ov .meta .n { margin-left: auto; font: 13px "JetBrains Mono", Consolas, monospace; color: #8f9ad6; }
-.knet-ov .meta .up { font: 600 13px "JetBrains Mono", Consolas, monospace; color: #3dffb0; }
-.knet-ov .meta .lab { font: 400 11px "MADE Outer Sans Alt", "Michroma", sans-serif; letter-spacing: 2px; color: #fff; }
+.knet-ov .meta .souche { font: 600 11px var(--ov-num, "JetBrains Mono", Consolas, monospace); letter-spacing: 1px; text-transform: uppercase; padding: 1px 6px; color: #00102a; background: var(--c, rgb(var(--ov-accent, 0, 212, 255))); }
+.knet-ov .meta .n { margin-left: auto; font: 13px var(--ov-num, "JetBrains Mono", Consolas, monospace); color: var(--ov-dim, #8f9ad6); }
+.knet-ov .meta .up { font: 600 13px var(--ov-num, "JetBrains Mono", Consolas, monospace); color: rgb(var(--ov-ok, 61, 255, 176)); }
+.knet-ov .meta .lab { font: 400 11px var(--ov-res, "MADE Outer Sans Alt", "Michroma", sans-serif); letter-spacing: 2px; color: var(--ov-strong, #fff); }
 .knet-ov .txt { overflow-wrap: anywhere; }
-.knet-ov .txt em { font-style: normal; color: #00d4ff; font-weight: 700; }
+.knet-ov .txt em { font-style: normal; color: rgb(var(--ov-accent, 0, 212, 255)); font-weight: 700; }
 .knet-ov .spoil .txt { filter: blur(9px); user-select: none; }
-.knet-ov .spoil::after { content: "SPOILER · voir sur la page K-NET"; position: absolute; left: 16px; bottom: 12px; font: 600 13px "JetBrains Mono", Consolas, monospace; letter-spacing: 1px; color: #ffcc33; background: rgba(0,0,0,.75); padding: 2px 8px; }
+.knet-ov .spoil::after { content: "SPOILER · voir sur la page K-NET"; position: absolute; left: 16px; bottom: 12px; font: 600 13px var(--ov-num, "JetBrains Mono", Consolas, monospace); letter-spacing: 1px; color: rgb(var(--ov-warn, 255, 204, 51)); background: rgba(0,0,0,.75); padding: 2px 8px; }
 @keyframes knet-in { from { opacity: 0; transform: translateX(40px); } to { opacity: 1; transform: none; } }
 `;
 

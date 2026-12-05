@@ -7,24 +7,24 @@ import { INTRO_MS, NOTICE_MS, RESULT_MS, activeRules, clock, type Live, type Not
 // aussi ce panneau. Sa place se règle dans Disposition (bloc « directives »).
 
 const STYLE = `
-.kdir { position: absolute; left: 0; top: 0; width: 100%; display: grid; gap: 10px; font: 500 18px/1.3 "Inter", "Segoe UI", sans-serif; color: #e6ecff; }
-.kdir .win { --k: 0, 212, 255; padding: 12px 16px 14px; background: linear-gradient(180deg, rgba(4, 10, 40, .93), rgba(2, 6, 28, .93)); border: 1px solid rgba(var(--k), .6); box-shadow: 0 0 18px rgba(var(--k), .2), inset 0 0 14px rgba(var(--k), .08); animation: kdir-in .45s cubic-bezier(.2,.8,.3,1); }
-.kdir .win.won { --k: 61, 255, 176; }
-.kdir .win.lost, .kdir .win.no { --k: 255, 84, 112; }
-.kdir .win.rules { --k: 255, 204, 51; padding: 9px 16px 11px; }
-.kdir .hd { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font: 700 11px/1.4 "Inter", "Segoe UI", sans-serif; letter-spacing: 3px; color: rgb(var(--k)); }
-.kdir .hd b { font: 700 22px/1 "JetBrains Mono", Consolas, monospace; letter-spacing: 0; color: #fff; }
-.kdir .hd b.low { color: #ff5470; }
+.kdir { position: absolute; left: 0; top: 0; width: 100%; display: grid; gap: 10px; font: 500 18px/1.3 var(--ov-font, "Inter", "Segoe UI", sans-serif); color: var(--ov-text, #e6ecff); }
+.kdir .win { --k: var(--ov-accent, 0, 212, 255); padding: 12px 16px 14px; background: var(--ov-bg, linear-gradient(180deg, rgba(4, 10, 40, .93), rgba(2, 6, 28, .93))); border: 1px solid rgba(var(--k), .6); border-radius: var(--ov-radius, 0); box-shadow: var(--ov-shadow, 0 0 18px rgba(var(--k), .2), inset 0 0 14px rgba(var(--k), .08)); animation: kdir-in .45s cubic-bezier(.2,.8,.3,1); }
+.kdir .win.won { --k: var(--ov-ok, 61, 255, 176); }
+.kdir .win.lost, .kdir .win.no { --k: var(--ov-bad, 255, 84, 112); }
+.kdir .win.rules { --k: var(--ov-warn, 255, 204, 51); padding: 9px 16px 11px; }
+.kdir .hd { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font: 700 11px/1.4 var(--ov-head, "Inter", "Segoe UI", sans-serif); letter-spacing: 3px; color: rgb(var(--k)); }
+.kdir .hd b { font: 700 22px/1 var(--ov-num, "JetBrains Mono", Consolas, monospace); letter-spacing: 0; color: var(--ov-strong, #fff); }
+.kdir .hd b.low { color: rgb(var(--ov-bad, 255, 84, 112)); }
 .kdir .tx { margin-top: 5px; font-weight: 700; font-size: 20px; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
 .kdir .intro .tx { font-size: 26px; }
 .kdir .win.intro { animation: kdir-in .45s cubic-bezier(.2,.8,.3,1), kdir-glow 1.2s 4 alternate; }
-.kdir .res { margin-top: 4px; font: 400 26px "MADE Outer Sans Alt", "Michroma", sans-serif; letter-spacing: 2px; color: rgb(var(--k)); }
-.kdir .ln { margin-top: 5px; font-size: 15px; color: #c4cdf3; overflow-wrap: anywhere; }
-.kdir .ln b { color: #fff; }
-.kdir .by b { color: #7fe7ff; }
+.kdir .res { margin-top: 4px; font: 400 26px var(--ov-res, "MADE Outer Sans Alt", "Michroma", sans-serif); letter-spacing: 2px; color: rgb(var(--k)); }
+.kdir .ln { margin-top: 5px; font-size: 15px; color: var(--ov-dim, #c4cdf3); overflow-wrap: anywhere; }
+.kdir .ln b { color: var(--ov-strong, #fff); }
+.kdir .by b { color: var(--ov-strong, #7fe7ff); }
 .kdir .rl { display: flex; align-items: baseline; gap: 10px; margin-top: 4px; font-size: 16px; }
 .kdir .rl span { flex: 1; min-width: 0; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.kdir .rl em { font: 600 13px "JetBrains Mono", Consolas, monospace; color: #ffcc33; }
+.kdir .rl em { font: 600 13px var(--ov-num, "JetBrains Mono", Consolas, monospace); color: rgb(var(--ov-warn, 255, 204, 51)); }
 @keyframes kdir-in { from { opacity: 0; transform: translateY(-14px); } to { opacity: 1; transform: none; } }
 @keyframes kdir-glow { to { box-shadow: 0 0 34px rgba(var(--k), .6), inset 0 0 20px rgba(var(--k), .2); } }
 `;

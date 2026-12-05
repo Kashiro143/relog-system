@@ -289,7 +289,7 @@ export function sceneIdsUsed(blocks: Block[]): string[] {
 
 /** Ancien protocole (étapes ou timeline) → recette « jouer cette scène ». */
 export function migrateProtocol(p: Protocol): { recipe: Block[]; scene: Scene | null } {
-  if (Array.isArray(p.recipe) || (p.recipe && typeof p.recipe === "object")) return { recipe: normalizeRecipe(p.recipe), scene: null };
+  if (p.format === 2 || Array.isArray(p.recipe) || (p.recipe && typeof p.recipe === "object")) return { recipe: normalizeRecipe(p.recipe), scene: null };
   const steps = Array.isArray(p.steps) ? p.steps : [];
   if (p.mode !== "timeline" && !steps.length) return { recipe: [], scene: null };
   const id = `m-${p.id}`;

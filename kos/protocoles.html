@@ -59,13 +59,19 @@
       .media-list .m img { width: 34px; height: 34px; object-fit: contain; background: rgba(0, 0, 0, 0.3); }
       .step .fields label.row { display: inline-flex; }
       .test-row input { flex: 1; min-width: 0; }
+      .vlist { display: grid; gap: 6px; }
+      .vrow { display: grid; grid-template-columns: minmax(90px, 1fr) 90px 90px auto auto auto; gap: 8px; align-items: center; font-size: 13px; }
+      .vrow input { width: 100%; min-width: 0; }
+      .vrow input[type="checkbox"] { width: auto; }
+      .vrow .nm { font-family: var(--font-mono); color: var(--accent-neon); overflow: hidden; text-overflow: ellipsis; }
+      .vhead { font-size: 11px; color: var(--text-faint); text-transform: uppercase; letter-spacing: 1px; }
     </style>
   </head>
   <body>
     <main class="page">
       <header class="page-head">
         <h1>⚙ Protocoles</h1>
-        <p>Tes automatisations : une récompense ou une commande du chat déclenche une mise en scène sur ton overlay. Garde cette page ouverte dans <b>Microsoft Edge</b> pendant ton live : c'est elle qui lit les voix.</p>
+        <p>Tes automatisations : une récompense ou une commande du chat déclenche une mise en scène sur ton overlay. Garde cette page ouverte pendant ton live : c'est elle qui joue tout et lit les voix (Microsoft Edge a les voix les plus naturelles).</p>
       </header>
 
       <div class="layout">
@@ -117,6 +123,20 @@
                 <span class="feedback push" id="e-fb" aria-live="polite"></span>
               </div>
             </form>
+          </section>
+
+          <section class="panel">
+            <h4>🎬 Scènes</h4>
+            <p class="hint" style="margin:0 0 10px">Tes mises en scène du studio. Une scène peut servir dans plusieurs protocoles (bloc « Jouer une scène »).</p>
+            <div class="plist" id="slist"></div>
+            <div class="btn-row" style="margin-top:12px"><input id="new-scene-name" maxlength="60" placeholder="Nom de la scène" aria-label="Nom de la nouvelle scène" /><button class="btn-sm primary" id="new-scene">+ Nouvelle scène</button><span class="feedback" id="scene-fb" aria-live="polite"></span></div>
+          </section>
+
+          <section class="panel">
+            <h4>🔢 Variables</h4>
+            <p class="hint" style="margin:0 0 10px">Utilise {var:nom} dans un texte. Une variable non gardée revient à sa valeur de départ à chaque lancement du moteur.</p>
+            <div class="vlist" id="vlist"></div>
+            <div class="btn-row" style="margin-top:12px"><input id="new-var-name" maxlength="24" placeholder="nom (ex. morts)" aria-label="Nom de la nouvelle variable" /><button class="btn-sm" id="new-var">+ Nouvelle variable</button><span class="feedback" id="var-fb" aria-live="polite"></span></div>
           </section>
 
           <section class="panel">

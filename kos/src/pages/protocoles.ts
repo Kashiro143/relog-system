@@ -7,9 +7,9 @@ import { watchActors } from "../registry";
 import { connectChat, type ChatConnection } from "../twitch/chat";
 import { ProtocolEngine, type EngineLog } from "../protocols/engine";
 import { normalizeTimeline } from "../protocols/timeline";
-import { migrateProtocol, type Scene } from "../protocols/recipe";
+import { cleanVarName, migrateProtocol, sceneIdsUsed, toNumber, type Scene, type VarDef } from "../protocols/recipe";
 import { mountRecipe } from "../protocols/recipeView";
-import { newSceneId, saveScene, watchScenes, watchVars } from "../protocols/scenes";
+import { deleteScene, deleteVar, newSceneId, saveScene, saveVar, watchScenes, watchVars } from "../protocols/scenes";
 import { openStudio } from "../protocols/studio";
 import { ObsClient } from "../obs/obsClient";
 import type { FieldContext } from "../protocols/actionFields";
@@ -81,6 +81,10 @@ function connect(channel: string) {
   chat = connectChat(channel, {
     onMessage: (m) => engine.handleChat(m),
     onStatus: (s) => {
+      if (s === "connected") {
+        engineStarted = true;
+        maybeResetVars();
+      }
       pill.className = `pill ${s === "connected" ? "ok" : s === "closed" ? "bad" : ""}`;
       pill.textContent = s === "connected" ? `chat : #${channel} ✓` : s === "connecting" ? "chat : connexion…" : "chat : coupé, reconnexion…";
     },
@@ -383,6 +387,7 @@ function renderList() {
   const prev = sel.value;
   sel.replaceChildren(...list.map((p) => new Option(p.name, p.id)));
   if (protocols[prev]) sel.value = prev;
+  renderScenes();
 }
 
 onValue(listRef, (snap) => {
@@ -396,13 +401,16 @@ onValue(listRef, (snap) => {
 $("new-proto").addEventListener("click", async () => {
   const id = push(listRef).key!;
   const tpl = $<HTMLSelectElement>("new-tpl").value;
-  const p =
+  const base =
     tpl === "cookie"
       ? cookieTtsProtocol(id)
       : tpl === "tts"
         ? ttsCommandProtocol(id)
         : ({ id, name: "Nouveau protocole", enabled: true, trigger: { kind: "command", command: "!", who: "broadcaster" }, steps: [], cooldown: 0, maxChars: 250 } as Protocol);
-  await set(ref(db, `relog/protocols/${me}/list/${id}`), p);
+  const { recipe, scene } = migrateProtocol(base);
+  if (scene) await saveScene(me, scene);
+  const p: Protocol = { ...base, steps: [], recipe, format: 2 };
+  await set(ref(db, `relog/protocols/${me}/list/${id}`), JSON.parse(JSON.stringify(p)));
   openEditor(p);
 });
 
@@ -486,6 +494,174 @@ watchScenes(me, (s) => {
 watchVars(me, (v) => {
   engine.vars = v;
   varNames = Object.keys(v).sort();
+  varsLoaded = true;
+  maybeResetVars();
+  renderVars(v);
+});
+
+// ---------- Variables ----------
+
+let varsLoaded = false;
+let engineStarted = false;
+let varsReset = false;
+/** Une seule fois, quand le moteur tourne vraiment (chat connecté) et que les variables sont lues. */
+function maybeResetVars() {
+  if (!varsLoaded || !engineStarted || varsReset) return;
+  varsReset = true;
+  engine.resetSessionVars();
+}
+
+const asValue = (raw: string): number | string => toNumber(raw) ?? raw;
+
+function renderVars(v: Record<string, VarDef>) {
+  const box = $("vlist");
+  box.replaceChildren();
+  const names = Object.keys(v).sort();
+  if (!names.length) {
+    box.innerHTML = `<span class="hint">Aucune variable. Un bloc « Variable » en crée une automatiquement.</span>`;
+    return;
+  }
+  const head = document.createElement("div");
+  head.className = "vrow vhead";
+  head.innerHTML = "<span>Nom</span><span>Valeur</span><span>Départ</span><span>Gardée</span><span></span><span></span>";
+  box.appendChild(head);
+  for (const name of names) {
+    const d = v[name];
+    const row = document.createElement("div");
+    row.className = "vrow";
+    const nm = document.createElement("span");
+    nm.className = "nm";
+    nm.textContent = name;
+    nm.title = `{var:${name}}`;
+    const val = document.createElement("input");
+    val.value = String(d.value);
+    val.setAttribute("aria-label", `Valeur de ${name}`);
+    val.addEventListener("change", () => saveVar(me, name, { ...d, value: asValue(val.value) }));
+    const ini = document.createElement("input");
+    ini.value = String(d.initial);
+    ini.setAttribute("aria-label", `Valeur de départ de ${name}`);
+    ini.addEventListener("change", () => saveVar(me, name, { ...d, initial: asValue(ini.value) }));
+    const keep = document.createElement("input");
+    keep.type = "checkbox";
+    keep.checked = d.persist;
+    keep.title = "Gardée entre les lives";
+    keep.setAttribute("aria-label", `Garder ${name} entre les lives`);
+    keep.addEventListener("change", () => saveVar(me, name, { ...d, persist: keep.checked }));
+    const reset = document.createElement("button");
+    reset.type = "button";
+    reset.className = "btn-sm";
+    reset.textContent = "↺";
+    reset.title = "Remettre à la valeur de départ";
+    reset.addEventListener("click", () => saveVar(me, name, { ...d, value: d.initial }));
+    const del = document.createElement("button");
+    del.type = "button";
+    del.className = "btn-sm danger";
+    del.textContent = "✕";
+    del.title = "Supprimer (cliquer deux fois)";
+    let armed = false;
+    del.addEventListener("click", () => {
+      if (!armed) {
+        armed = true;
+        del.textContent = "Sûr ?";
+        setTimeout(() => ((armed = false), (del.textContent = "✕")), 2500);
+        return;
+      }
+      deleteVar(me, name);
+    });
+    row.append(nm, val, ini, keep, reset, del);
+    box.appendChild(row);
+  }
+}
+
+$("new-var").addEventListener("click", async () => {
+  const input = $<HTMLInputElement>("new-var-name");
+  const name = cleanVarName(input.value);
+  if (!name) return fb("var-fb", "err", "Nom vide : lettres, chiffres ou _.");
+  if (engine.vars[name]) return fb("var-fb", "err", `« ${name} » existe déjà.`);
+  await saveVar(me, name, { initial: 0, value: 0, persist: false });
+  input.value = "";
+  fb("var-fb", "ok", `Variable « ${name} » créée ✓`);
+});
+
+// ---------- Scènes ----------
+
+function sceneUsage(id: string) {
+  return Object.values(protocols).filter((p) => sceneIdsUsed(migrateProtocol(p).recipe).includes(id)).length;
+}
+
+function renderScenes() {
+  const box = $("slist");
+  box.replaceChildren();
+  const list = Object.values(scenes).sort((a, b) => a.name.localeCompare(b.name));
+  if (!list.length) {
+    box.innerHTML = `<p class="empty">Aucune scène enregistrée. Tes anciens protocoles en créent une quand tu les enregistres.</p>`;
+    return;
+  }
+  for (const sc of list) {
+    const used = sceneUsage(sc.id);
+    const row = document.createElement("div");
+    row.className = "proto";
+    row.innerHTML = `<span></span><span class="nm"></span><span class="acts"></span><span class="tr"></span>`;
+    const nm = row.querySelector<HTMLElement>(".nm")!;
+    nm.textContent = sc.name;
+    nm.title = "Cliquer pour renommer";
+    nm.style.cursor = "text";
+    nm.addEventListener("click", () => {
+      const inp = document.createElement("input");
+      inp.value = sc.name;
+      inp.maxLength = 60;
+      inp.setAttribute("aria-label", "Nom de la scène");
+      nm.replaceChildren(inp);
+      inp.focus();
+      inp.select();
+      const done = () => {
+        const n = inp.value.trim().slice(0, 60);
+        if (n && n !== sc.name) saveScene(me, { ...sc, name: n });
+        else nm.textContent = sc.name;
+      };
+      inp.addEventListener("blur", done, { once: true });
+      inp.addEventListener("keydown", (e) => e.key === "Enter" && inp.blur());
+    });
+    row.querySelector(".tr")!.textContent = used ? `utilisée par ${used} protocole${used > 1 ? "s" : ""}` : "utilisée par aucun protocole";
+    const acts = row.querySelector(".acts")!;
+    const mk = (label: string, title: string, cls = "") => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = `btn-sm ${cls}`.trim();
+      b.textContent = label;
+      b.title = title;
+      acts.appendChild(b);
+      return b;
+    };
+    mk("▶ Tester", "Jouer cette scène sur ton overlay").addEventListener("click", () => engine.testScene(sc, $<HTMLInputElement>("test-text").value));
+    mk("✎ Studio", "Modifier dans le studio").addEventListener("click", () => openSceneStudio(sc.id));
+    mk("⧉", "Dupliquer").addEventListener("click", () => saveScene(me, { ...structuredClone(sc), id: newSceneId(me), name: `${sc.name} (copie)`.slice(0, 60) }));
+    const del = mk("✕", "Supprimer", "danger");
+    let clicks = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    del.addEventListener("click", () => {
+      clicks++;
+      clearTimeout(timer);
+      timer = setTimeout(() => ((clicks = 0), (del.textContent = "✕")), 3000);
+      const needed = used ? 3 : 2;
+      if (clicks >= needed) {
+        deleteScene(me, sc.id);
+        return;
+      }
+      del.textContent = used && clicks === 2 ? `Utilisée par ${used} : vraiment ?` : "Sûr ?";
+    });
+    box.appendChild(row);
+  }
+}
+
+$("new-scene").addEventListener("click", async () => {
+  const input = $<HTMLInputElement>("new-scene-name");
+  const name = input.value.trim();
+  if (!name) return fb("scene-fb", "err", "Donne un nom à la scène.");
+  const id = await createScene(name);
+  input.value = "";
+  fb("scene-fb", "ok", "Scène créée ✓");
+  openSceneStudio(id);
 });
 
 function showTrigger() {
@@ -533,6 +709,7 @@ form.addEventListener("submit", async (e) => {
   else trigger = { kind: "users", users: $<HTMLInputElement>("e-users").value.split(",").map((u) => u.trim().toLowerCase().replace(/^@/, "")).filter(Boolean) };
   const p: Protocol = {
     ...editing,
+    format: 2,
     name,
     trigger,
     cooldown: Math.max(0, Math.min(3600, Number($<HTMLInputElement>("e-cooldown").value) || 0)),

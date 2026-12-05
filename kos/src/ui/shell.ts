@@ -206,7 +206,6 @@ export function mountShell(member: Member, onSignOut: () => void): Promise<boole
           ? [
               { page: "player", href: `player.html?u=${u}`, icon: "🎮", label: "Mon player", title: "Ton module actuel et ton bouton panique" },
               { page: "knet", href: "knet.html", icon: "📡", label: "K-NET", title: "Le réseau du virus : posts du chat, transmissions, modération" },
-              { page: "protocoles", href: "protocoles.html", icon: "⚙", label: "Protocoles", title: "Tes automatisations : Cookie TTS, commandes, mises en scène" },
               { page: "bureau", href: "bureau.html", icon: "🖥", label: "Bureau", title: "Le Bureau K-OS : fenêtres, alertes ERREUR SYSTÈME, virus" },
               { page: "console", href: "console.html", icon: "🛰", label: "Console agent", title: "Le chat devient une console sur son téléphone : votes, jauge, quiz, casse-code" },
               { page: "directives", href: "directives.html", icon: "📜", label: "Directives", title: "Le chat propose des défis et des règles, tu acceptes ou tu refuses" },
@@ -225,6 +224,12 @@ export function mountShell(member: Member, onSignOut: () => void): Promise<boole
         { page: "watch", href: "watch.html", icon: "📺", label: "Watch-party", title: "Regarder une vidéo ensemble, sur le stream de tout le salon" },
         { page: "controle", href: "controle.html", icon: "🛰", label: "Salle de contrôle", title: "Page publique à partager : tous les streams du collectif en direct" },
       ],
+    },
+    {
+      id: "studio",
+      icon: "🎬",
+      label: "Studio",
+      items: me ? [{ page: "protocoles", href: "protocoles.html", icon: "⚙", label: "Protocoles", title: "Créer tes automatisations et mises en scène" }] : [],
     },
     {
       id: "reglages",
@@ -267,7 +272,7 @@ export function mountShell(member: Member, onSignOut: () => void): Promise<boole
     <a class="brand" href="${appUrl("")}" title="Accueil du K-OS">K-OS<b>///</b></a>
     <div class="links">
       ${link({ page: "index", href: "", icon: "🏠", label: "Accueil", title: "Accueil et liens OBS" })}
-      ${groups.map(groupHtml).join("")}
+      ${groups.filter((g) => g.items.length).map(groupHtml).join("")}
     </div>
     <div class="me">
       <span class="dot"></span>

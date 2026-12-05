@@ -52,6 +52,8 @@ export interface Protocol {
   timeline?: unknown;
   /** Recette en blocs (Protocoles 2). Absente = ancien protocole, converti à la lecture. */
   recipe?: Block[];
+  /** 2 = enregistré au format recette (une recette vide reste vide). */
+  format?: 2;
 }
 
 /** Avatars disponibles : image bouche fermée + bouche ouverte (1425 × 1425). */

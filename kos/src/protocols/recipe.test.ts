@@ -72,3 +72,8 @@ test("sceneIdsUsed : cherche dans les sous-listes", () => {
   const r: Block[] = [{ type: "random", branches: [{ weight: 1, blocks: [{ type: "scene", scene: "x", wait: true }] }] }, { type: "scene", scene: "y", wait: false }];
   assert.deepEqual(sceneIdsUsed(r).sort(), ["x", "y"]);
 });
+
+test("migrateProtocol : recette vidée (supprimée par Firebase) ne ressuscite pas les anciennes étapes", () => {
+  const p = { ...cookieTtsProtocol("a"), format: 2 as const };
+  assert.deepEqual(migrateProtocol(p), { recipe: [], scene: null });
+});

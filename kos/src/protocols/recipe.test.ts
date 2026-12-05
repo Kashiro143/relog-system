@@ -1,0 +1,74 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { cleanVarName, evalCond, evalConds, fillText, migrateProtocol, normalizeRecipe, pickBranch, sceneIdsUsed, type Block } from "./recipe.ts";
+import { cookieTtsProtocol } from "./model.ts";
+import { stepsToTimeline } from "./timeline.ts";
+
+test("normalizeRecipe : tableaux vides supprimés par Firebase et objets indexés", () => {
+  const r = normalizeRecipe({ 0: { type: "if", match: "all", conds: { 0: { left: "{message}", op: "eq", right: "a" } }, then: { 0: { type: "stop" } } }, 1: { type: "random", branches: [{ weight: 2 }] } });
+  assert.equal(r.length, 2);
+  assert.deepEqual((r[0] as any).else, []);
+  assert.equal((r[0] as any).then[0].type, "stop");
+  assert.deepEqual((r[1] as any).branches[0].blocks, []);
+});
+
+test("normalizeRecipe : type inconnu ignoré, profondeur > 5 coupée", () => {
+  let deep: any = { type: "stop" };
+  for (let i = 0; i < 7; i++) deep = { type: "repeat", times: "2", blocks: [deep] };
+  assert.deepEqual(normalizeRecipe([{ type: "boom" }]), []);
+  let b: any = normalizeRecipe([deep])[0];
+  let depth = 1;
+  while (b.blocks?.length) {
+    b = b.blocks[0];
+    depth++;
+  }
+  assert.ok(depth <= 5);
+});
+
+test("fillText : pseudo, message, var, hasard ; trou inconnu gardé", () => {
+  const v = { user: "Kuro", message: "salut", vars: { morts: 3 }, rng: () => 0.5 };
+  assert.equal(fillText("{pseudo}/{user} {message} {var:morts} {var:inconnue} {oups}", v), "Kuro/Kuro salut 3 {var:inconnue} {oups}");
+  assert.equal(fillText("{hasard:1-6}", { ...v, rng: () => 0 }), "1");
+  assert.equal(fillText("{hasard:1-6}", { ...v, rng: () => 0.999 }), "6");
+});
+
+test("evalCond : nombres comparés en nombres, textes sans casse, contient", () => {
+  const v = { user: "Kuro", message: "J'ai PERDU", vars: { morts: 10 } };
+  assert.equal(evalCond({ left: "{var:morts}", op: "ge", right: "9" }, v), true);
+  assert.equal(evalCond({ left: "{var:morts}", op: "lt", right: "9" }, v), false);
+  assert.equal(evalCond({ left: "{pseudo}", op: "eq", right: "kuro" }, v), true);
+  assert.equal(evalCond({ left: "{message}", op: "has", right: "perdu" }, v), true);
+  assert.equal(evalConds("any", [{ left: "a", op: "eq", right: "b" }, { left: "a", op: "eq", right: "a" }], v), true);
+  assert.equal(evalConds("all", [], v), true);
+});
+
+test("pickBranch : poids", () => {
+  assert.equal(pickBranch([3, 1], 0.74), 0);
+  assert.equal(pickBranch([3, 1], 0.76), 1);
+  assert.equal(pickBranch([0, 0], 0.5), -1);
+  assert.equal(pickBranch([0, 5], 0.1), 1);
+});
+
+test("cleanVarName", () => {
+  assert.equal(cleanVarName(" Morts Totales! "), "morts_totales");
+  assert.equal(cleanVarName("!!!"), "");
+});
+
+test("migrateProtocol : mode simple → une scène m-{id} jouée en attendant", () => {
+  const p = cookieTtsProtocol("abc");
+  const { recipe, scene } = migrateProtocol(p);
+  assert.deepEqual(recipe, [{ type: "scene", scene: "m-abc", wait: true }]);
+  assert.equal(scene!.id, "m-abc");
+  assert.equal(scene!.name, "Cookie TTS");
+  assert.deepEqual(scene!.timeline, stepsToTimeline(p.steps));
+});
+
+test("migrateProtocol : recette déjà là → inchangée ; aucune étape → recette vide", () => {
+  assert.deepEqual(migrateProtocol({ ...cookieTtsProtocol("a"), recipe: [{ type: "stop" }] }), { recipe: [{ type: "stop" }], scene: null });
+  assert.deepEqual(migrateProtocol({ ...cookieTtsProtocol("a"), steps: [] }), { recipe: [], scene: null });
+});
+
+test("sceneIdsUsed : cherche dans les sous-listes", () => {
+  const r: Block[] = [{ type: "random", branches: [{ weight: 1, blocks: [{ type: "scene", scene: "x", wait: true }] }] }, { type: "scene", scene: "y", wait: false }];
+  assert.deepEqual(sceneIdsUsed(r).sort(), ["x", "y"]);
+});

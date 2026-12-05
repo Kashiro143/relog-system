@@ -1,0 +1,298 @@
+import type { Protocol } from "./model.ts";
+import { normalizeTimeline, stepsToTimeline, type ObsFilterFields, type ObsSceneFields, type ObsSourceFields, type SoundFields, type TerminalFields, type Timeline } from "./timeline.ts";
+
+// Recette d'un protocole : une liste de blocs (comme un bouton SAMMI).
+// Logique pure, sans DOM ni Firebase : partagée par le moteur et l'éditeur.
+
+export interface SpeakFields {
+  text: string;
+  voice: string;
+  rate: number;
+  pitch: number;
+  caption: boolean;
+}
+
+export type CondOp = "eq" | "ne" | "lt" | "gt" | "le" | "ge" | "has";
+export interface Cond {
+  left: string;
+  op: CondOp;
+  right: string;
+}
+
+export type Block =
+  | { type: "scene"; scene: string; wait: boolean }
+  | { type: "wait"; ms: number }
+  | ({ type: "speak" } & SpeakFields)
+  | ({ type: "sound" } & SoundFields)
+  | ({ type: "terminal" } & TerminalFields)
+  | ({ type: "obs-scene" } & ObsSceneFields)
+  | ({ type: "obs-source" } & ObsSourceFields)
+  | ({ type: "obs-filter" } & ObsFilterFields)
+  | { type: "var"; name: string; op: "set" | "add" | "sub"; value: string }
+  | { type: "if"; match: "all" | "any"; conds: Cond[]; then: Block[]; else: Block[] }
+  | { type: "random"; branches: { weight: number; blocks: Block[] }[] }
+  | { type: "repeat"; times: string; blocks: Block[] }
+  | { type: "stop" };
+
+/** Une mise en scène du studio, rangée dans la bibliothèque. */
+export interface Scene {
+  id: string;
+  name: string;
+  timeline: Timeline;
+  loop?: boolean;
+}
+
+export interface VarDef {
+  initial: number | string;
+  value: number | string;
+  persist: boolean;
+}
+
+export interface TextVars {
+  user: string;
+  message: string;
+  vars: Record<string, number | string>;
+  rng?: () => number;
+}
+
+export const MAX_DEPTH = 5;
+export const MAX_REPEAT = 100;
+export const MAX_BLOCKS = 10000;
+export const MAX_LOGIC_MS = 120000;
+
+export const BLOCK_LABELS: Record<Block["type"], string> = {
+  scene: "Jouer une scène",
+  wait: "Attendre",
+  speak: "Parler (TTS)",
+  sound: "Jouer un son",
+  terminal: "Message Terminal",
+  "obs-scene": "OBS : changer de scène",
+  "obs-source": "OBS : afficher / masquer une source",
+  "obs-filter": "OBS : activer / couper un filtre",
+  var: "Variable",
+  if: "Si… sinon",
+  random: "Au hasard",
+  repeat: "Répéter",
+  stop: "Arrêter",
+};
+
+const DEFAULT_VOICE = "Microsoft Henri Online (Natural) - French (France)";
+
+export function newBlock(type: Block["type"]): Block {
+  switch (type) {
+    case "scene":
+      return { type, scene: "", wait: true };
+    case "wait":
+      return { type, ms: 1000 };
+    case "speak":
+      return { type, text: "{message}", voice: DEFAULT_VOICE, rate: 1, pitch: 1, caption: true };
+    case "sound":
+      return { type, sound: "", name: "", volume: 1, wait: false };
+    case "terminal":
+      return { type, text: "{pseudo} : {message}", raid: false, dur: 8000 };
+    case "obs-scene":
+      return { type, scene: "" };
+    case "obs-source":
+      return { type, scene: "", source: "", mode: "toggle" };
+    case "obs-filter":
+      return { type, source: "", filter: "", mode: "toggle" };
+    case "var":
+      return { type, name: "", op: "add", value: "1" };
+    case "if":
+      return { type, match: "all", conds: [{ left: "{var:}", op: "eq", right: "" }], then: [], else: [] };
+    case "random":
+      return { type, branches: [{ weight: 1, blocks: [] }, { weight: 1, blocks: [] }] };
+    case "repeat":
+      return { type, times: "2", blocks: [] };
+    case "stop":
+      return { type };
+  }
+}
+
+const arr = <T>(v: unknown): T[] => (Array.isArray(v) ? v : v && typeof v === "object" ? (Object.values(v) as T[]) : []);
+const num = (v: unknown, d: number) => (typeof v === "number" && Number.isFinite(v) ? v : d);
+const str = (v: unknown, d: string) => (typeof v === "string" ? v : typeof v === "number" ? String(v) : d);
+const bool = (v: unknown, d: boolean) => (typeof v === "boolean" ? v : d);
+const OPS: CondOp[] = ["eq", "ne", "lt", "gt", "le", "ge", "has"];
+
+/** Remet d'aplomb une recette lue dans Firebase (tableaux vides supprimés, objets indexés…). */
+export function normalizeRecipe(raw: unknown, depth = 1): Block[] {
+  const out: Block[] = [];
+  for (const item of arr<Record<string, unknown>>(raw)) {
+    if (!item || typeof item !== "object" || typeof item.type !== "string" || !(item.type in BLOCK_LABELS)) continue;
+    const type = item.type as Block["type"];
+    const d = newBlock(type) as Record<string, unknown>;
+    const sub = (v: unknown) => (depth >= MAX_DEPTH ? [] : normalizeRecipe(v, depth + 1));
+    let b: Record<string, unknown>;
+    switch (type) {
+      case "if":
+        b = {
+          type,
+          match: item.match === "any" ? "any" : "all",
+          conds: arr<Record<string, unknown>>(item.conds).map((c) => ({ left: str(c?.left, ""), op: OPS.includes(c?.op as CondOp) ? c.op : "eq", right: str(c?.right, "") })),
+          then: sub(item.then),
+          else: sub(item.else),
+        };
+        break;
+      case "random":
+        b = { type, branches: arr<Record<string, unknown>>(item.branches).map((br) => ({ weight: Math.max(0, num(br?.weight, 1)), blocks: sub(br?.blocks) })) };
+        break;
+      case "repeat":
+        b = { type, times: str(item.times, "2"), blocks: sub(item.blocks) };
+        break;
+      default:
+        b = { type };
+        for (const [k, def] of Object.entries(d)) {
+          if (k === "type") continue;
+          const v = item[k];
+          b[k] = typeof def === "number" ? num(v, def) : typeof def === "boolean" ? bool(v, def) : str(v, def as string);
+        }
+    }
+    if (type === "var") b.op = ["set", "add", "sub"].includes(item.op as string) ? item.op : "add";
+    out.push(b as Block);
+  }
+  return out;
+}
+
+export function normalizeScene(id: string, raw: unknown): Scene {
+  const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  return { id, name: str(r.name, "Scène").slice(0, 60) || "Scène", timeline: normalizeTimeline(r.timeline), ...(r.loop === true ? { loop: true } : {}) };
+}
+
+export function cleanVarName(s: string): string {
+  return s
+    .trim()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/\s+/g, "_")
+    .replace(/[^a-z0-9_]/g, "")
+    .replace(/^_+|_+$/g, "")
+    .slice(0, 24);
+}
+
+export function toNumber(v: number | string): number | null {
+  if (typeof v === "number") return Number.isFinite(v) ? v : null;
+  const t = v.trim().replace(",", ".");
+  if (!t || !/^-?\d+(\.\d+)?$/.test(t)) return null;
+  return Number(t);
+}
+
+/** Remplit un texte à trous : {pseudo}, {user}, {message}, {var:nom}, {hasard:a-b}. */
+export function fillText(tpl: string, v: TextVars): string {
+  return tpl.replace(/\{(pseudo|user|message|var:([a-z0-9_]+)|hasard:(-?\d+)-(-?\d+))\}/g, (whole, key: string, name?: string, a?: string, b?: string) => {
+    if (key === "pseudo" || key === "user") return v.user;
+    if (key === "message") return v.message;
+    if (name !== undefined) return name in v.vars ? String(v.vars[name]) : whole;
+    let lo = Number(a);
+    let hi = Number(b);
+    if (lo > hi) [lo, hi] = [hi, lo];
+    const r = (v.rng ?? Math.random)();
+    return String(Math.min(hi, lo + Math.floor(r * (hi - lo + 1))));
+  });
+}
+
+export function evalCond(c: Cond, v: TextVars): boolean {
+  const l = fillText(c.left, v);
+  const r = fillText(c.right, v);
+  const ln = toNumber(l);
+  const rn = toNumber(r);
+  const cmp = ln !== null && rn !== null ? ln - rn : l.toLowerCase().localeCompare(r.toLowerCase());
+  switch (c.op) {
+    case "eq":
+      return cmp === 0;
+    case "ne":
+      return cmp !== 0;
+    case "lt":
+      return cmp < 0;
+    case "gt":
+      return cmp > 0;
+    case "le":
+      return cmp <= 0;
+    case "ge":
+      return cmp >= 0;
+    case "has":
+      return l.toLowerCase().includes(r.toLowerCase());
+  }
+}
+
+export function evalConds(match: "all" | "any", conds: Cond[], v: TextVars): boolean {
+  if (!conds.length) return true;
+  return match === "all" ? conds.every((c) => evalCond(c, v)) : conds.some((c) => evalCond(c, v));
+}
+
+/** Choisit une branche selon les poids ; r dans [0,1[. -1 si tous les poids sont nuls. */
+export function pickBranch(weights: number[], r: number): number {
+  const total = weights.reduce((s, w) => s + (w > 0 ? w : 0), 0);
+  if (total <= 0) return -1;
+  let x = r * total;
+  for (let i = 0; i < weights.length; i++) {
+    if (weights[i] <= 0) continue;
+    if (x < weights[i]) return i;
+    x -= weights[i];
+  }
+  for (let i = weights.length - 1; i >= 0; i--) if (weights[i] > 0) return i;
+  return -1;
+}
+
+const OP_SIGNS: Record<CondOp, string> = { eq: "=", ne: "≠", lt: "<", gt: ">", le: "≤", ge: "≥", has: "contient" };
+const short = (t: string, n = 40) => (t.length > n ? `${t.slice(0, n)}…` : t);
+const pretty = (t: string) => t.replace(/\{var:([a-z0-9_]+)\}/g, "$1");
+
+/** Résumé lisible d'un bloc (titre de sa carte). */
+export function blockSummary(b: Block, sceneName: (id: string) => string | null): string {
+  switch (b.type) {
+    case "scene": {
+      const n = b.scene ? sceneName(b.scene) : null;
+      if (!n) return b.scene ? "Jouer une scène introuvable" : "Jouer une scène (à choisir)";
+      return `Jouer « ${n} »${b.wait ? " (attendre la fin)" : ""}`;
+    }
+    case "wait":
+      return `Attendre ${(b.ms / 1000).toLocaleString("fr-FR")} s`;
+    case "speak":
+      return `Parler : « ${short(b.text)} »`;
+    case "sound":
+      return b.name ? `Son « ${b.name} »` : "Jouer un son";
+    case "terminal":
+      return `Terminal : « ${short(b.text)} »`;
+    case "var": {
+      const n = b.name || "?";
+      return b.op === "set" ? `${n} = ${b.value}` : `${n} ${b.op === "add" ? "+" : "−"} ${b.value}`;
+    }
+    case "if": {
+      const parts = b.conds.map((c) => `${pretty(c.left)} ${OP_SIGNS[c.op]} ${pretty(c.right)}`);
+      return parts.length ? `Si ${parts.join(b.match === "all" ? " et " : " ou ")}` : "Si (toujours)";
+    }
+    case "random":
+      return `Au hasard (${b.branches.map((br) => br.weight).join(" / ")})`;
+    case "repeat":
+      return `Répéter ${pretty(b.times)} fois`;
+    default:
+      return BLOCK_LABELS[b.type];
+  }
+}
+
+/** Toutes les scènes utilisées par une recette (sous-listes comprises). */
+export function sceneIdsUsed(blocks: Block[]): string[] {
+  const out = new Set<string>();
+  const walk = (list: Block[]) => {
+    for (const b of list) {
+      if (b.type === "scene" && b.scene) out.add(b.scene);
+      else if (b.type === "if") (walk(b.then), walk(b.else));
+      else if (b.type === "random") b.branches.forEach((br) => walk(br.blocks));
+      else if (b.type === "repeat") walk(b.blocks);
+    }
+  };
+  walk(blocks);
+  return [...out];
+}
+
+/** Ancien protocole (étapes ou timeline) → recette « jouer cette scène ». */
+export function migrateProtocol(p: Protocol): { recipe: Block[]; scene: Scene | null } {
+  if (Array.isArray(p.recipe) || (p.recipe && typeof p.recipe === "object")) return { recipe: normalizeRecipe(p.recipe), scene: null };
+  const steps = Array.isArray(p.steps) ? p.steps : [];
+  if (p.mode !== "timeline" && !steps.length) return { recipe: [], scene: null };
+  const id = `m-${p.id}`;
+  const timeline = p.mode === "timeline" ? normalizeTimeline(p.timeline) : stepsToTimeline(steps);
+  return { recipe: [{ type: "scene", scene: id, wait: true }], scene: { id, name: p.name, timeline } };
+}

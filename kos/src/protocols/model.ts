@@ -1,5 +1,7 @@
-import { appUrl } from "../appUrl";
+import { appUrl } from "../appUrl.ts";
 import type { ObsFilterFields, ObsSceneFields, ObsSourceFields, SoundFields, TerminalFields } from "./timeline";
+import { fillText, type Block } from "./recipe.ts";
+export type { Block, Scene } from "./recipe.ts";
 
 // Protocoles : les automatisations du K-OS (l'équivalent des boutons SAMMI).
 // Un protocole = un déclencheur + une suite d'étapes exécutées dans l'ordre.
@@ -48,6 +50,8 @@ export interface Protocol {
   mode?: "steps" | "timeline";
   /** Timeline du studio (mode « timeline »). */
   timeline?: unknown;
+  /** Recette en blocs (Protocoles 2). Absente = ancien protocole, converti à la lecture. */
+  recipe?: Block[];
 }
 
 /** Avatars disponibles : image bouche fermée + bouche ouverte (1425 × 1425). */
@@ -129,5 +133,5 @@ export function newStep(type: Step["type"]): Step {
 
 /** Remplit un texte à trous : {message}, {pseudo}. */
 export function fill(template: string, vars: { message: string; user: string }) {
-  return template.replace(/\{message\}/g, vars.message).replace(/\{pseudo\}/g, vars.user).replace(/\{user\}/g, vars.user);
+  return fillText(template, { ...vars, vars: {} });
 }

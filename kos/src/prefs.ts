@@ -1,11 +1,12 @@
 import { ref, onValue, update, type Unsubscribe } from "firebase/database";
 import { db } from "./firebase";
+import { STYLES, cleanStyle, type StyleId } from "./styles";
 
 // Préférences du compte d'un membre : relog/prefs/{membre} (lisibles et
 // modifiables par lui seul). Une copie locale permet d'appliquer le style dès
 // l'ouverture de la page, avant même la connexion à Firebase.
 
-export type KosTheme = "cockpit" | "terminal" | "holo";
+export type KosTheme = StyleId;
 export type Motion = "full" | "reduced";
 
 export interface Prefs {
@@ -20,19 +21,14 @@ export interface Prefs {
 
 export const DEFAULT_PREFS: Prefs = { theme: "cockpit", sound: false, boot: true, motion: "full" };
 
-export const THEMES: { id: KosTheme; label: string; hint: string }[] = [
-  { id: "cockpit", label: "Cockpit HUD", hint: "Bleu électrique et néon cyan, comme les overlays du stream." },
-  { id: "terminal", label: "Terminal noyau", hint: "Le K-OS infecté par le virus : phosphore vert, tout en terminal." },
-  { id: "holo", label: "Holo verre", hint: "Panneaux de verre translucides, calme et haut de gamme." },
-];
+export const THEMES = STYLES;
 
 const CACHE_KEY = "kos.prefs";
-const isTheme = (v: unknown): v is KosTheme => THEMES.some((t) => t.id === v);
 
 function clean(raw: unknown): Prefs {
   const r = (raw ?? {}) as Partial<Prefs>;
   return {
-    theme: isTheme(r.theme) ? r.theme : DEFAULT_PREFS.theme,
+    theme: cleanStyle(r.theme),
     sound: typeof r.sound === "boolean" ? r.sound : DEFAULT_PREFS.sound,
     boot: typeof r.boot === "boolean" ? r.boot : DEFAULT_PREFS.boot,
     motion: r.motion === "reduced" ? "reduced" : "full",

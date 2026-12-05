@@ -717,7 +717,12 @@ form.addEventListener("submit", async (e) => {
   };
   try {
     if (pendingScene && !scenes[pendingScene.id]) await saveScene(me, pendingScene);
-    await set(ref(db, `relog/protocols/${me}/list/${p.id}`), JSON.parse(JSON.stringify(p)));
+    // Format recette : l'ancienne liste d'étapes et l'ancienne timeline ne servent plus
+    // (la scène convertie vient d'être enregistrée) ; on ne les garde pas dans Firebase.
+    const clean: Record<string, unknown> = { ...p, steps: [] };
+    delete clean.timeline;
+    delete clean.mode;
+    await set(ref(db, `relog/protocols/${me}/list/${p.id}`), JSON.parse(JSON.stringify(clean)));
     fb("e-fb", "ok", "Protocole enregistré ✓");
     editing = null;
     pendingScene = null;

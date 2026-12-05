@@ -73,11 +73,15 @@ async function soundUrl(id: string): Promise<string | null> {
 }
 
 const playing = new Set<HTMLAudioElement>();
+/** Augmente à chaque « Tout couper » : un son encore en chargement ne démarre plus. */
+let generation = 0;
 
 /** Joue un son ; la promesse se termine à la fin du son (ou s'il est introuvable). */
 export async function playSound(id: string, volume: number): Promise<"ok" | "missing" | "error"> {
+  const gen = generation;
   const url = await soundUrl(id).catch(() => null);
   if (!url) return "missing";
+  if (gen !== generation) return "ok";
   const audio = new Audio(url);
   audio.volume = Math.max(0, Math.min(1, volume));
   playing.add(audio);
@@ -95,6 +99,7 @@ export async function playSound(id: string, volume: number): Promise<"ok" | "mis
 
 /** Coupe tous les sons en cours (bouton « Tout couper »). */
 export function stopAllSounds() {
+  generation++;
   for (const a of playing) a.pause();
   playing.clear();
 }

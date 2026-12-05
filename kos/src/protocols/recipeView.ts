@@ -322,5 +322,25 @@ export function mountRecipe(box: HTMLElement, blocks: Block[], ctx: RecipeContex
   }
 
   refresh();
-  return { refresh };
+
+  // Mise à jour venue de dehors (scène enregistrée, voix chargées) : si tu es
+  // en train d'écrire dans un champ, on attend que tu en sortes.
+  let deferred = false;
+  function refreshFromOutside() {
+    const f = document.activeElement;
+    const typing = f instanceof HTMLInputElement || f instanceof HTMLTextAreaElement || f instanceof HTMLSelectElement;
+    if (!typing || !box.contains(f)) return refresh();
+    if (deferred) return;
+    deferred = true;
+    box.addEventListener(
+      "focusout",
+      () => {
+        deferred = false;
+        // Laisse le champ enregistrer sa valeur (« change ») avant de redessiner.
+        setTimeout(refreshFromOutside, 0);
+      },
+      { once: true },
+    );
+  }
+  return { refresh: refreshFromOutside };
 }

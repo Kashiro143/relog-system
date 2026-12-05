@@ -118,3 +118,26 @@ test("boucle qui s'emballe : rend la main au navigateur régulièrement", async 
   await runRecipe([inner], rt);
   assert.ok(yields >= MAX_BLOCKS / 50 - 1, `yields=${yields}`);
 });
+
+test("variable nommée constructor : comptée normalement", async () => {
+  const rt = makeRt({});
+  const r = await runRecipe([{ type: "var", name: "constructor", op: "add", value: "1" }, { type: "terminal", text: "{var:constructor}", raid: false, dur: 0 }], rt);
+  assert.equal(r, "done");
+  assert.equal(rt.vars.constructor, 1);
+  assert.deepEqual(rt.calls, ["act terminal 1"]);
+});
+
+test("scène introuvable : le message nomme la scène", async () => {
+  const rt = makeRt({ missing: ["boss-final"] });
+  await runRecipe([{ type: "scene", scene: "boss-final", wait: true }], rt);
+  assert.ok(rt.logs.some((l) => l.includes("boss-final")), rt.logs.join(" | "));
+});
+
+test("nombre trop grand : la variable garde son ancienne valeur", async () => {
+  const huge = "9".repeat(400);
+  const rt = makeRt({ vars: { x: 1e308 } });
+  await runRecipe([{ type: "var", name: "x", op: "add", value: "1" + huge.slice(1) }, { type: "var", name: "x", op: "set", value: huge }, { type: "var", name: "y", op: "set", value: "5" }], rt);
+  assert.equal(rt.vars.x, 1e308);
+  assert.ok(rt.logs.some((l) => l.includes("trop grand")), rt.logs.join(" | "));
+  assert.equal(rt.vars.y, 5);
+});

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cleanVarName, evalCond, evalConds, fillText, migrateProtocol, normalizeRecipe, pickBranch, sceneIdsUsed, type Block } from "./recipe.ts";
+import { clampNum, cleanVarName, evalCond, evalConds, fillText, migrateProtocol, normalizeRecipe, pickBranch, sceneIdsUsed, type Block } from "./recipe.ts";
 import { cookieTtsProtocol } from "./model.ts";
 import { stepsToTimeline } from "./timeline.ts";
 
@@ -76,4 +76,17 @@ test("sceneIdsUsed : cherche dans les sous-listes", () => {
 test("migrateProtocol : recette vidée (supprimée par Firebase) ne ressuscite pas les anciennes étapes", () => {
   const p = { ...cookieTtsProtocol("a"), format: 2 as const };
   assert.deepEqual(migrateProtocol(p), { recipe: [], scene: null });
+});
+
+test("fillText : {var:constructor} reste tel quel si la variable n'existe pas", () => {
+  assert.equal(fillText("{var:constructor}", { user: "a", message: "", vars: {} }), "{var:constructor}");
+  assert.equal(fillText("{var:constructor}", { user: "a", message: "", vars: { constructor: 4 } }), "4");
+});
+
+test("clampNum : 0 est une valeur valide, texte vide = valeur par défaut", () => {
+  assert.equal(clampNum("0", 0, 2, 1), 0);
+  assert.equal(clampNum("", 0, 2, 1), 1);
+  assert.equal(clampNum("abc", 0, 2, 1), 1);
+  assert.equal(clampNum("5", 0, 2, 1), 2);
+  assert.equal(clampNum("0.2", 0.5, 2, 1), 0.5);
 });

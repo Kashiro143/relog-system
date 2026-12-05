@@ -3,6 +3,7 @@ import { EASES, normalizeTimeline, sample, smokeAt, upsertKey, type Ease, type K
 import { TimelineView, smokeBox } from "./timelineView";
 import { SMOKE_MOTIONS, type SmokeMotion } from "./smoke";
 import type { ObsClient } from "../obs/obsClient";
+import { clampNum } from "./recipe";
 import { ACTION_ICONS, actionFields, isExtraAction, type FieldContext } from "./actionFields";
 import { mediaUrl, uploadMedia, type MediaMeta } from "./media";
 import { playSound, stopAllSounds, type SoundMeta } from "./sounds";
@@ -623,7 +624,7 @@ export function openStudio(opts: StudioOptions) {
       props.append(field("Texte ({message}, {pseudo})", a.text, (v) => (a.text = v.slice(0, 500)), "text"));
       const voices = opts.voices();
       props.append(select_("Voix", (voices.length ? voices.map((v) => v.name) : [a.voice]).map((n) => [n, n.replace(/^Microsoft /, "")]), a.voice, (v) => (a.voice = v)));
-      props.append(two(field("vitesse", a.rate, (v) => (a.rate = Number(v) || 1), "number", { step: "0.1", min: "0.5", max: "2" }), field("hauteur", a.pitch, (v) => (a.pitch = Number(v) || 1), "number", { step: "0.1", min: "0", max: "2" })));
+      props.append(two(field("vitesse", a.rate, (v) => (a.rate = clampNum(String(v), 0.5, 2, 1)), "number", { step: "0.1", min: "0.5", max: "2" }), field("hauteur", a.pitch, (v) => (a.pitch = clampNum(String(v), 0, 2, 1)), "number", { step: "0.1", min: "0", max: "2" })));
       props.append(checkbox("bulle de texte", a.caption, (v) => (a.caption = v)));
       const p = document.createElement("p");
       p.className = "hint";

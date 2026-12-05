@@ -38,6 +38,10 @@ export async function runRecipe(blocks: Block[], rt: Runtime): Promise<RunResult
   const tv = (): TextVars => ({ user: rt.user, message: rt.message, vars: rt.vars, rng: () => rt.rng() });
 
   const setVar = (name: string, value: number | string) => {
+    if (typeof value === "number" && !Number.isFinite(value)) {
+      rt.log("error", `Variable « ${name} » : nombre trop grand, valeur gardée.`);
+      return;
+    }
     rt.vars[name] = value;
     rt.setVar(name, value);
   };
@@ -67,7 +71,7 @@ export async function runRecipe(blocks: Block[], rt: Runtime): Promise<RunResult
         const t0 = rt.now();
         const r = await rt.playScene(b.scene, b.wait);
         if (b.wait) sceneMs += rt.now() - t0;
-        if (r === "missing") rt.log("error", "Scène introuvable : la recette continue.");
+        if (r === "missing") rt.log("error", `Scène « ${b.scene} » introuvable : la recette continue.`);
         return rt.cancelled() ? "cancelled" : null;
       }
       case "wait":
@@ -95,7 +99,7 @@ export async function runRecipe(blocks: Block[], rt: Runtime): Promise<RunResult
           setVar(name, n ?? raw);
           return null;
         }
-        let cur = toNumber(rt.vars[name] ?? 0);
+        let cur = toNumber(Object.hasOwn(rt.vars, name) ? rt.vars[name] : 0);
         if (cur === null) {
           rt.log("info", `${name} n'est pas un nombre : compté comme 0.`);
           cur = 0;

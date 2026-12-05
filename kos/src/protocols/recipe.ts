@@ -178,12 +178,18 @@ export function toNumber(v: number | string): number | null {
   return Number(t);
 }
 
+/** Nombre saisi dans un champ : borné ; vide ou illisible = valeur par défaut (0 reste 0). */
+export function clampNum(text: string, min: number, max: number, fallback: number): number {
+  const n = text.trim() === "" ? NaN : Number(text);
+  return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : fallback;
+}
+
 /** Remplit un texte à trous : {pseudo}, {user}, {message}, {var:nom}, {hasard:a-b}. */
 export function fillText(tpl: string, v: TextVars): string {
   return tpl.replace(/\{(pseudo|user|message|var:([a-z0-9_]+)|hasard:(-?\d+)-(-?\d+))\}/g, (whole, key: string, name?: string, a?: string, b?: string) => {
     if (key === "pseudo" || key === "user") return v.user;
     if (key === "message") return v.message;
-    if (name !== undefined) return name in v.vars ? String(v.vars[name]) : whole;
+    if (name !== undefined) return Object.hasOwn(v.vars, name) ? String(v.vars[name]) : whole;
     let lo = Number(a);
     let hi = Number(b);
     if (lo > hi) [lo, hi] = [hi, lo];

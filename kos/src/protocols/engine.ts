@@ -163,9 +163,10 @@ export class ProtocolEngine {
       message: job.message,
       vars: Object.fromEntries(Object.entries(this.vars).map(([k, v]) => [k, v.value])),
       setVar: (name, value) => {
-        if (!this.pendingVars.has(name)) this.pendingVars.set(name, { value, exists: !!this.vars[name] });
+        const known = Object.hasOwn(this.vars, name);
+        if (!this.pendingVars.has(name)) this.pendingVars.set(name, { value, exists: known });
         else this.pendingVars.get(name)!.value = value;
-        this.vars[name] = { ...(this.vars[name] ?? { initial: 0, persist: false }), value };
+        this.vars[name] = { ...(known ? this.vars[name] : { initial: 0, persist: false }), value };
         this.varTimer ??= setTimeout(() => this.flushVars(), 250);
       },
       playScene: async (id, wait) => {
@@ -335,8 +336,14 @@ export class ProtocolEngine {
         clearTimeout(safety);
         resolve();
       };
-      // Sécurité : certaines voix en ligne n'envoient jamais « fin ».
-      const safety = setTimeout(finish, 8000 + text.length * 120);
+      // Sécurité : certaines voix en ligne n'envoient jamais « fin ». Le délai
+      // compte depuis le vrai début de la voix (une voix en ligne peut tarder
+      // à démarrer) ; si elle ne démarre jamais, on abandonne après 15 s.
+      let safety = setTimeout(finish, 15000);
+      u.onstart = () => {
+        clearTimeout(safety);
+        safety = setTimeout(finish, 8000 + text.length * 120);
+      };
       u.onend = finish;
       u.onerror = finish;
       if (token !== this.runToken) return finish();

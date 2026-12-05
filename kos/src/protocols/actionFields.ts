@@ -2,7 +2,7 @@ import type { ObsClient } from "../obs/obsClient";
 import { obsAllSources, obsFilters, obsSceneSources, obsScenes } from "./obsActions";
 import { addSound, playSound, type SoundMeta } from "./sounds";
 import type { ObsFilterFields, ObsSceneFields, ObsSourceFields, SoundFields, TerminalFields } from "./timeline";
-import type { SpeakFields } from "./recipe";
+import { clampNum, type SpeakFields } from "./recipe";
 
 // Champs des actions « son », « Terminal » et « OBS », partagés par le mode
 // simple (liste d'étapes) et le studio : les deux modifient le même objet.
@@ -216,7 +216,7 @@ export function speakFields(s: SpeakFields, voices: () => SpeechSynthesisVoice[]
     inp.step = "0.1";
     inp.value = String(s[key]);
     inp.addEventListener("input", () => {
-      s[key] = Math.max(min, Math.min(max, Number(inp.value) || 1));
+      s[key] = clampNum(inp.value, min, max, 1);
       onChange();
     });
     return label(text, inp);

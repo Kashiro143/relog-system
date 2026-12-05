@@ -16,6 +16,7 @@
 - Données privées sous `relog/protocols/{membre}/` : `list/{id}`, `scenes/{id}`, `vars/{nom}`, `settings`. Aucun nouveau chemin public dans cette tranche → `firebase/database.rules.json` ne change pas (la règle `protocols/$actor` couvre tout).
 - Les protocoles existants marchent sans rien refaire ; la migration n'écrit que quand Kashiro enregistre ; rien n'est supprimé (les champs `steps`, `mode`, `timeline` restent dans l'enregistrement).
 - Identifiant d'une scène migrée : `m-{idDuProtocole}`.
+- Une scène ne contient que des références copiables (ids de médias, noms OBS, ids de sons), jamais un chemin propre à un membre (partage en tranche 5).
 - Profondeur maximale d'imbrication : **5** ; « Répéter » : **100** fois max ; une recette s'arrête si elle dépasse **2 minutes hors scènes** ; plafond de **10 000 blocs exécutés** par déclenchement (anti-gel, choix du plan).
 - Textes à trous : `{pseudo}`, `{user}`, `{message}`, `{var:nom}`, `{hasard:a-b}` ; un trou inconnu reste tel quel.
 - Nom de variable : minuscules, chiffres, `_`, 1 à 24 caractères (`/^[a-z0-9_]{1,24}$/`).
@@ -340,6 +341,7 @@ test("tout couper pendant une attente dans un répéter", async () => {
 ### Task 5: Bibliothèque de scènes et variables
 
 **Files:**
+- Modify: `kos/src/ui/shell.ts` (rubrique « Studio »)
 - Modify: `kos/protocoles.html` (deux nouvelles sections dans la colonne de gauche, sous la liste des protocoles : « Scènes » et « Variables »)
 - Modify: `kos/src/pages/protocoles.ts`
 
@@ -350,8 +352,9 @@ test("tout couper pendant une attente dans un répéter", async () => {
 - [ ] **Step 2: Variables** : tableau nom · valeur actuelle · valeur de départ · « gardée entre les lives » (case) · ✕. « + Nouvelle variable » (nom nettoyé par `cleanVarName`, refus si vide ou existant, avec message). Bouton « ↺ » par ligne = remettre à la valeur de départ. Texte d'aide : « Utilise {var:nom} dans un texte. Une variable non gardée revient à sa valeur de départ à chaque lancement du moteur. »
 - [ ] **Step 3: Moteur** : `watchScenes` ⇒ `engine.scenes` ; `watchVars` ⇒ `engine.vars` (et `rt.vars` lit `engine.vars[name].value`) ; `engine.resetSessionVars()` appelé dans `connect()` quand le chat passe à « connected » la première fois.
 - [ ] **Step 4: Modèles** : « + Nouveau protocole » avec modèle Cookie TTS / TTS crée la scène migrée (`migrateProtocol`) et le protocole avec `recipe` en une fois ; protocole vide = `recipe: []`.
-- [ ] **Step 5: Run** `npm run build` → OK ; `npm test` → PASS.
-- [ ] **Step 6: Commit** `protocoles.html`, `protocoles.ts` — « Protocoles 2 : bibliothèque de scènes et variables ».
+- [ ] **Step 5: Menu « Studio »** : dans `kos/src/ui/shell.ts`, retirer l'entrée Protocoles du groupe « En live » et ajouter un groupe `{ id: "studio", icon: "🎬", label: "Studio", items: [{ page: "protocoles", href: "protocoles.html", icon: "⚙", label: "Protocoles", title: "Créer tes automatisations et mises en scène" }] }` placé après « Ensemble » (visible seulement si `me`, comme avant). Vérifier qu'aucune autre session n'a modifié `shell.ts` sans commit (`git status`) avant de l'éditer.
+- [ ] **Step 6: Run** `npm run build` → OK ; `npm test` → PASS.
+- [ ] **Step 7: Commit** `protocoles.html`, `protocoles.ts`, `shell.ts` — « Protocoles 2 : bibliothèque de scènes et variables ».
 
 ---
 

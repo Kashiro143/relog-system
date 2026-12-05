@@ -69,6 +69,34 @@ dans le chat, nouveaux déclencheurs Twitch (follows, subs, raids, bits).
   mouvements, des effets, choisir la voix TTS et des effets de voix, plus de
   types d'éléments, plus de liberté de réglage.
 
+## Studio pour tout le collectif et partage (ajout du 2026-12-05)
+
+Demande de Kashiro : Protocoles devient un outil à part, utilisable par les
+autres membres comme studio pour créer leurs animations, et **les créations
+se partagent** : un membre reprend par exemple le Cookie TTS de Kashiro, le
+remanie (image, effet, voix…), le lie à sa propre récompense et l'active sur
+son stream. L'original ne change pas.
+
+- **Menu :** Protocoles sort de « En live » et va dans **sa propre rubrique
+  « Studio »** du menu (décision de Kashiro). Fait dès la tranche 1.
+- Chaque membre a déjà son propre espace (`relog/protocols/{membre}`), son
+  moteur et son overlay ; l'accès reste réglable par membre (`access.ts`).
+- **Partage = copie** (tranche 5) : « Publier » met une copie figée d'un
+  protocole (recette + scènes utilisées + liste des images et variables) dans
+  une galerie lisible par les membres ; « Copier chez moi » crée chez l'autre
+  membre un protocole et des scènes à lui, modifiables, avec ses propres ids.
+  Les images sont recopiées dans ses médias (elles sont déjà en lecture
+  publique). La récompense n'est jamais copiée : à relier.
+- Ce qui ne voyage pas et doit être signalé à la copie (« à régler ») : les
+  **sons** (gardés dans le navigateur de l'auteur ; à réimporter *(choix de
+  Claude, pour ne pas mettre de sons en ligne)*), les **noms de sources et
+  filtres OBS**, l'état veadotube.
+- Les avatars Cookie font partie du site : on peut les copier tels quels ou
+  les remplacer par ses propres images.
+- Conséquence dès la tranche 1 : une scène ne contient que des références
+  copiables (ids de médias, noms OBS, ids de sons) — pas de chemin propre à un
+  membre.
+
 ## Conception
 
 ### Vocabulaire (affiché à Kashiro)
@@ -246,6 +274,9 @@ bibliothèque ou depuis un bloc « Jouer une scène ». Ajouts :
    mini, protocole à vérifier sur la doc officielle), GIF de la
    bibliothèque, panneau K-OS.
 4. **Modes + musique** : boucle, allumer/éteindre, réaction aux coups.
+5. **Partage** : publier une création, galerie des membres, « Copier chez
+   moi » avec la liste de ce qui est à régler. Nouveau chemin partagé →
+   règles Firebase + tests mis à jour (sans publier).
 
 Le premier plan détaille la tranche 1 ; les tranches 2 à 4 sont planifiées
 chacune à leur tour. *(choix de Claude)*

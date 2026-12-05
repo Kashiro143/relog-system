@@ -20,9 +20,9 @@ const STYLE = `
 .kos-gif-frame { position: relative; border-radius: 10px; overflow: hidden; box-shadow: 0 0 0 2px var(--c), 0 0 28px color-mix(in srgb, var(--c) 55%, transparent); background: #000; }
 .kos-gif-frame.sticker { background: transparent; box-shadow: none; border-radius: 0; overflow: visible; filter: drop-shadow(0 0 14px rgba(0,0,0,0.6)) drop-shadow(0 0 3px var(--c)); }
 .kos-gif-frame img, .kos-gif-frame video { display: block; height: var(--h); width: auto; max-width: 800px; object-fit: contain; }
-.kos-gif-tag { font: 700 18px/1 "JetBrains Mono", Consolas, monospace; letter-spacing: 2px; color: #fff; background: rgba(0,0,0,0.75);
-  border-left: 4px solid var(--c); padding: 7px 12px; border-radius: 4px; max-width: 640px; text-transform: uppercase; }
-.kos-gif-tag small { display: block; margin-top: 5px; font: 600 16px/1.3 "Segoe UI", sans-serif; letter-spacing: 0; text-transform: none; opacity: 0.9; }
+.kos-gif-tag { font: 700 18px/1 var(--ov-num, "JetBrains Mono", Consolas, monospace); letter-spacing: 2px; color: var(--ov-tag-fg, #fff); background: var(--ov-tag-bg, rgba(0,0,0,0.75));
+  border-left: 4px solid var(--c); padding: 7px 12px; border-radius: var(--ov-radius, 4px); max-width: 640px; text-transform: uppercase; }
+.kos-gif-tag small { display: block; margin-top: 5px; font: 600 16px/1.3 var(--ov-font, "Segoe UI", sans-serif); letter-spacing: 0; text-transform: none; opacity: 0.9; }
 .kos-gif.enter { animation: kos-gif-in 0.45s cubic-bezier(0.16, 1, 0.3, 1) both; }
 .kos-gif.leave { animation: kos-gif-out 0.35s ease-in both; }
 @keyframes kos-gif-in {

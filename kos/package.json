@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "test": "node --test src/tools.test.ts src/protocols/timeline.test.ts src/protocols/recipe.test.ts src/protocols/runner.test.ts src/console/model.test.ts src/directives/model.test.ts src/protocols/motions.test.ts src/protocols/crowd.test.ts"
+    "test": "node --test src/tools.test.ts src/protocols/timeline.test.ts src/protocols/recipe.test.ts src/protocols/runner.test.ts src/console/model.test.ts src/directives/model.test.ts src/protocols/motions.test.ts src/protocols/crowd.test.ts src/protocols/camera.test.ts"
   },
   "devDependencies": {
     "@types/sortablejs": "^1.15.9",

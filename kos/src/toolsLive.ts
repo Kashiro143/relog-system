@@ -38,13 +38,15 @@ export function watchMyTools(member: Member, cb: (t: MyTools) => void): () => vo
   };
   const offChoice: Unsubscribe = onValue(toolsRef(me), (snap) => {
     const v = snap.val() as ToolChoice;
+    // Valeur notée AVANT d'écrire la graine : l'écriture rappelle ce même écouteur
+    // tout de suite (imbriqué), et sa valeur ne doit pas être écrasée ensuite.
+    choice = v ?? null;
+    emit();
     if (!v && !seeded) {
       seeded = true;
       // Première fois : propriétaire = tout allumé, membre = GIF + Salons.
       void set(toolsRef(me), seedChoice(member.isOwner));
     }
-    choice = v ?? null;
-    emit();
   });
   const offAccess = watchAccess((a) => {
     access = a;

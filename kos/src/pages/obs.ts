@@ -18,6 +18,11 @@ if (!me) {
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const PORT_KEY = "kos.obs.port";
 
+// État OBS lu après connexion (déclaré tôt : le résumé ci-dessous peut être rendu tout de suite).
+let state: ObsState | null = null;
+let plan: Plan = {};
+let showNested = false;
+
 // ---------- Ce qui sert ----------
 // Calculé d'après les outils allumés : seulement ce qui sert est proposé.
 
@@ -105,9 +110,6 @@ function feedback(el: HTMLElement, kind: "ok" | "err" | "", text: string) {
   el.textContent = text;
 }
 
-let state: ObsState | null = null;
-let plan: Plan = {};
-let showNested = false;
 
 $("conn-form").addEventListener("submit", async (e) => {
   e.preventDefault();

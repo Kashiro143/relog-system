@@ -1,0 +1,175 @@
+/*
+ * Styles de l'overlay : <html data-ov-style="…">, choisi dans Mon compte
+ * (relog/prefs/{membre}/theme). Pas de bloc Cockpit : chaque panneau a ses
+ * valeurs Cockpit en repli dans var(--ov-…, valeur).
+ *
+ * --ov-bg / --ov-bg2   fond des panneaux / des lignes (posts, notes)
+ * --ov-accent          triplet RGB de l'accent (titres, bords)
+ * --ov-text / --ov-dim / --ov-strong   texte normal / secondaire / mis en avant
+ * --ov-font / --ov-head / --ov-num / --ov-res   polices : texte, titres, chiffres, gros résultats
+ * --ov-radius, --ov-shadow
+ * --ov-ok / --ov-bad / --ov-warn   triplets RGB : réussi, raté/refusé, règle
+ * --ov-tag-bg / --ov-tag-fg        étiquettes (K-NET, GIF)
+ */
+
+:root[data-ov-style="terminal"] {
+  --ov-bg: rgba(0, 10, 4, 0.92);
+  --ov-bg2: rgba(0, 10, 4, 0.86);
+  --ov-accent: 61, 255, 176;
+  --ov-text: #d6ffe9;
+  --ov-dim: #6fd8a8;
+  --ov-strong: #b8ffe0;
+  --ov-font: "VT323", "Consolas", monospace;
+  --ov-head: "VT323", "Consolas", monospace;
+  --ov-num: "VT323", "Consolas", monospace;
+  --ov-res: "VT323", "Consolas", monospace;
+  --ov-radius: 0;
+  --ov-shadow: 0 0 12px rgba(61, 255, 176, 0.25);
+  --ov-ok: 61, 255, 176;
+  --ov-bad: 255, 92, 92;
+  --ov-warn: 255, 221, 90;
+  --ov-tag-bg: #000;
+  --ov-tag-fg: #3dffb0;
+}
+
+:root[data-ov-style="holo"] {
+  --ov-bg: linear-gradient(160deg, rgba(60, 95, 150, 0.72), rgba(14, 26, 52, 0.66));
+  --ov-bg2: rgba(40, 70, 120, 0.62);
+  --ov-accent: 122, 240, 255;
+  --ov-text: #eaf3ff;
+  --ov-dim: #bcd0ee;
+  --ov-strong: #fff;
+  --ov-font: "Inter", "Segoe UI", sans-serif;
+  --ov-head: "Inter", "Segoe UI", sans-serif;
+  --ov-num: "Inter", "Segoe UI", sans-serif;
+  --ov-res: "Inter", "Segoe UI", sans-serif;
+  --ov-radius: 14px;
+  --ov-shadow: 0 8px 30px rgba(0, 0, 0, 0.3);
+  --ov-ok: 110, 255, 190;
+  --ov-bad: 255, 110, 140;
+  --ov-warn: 255, 214, 102;
+  --ov-tag-bg: rgba(150, 190, 255, 0.22);
+  --ov-tag-fg: #7af0ff;
+}
+
+:root[data-ov-style="fantasy"] {
+  --ov-bg: linear-gradient(180deg, rgba(30, 8, 52, 0.93), rgba(14, 4, 28, 0.94));
+  --ov-bg2: rgba(30, 8, 52, 0.9);
+  --ov-accent: 231, 194, 122;
+  --ov-text: #f3e9ff;
+  --ov-dim: #d2bfea;
+  --ov-strong: #ff9be9;
+  --ov-font: "Inter", "Segoe UI", sans-serif;
+  --ov-head: "Cinzel", Georgia, serif;
+  --ov-num: "JetBrains Mono", Consolas, monospace;
+  --ov-res: "Cinzel", Georgia, serif;
+  --ov-radius: 0;
+  --ov-shadow: inset 0 0 18px rgba(200, 80, 255, 0.35);
+  --ov-ok: 120, 255, 190;
+  --ov-bad: 255, 92, 130;
+  --ov-warn: 255, 214, 110;
+  --ov-tag-bg: rgba(30, 8, 52, 0.92);
+  --ov-tag-fg: #e7c27a;
+}
+
+:root[data-ov-style="sobre"] {
+  --ov-bg: rgba(18, 12, 10, 0.93);
+  --ov-bg2: rgba(18, 12, 10, 0.88);
+  --ov-accent: 184, 154, 94;
+  --ov-text: #f1e8d8;
+  --ov-dim: #cdc1aa;
+  --ov-strong: #e3c58a;
+  --ov-font: "Shippori Mincho", "Yu Mincho", Georgia, serif;
+  --ov-head: "Shippori Mincho", "Yu Mincho", Georgia, serif;
+  --ov-num: "Shippori Mincho", "Yu Mincho", Georgia, serif;
+  --ov-res: "Shippori Mincho", "Yu Mincho", Georgia, serif;
+  --ov-radius: 0;
+  --ov-shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
+  --ov-ok: 150, 200, 150;
+  --ov-bad: 214, 72, 60;
+  --ov-warn: 220, 186, 120;
+  --ov-tag-bg: rgba(18, 12, 10, 0.9);
+  --ov-tag-fg: #c9a96a;
+}
+
+:root[data-ov-style="cloudy"] {
+  --ov-bg: rgba(255, 255, 255, 0.8);
+  --ov-bg2: rgba(255, 255, 255, 0.74);
+  --ov-accent: 123, 127, 208;
+  --ov-text: #34436a;
+  --ov-dim: #5a6788;
+  --ov-strong: #6e66c9;
+  --ov-font: "Quicksand", "Segoe UI", sans-serif;
+  --ov-head: "Quicksand", "Segoe UI", sans-serif;
+  --ov-num: "Quicksand", "Segoe UI", sans-serif;
+  --ov-res: "Quicksand", "Segoe UI", sans-serif;
+  --ov-radius: 22px;
+  --ov-shadow: 0 10px 30px rgba(90, 120, 180, 0.25), inset 0 1px 0 #fff;
+  --ov-ok: 40, 160, 110;
+  --ov-bad: 214, 70, 105;
+  --ov-warn: 196, 132, 20;
+  --ov-tag-bg: rgba(255, 255, 255, 0.85);
+  --ov-tag-fg: #6e66c9;
+}
+
+:root[data-ov-style="minimal"] {
+  --ov-bg: #fff;
+  --ov-bg2: rgba(255, 255, 255, 0.96);
+  --ov-accent: 17, 17, 17;
+  --ov-text: #111;
+  --ov-dim: #4b5563;
+  --ov-strong: #000;
+  --ov-font: "Inter", "Segoe UI", sans-serif;
+  --ov-head: "Inter", "Segoe UI", sans-serif;
+  --ov-num: "Inter", "Segoe UI", sans-serif;
+  --ov-res: "Inter", "Segoe UI", sans-serif;
+  --ov-radius: 0;
+  --ov-shadow: 0 4px 16px rgba(0, 0, 0, 0.18);
+  --ov-ok: 22, 140, 64;
+  --ov-bad: 210, 36, 36;
+  --ov-warn: 180, 120, 0;
+  --ov-tag-bg: #111;
+  --ov-tag-fg: #fff;
+}
+
+:root[data-ov-style="arcade"] {
+  --ov-bg: #12002b;
+  --ov-bg2: #12002b;
+  --ov-accent: 255, 225, 79;
+  --ov-text: #fff;
+  --ov-dim: #dccbff;
+  --ov-strong: #00f0ff;
+  --ov-font: "Press Start 2P", "Consolas", monospace;
+  --ov-head: "Press Start 2P", "Consolas", monospace;
+  --ov-num: "Press Start 2P", "Consolas", monospace;
+  --ov-res: "Press Start 2P", "Consolas", monospace;
+  --ov-radius: 0;
+  --ov-shadow: 4px 4px 0 #ff2fa0;
+  --ov-ok: 80, 255, 140;
+  --ov-bad: 255, 70, 110;
+  --ov-warn: 255, 225, 79;
+  --ov-tag-bg: #ffe14f;
+  --ov-tag-fg: #12002b;
+}
+
+:root[data-ov-style="cozy"] {
+  --ov-bg: #fff8ef;
+  --ov-bg2: #fff8ef;
+  --ov-accent: 209, 121, 92;
+  --ov-text: #5a3b33;
+  --ov-dim: #855f53;
+  --ov-strong: #c0603f;
+  --ov-font: "Fredoka", "Segoe UI", sans-serif;
+  --ov-head: "Fredoka", "Segoe UI", sans-serif;
+  --ov-num: "Fredoka", "Segoe UI", sans-serif;
+  --ov-res: "Fredoka", "Segoe UI", sans-serif;
+  --ov-radius: 18px;
+  --ov-shadow: 0 5px 0 #d58f76;
+  --ov-ok: 60, 150, 90;
+  --ov-bad: 205, 70, 70;
+  --ov-warn: 200, 135, 30;
+  --ov-tag-bg: #fff8ef;
+  --ov-tag-fg: #c8684c;
+}
+
+/* ---------- Ornements propres à chaque style (ajoutés avec les panneaux) ---------- */

@@ -11,6 +11,7 @@ import { mountLayout } from "../layout/layout";
 import { mountReactionsDisplay } from "../reactions/reactionsDisplay";
 import { CATALOG } from "../tools";
 import { watchActorTools } from "../toolsLive";
+import { mountOverlayStyle } from "../overlay/overlayStyle";
 
 const container = document.getElementById("module-container") as HTMLIFrameElement;
 // ?module=0 : le module (ex. équipe PokeMMO) est affiché par sa propre source OBS (module.html).
@@ -23,6 +24,9 @@ const plan = planParam === "fond" || planParam === "devant" ? planParam : null;
 const withModule = !plan && params.get("module") !== "0";
 // ?preview=1 : aperçu dans la page Disposition, ne signale pas la présence du membre.
 const kernel = new Kernel("overlay", { container, modules: withModule, presence: !plan && params.get("preview") !== "1" });
+
+// Style choisi par le propriétaire de l'overlay dans Mon compte (Cockpit par défaut).
+if (kernel.actorId) mountOverlayStyle(kernel.actorId);
 
 if (kernel.actorId && plan) {
   mountStage(document.getElementById("stage-layer")!, kernel.actorId, { plan });

@@ -99,7 +99,7 @@ export function newBlock(type: Block["type"]): Block {
     case "var":
       return { type, name: "", op: "add", value: "1" };
     case "if":
-      return { type, match: "all", conds: [{ left: "{var:}", op: "eq", right: "" }], then: [], else: [] };
+      return { type, match: "all", conds: [{ left: "", op: "eq", right: "" }], then: [], else: [] };
     case "random":
       return { type, branches: [{ weight: 1, blocks: [] }, { weight: 1, blocks: [] }] };
     case "repeat":

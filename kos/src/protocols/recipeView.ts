@@ -18,7 +18,11 @@ export interface RecipeContext extends FieldContext {
 const STYLE = `
 .recipe { display: grid; gap: 8px; }
 .recipe .rlist { display: grid; gap: 8px; min-height: 6px; }
-.recipe .rblock { grid-template-columns: 22px minmax(0, 1fr) auto; }
+.recipe .rblock { grid-template-columns: 22px minmax(0, 1fr); }
+.recipe .rhead { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: flex-start; }
+.recipe .rhead b { flex: 1 1 160px; min-width: 0; overflow-wrap: anywhere; padding-top: 4px; }
+.recipe .rblock .fields select, .recipe .rblock .fields input:not([type="checkbox"]) { max-width: 100%; }
+.recipe .rblock .fields label { flex-wrap: wrap; max-width: 100%; }
 .recipe .rblock::before { content: none; }
 .recipe .grip { cursor: grab; color: var(--text-faint); font-size: 16px; padding-top: 4px; user-select: none; text-align: center; }
 .recipe .rblock.logic { border-left: 3px solid var(--accent-neon); }
@@ -157,9 +161,13 @@ export function mountRecipe(box: HTMLElement, blocks: Block[], ctx: RecipeContex
     const body = el("div", "body");
     const title = el("b");
     const fields = el("div", "fields");
-    const upd = () => (title.textContent = blockSummary(b, sceneName));
+    const titleText = el("span");
+    title.appendChild(titleText);
+    const upd = () => (titleText.textContent = blockSummary(b, sceneName));
     upd();
-    body.append(title, fields);
+    const head = el("div", "rhead");
+    head.appendChild(title);
+    body.append(head, fields);
     const fctx: FieldContext = { ...ctx, onChange: () => (ctx.onChange(), upd()) };
 
     switch (b.type) {
@@ -244,7 +252,7 @@ export function mountRecipe(box: HTMLElement, blocks: Block[], ctx: RecipeContex
           r.append(l, dl!, o, rt, btn("✕", "Retirer la condition", () => (b.conds.splice(ci, 1), refresh())));
           fields.appendChild(r);
         });
-        fields.appendChild(btn("+ condition", "Ajouter une condition", () => (b.conds.push({ left: "{var:}", op: "eq", right: "" }), refresh())));
+        fields.appendChild(btn("+ condition", "Ajouter une condition", () => (b.conds.push({ left: "", op: "eq", right: "" }), refresh())));
         break;
       }
       case "random":
@@ -300,7 +308,8 @@ export function mountRecipe(box: HTMLElement, blocks: Block[], ctx: RecipeContex
     );
     (ctl.children[0] as HTMLButtonElement).disabled = i === 0;
     (ctl.children[1] as HTMLButtonElement).disabled = i === list.length - 1;
-    row.append(grip, body, ctl);
+    head.appendChild(ctl);
+    row.append(grip, body);
     return row;
   }
 

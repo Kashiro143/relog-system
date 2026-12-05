@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { clampToHold, normalizeTimeline, sample, stepsToTimeline, upsertKey, type Layer } from "./timeline.ts";
+import { clampToHold, layerPlan, normalizeTimeline, publicTimeline, sample, stepsToTimeline, upsertKey, type Layer } from "./timeline.ts";
 
-const layer = (keys: Layer["keys"]): Layer => ({ id: "a", name: "A", kind: "avatar", src: "cookie-sub", width: 100, keys, effects: [] });
+const layer = (keys: Layer["keys"]): Layer => ({ id: "a", name: "A", kind: "avatar", src: "cookie-sub", width: 100, keys });
 const k = (t: number, x: number, ease: Layer["keys"][number]["ease"] = "linear") => ({ t, x, y: 0, scale: 1, rot: 0, opacity: 1, ease });
 
 test("sample : invisible avant la 1re clé, dernière pose après", () => {
@@ -29,7 +29,6 @@ test("normalizeTimeline : données RTDB incomplètes", () => {
   const tl = normalizeTimeline({ layers: [{ id: "x", kind: "avatar" }] });
   assert.deepEqual(tl.actions, []);
   assert.deepEqual(tl.layers[0].keys, []);
-  assert.deepEqual(tl.layers[0].effects, []);
   assert.ok(tl.length > 0);
   assert.deepEqual(normalizeTimeline(null).layers, []);
 });
@@ -120,4 +119,50 @@ test("stepsToTimeline : étapes son et OBS deviennent des actions au bon moment"
     { type: "obs-scene", scene: "Jeu" },
   ]);
   assert.deepEqual(tl.actions.map((a) => [a.type, a.t]), [["sound", 0], ["obs-scene", 300]]);
+});
+
+test("ancienne timeline : rien ne change", () => {
+  const keys = [{ t: 0, x: 10, y: 20, scale: 1, rot: 0, opacity: 1, ease: "ease" as const }];
+  const tl = normalizeTimeline({ length: 1000, layers: [{ id: "a", name: "A", kind: "avatar", src: "cookie-sub", width: 300, keys }] });
+  const l = tl.layers[0];
+  assert.equal(l.plan, undefined);
+  assert.equal(l.groove, undefined);
+  assert.equal(layerPlan(l), "ecran");
+  assert.equal(tl.bpm, undefined);
+  assert.deepEqual(l.keys, keys);
+});
+
+test("nouveaux calques normalisés", () => {
+  const tl = normalizeTimeline({
+    bpm: 999,
+    layers: [
+      { id: "c", kind: "crowd", plan: "devant", crowd: { count: 99, rows: 7, avatars: "x" }, groove: { kind: "jump", amount: 9, mult: 3 } },
+      { id: "l", kind: "light", plan: "nimporte", light: { type: "laser", intensity: 5, color: "rouge" } },
+      { id: "o", kind: "obs", obs: { scene: "S", source: "V" } },
+      { id: "k", kind: "camera" },
+    ],
+  });
+  const [c, l, o, k] = tl.layers;
+  assert.equal(c.kind, "crowd");
+  assert.equal(c.crowd!.count, 40);
+  assert.equal(c.crowd!.rows, 3);
+  assert.deepEqual(c.crowd!.avatars, []);
+  assert.equal(c.groove!.amount, 2);
+  assert.equal(c.groove!.mult, 1);
+  assert.equal(c.plan, "devant");
+  assert.equal(l.light!.type, "beam");
+  assert.equal(l.light!.intensity, 1);
+  assert.equal(l.light!.color, "#ffffff");
+  assert.equal(l.plan, undefined);
+  assert.equal(o.obs!.keep, false);
+  assert.equal(o.obs!.source, "V");
+  assert.equal(k.camera!.source, "K-OS Club");
+  assert.equal(tl.bpm, 200);
+});
+
+test("publicTimeline retire obs et camera", () => {
+  const tl = normalizeTimeline({ layers: [{ id: "a", kind: "avatar" }, { id: "o", kind: "obs", obs: { scene: "S", source: "V" } }, { id: "k", kind: "camera" }, { id: "l", kind: "light" }] });
+  const pub = publicTimeline(tl);
+  assert.deepEqual(pub.layers.map((l) => l.kind), ["avatar", "light"]);
+  assert.equal(tl.layers.length, 4);
 });

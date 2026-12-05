@@ -32,20 +32,53 @@ export interface Key extends Pose {
   ease: Ease;
 }
 
-export interface Effect {
-  t: number;
-  dur: number;
-  type: "shake" | "bounce" | "glitch" | "pulse" | "fade-in" | "fade-out" | "spin";
+/** Où l'élément est dessiné : sous le vtuber, au-dessus, ou sur l'overlay normal. */
+export type StagePlan = "fond" | "devant" | "ecran";
+export const STAGE_PLANS: Record<StagePlan, string> = { fond: "Fond (derrière le vtuber)", devant: "Devant (au-dessus du vtuber)", ecran: "Écran (ne bouge pas avec la caméra)" };
+export type GrooveKind = "jump" | "sway" | "pulse" | "float";
+/** Mouvement en boucle au tempo de la scène. */
+export interface Groove {
+  kind: GrooveKind;
   amount: number;
+  /** Demi tempo, tempo, double tempo. */
+  mult: 0.5 | 1 | 2;
 }
+export type LightType = "beam" | "spot" | "wash" | "dark" | "flash";
+export interface CrowdFields {
+  avatars: string[];
+  count: number;
+  rows: 1 | 2 | 3;
+  spread: number;
+  seed: number;
+  mirror: boolean;
+}
+export interface LightFields {
+  type: LightType;
+  color: string;
+  intensity: number;
+  /** Ouverture du faisceau (degrés). */
+  spread: number;
+  /** Longueur du faisceau (px). */
+  length: number;
+}
+export interface ObsLayerFields {
+  /** Scène OBS de la source ; vide = scène en direct. */
+  scene: string;
+  source: string;
+  /** Garder la nouvelle place à la fin. */
+  keep: boolean;
+}
+
+export const DEFAULT_BPM = 120;
+export const CLUB_SCENE = "K-OS Club";
 
 export interface Layer {
   id: string;
   name: string;
-  kind: "avatar" | "text" | "image";
+  kind: "avatar" | "text" | "image" | "obs" | "camera" | "crowd" | "light";
   /** Avatar : id dans AVATARS ; image : id du média. */
   src?: string;
-  /** Image : hauteur / largeur. */
+  /** Image, source OBS : hauteur / largeur. */
   ratio?: number;
   text?: string;
   color?: string;
@@ -55,7 +88,13 @@ export interface Layer {
   /** La bouche bouge pendant « parler ». */
   talk?: boolean;
   keys: Key[];
-  effects: Effect[];
+  /** Absent = écran. */
+  plan?: StagePlan;
+  groove?: Groove;
+  obs?: ObsLayerFields;
+  camera?: { source: string };
+  crowd?: CrowdFields;
+  light?: LightFields;
 }
 
 /** Jouer un son importé (gardé dans Edge). */
@@ -114,6 +153,15 @@ export interface Timeline {
   length: number;
   layers: Layer[];
   actions: TlAction[];
+  /** Tempo des mouvements en boucle (absent = DEFAULT_BPM). */
+  bpm?: number;
+}
+
+export const layerPlan = (l: Layer): StagePlan => l.plan ?? "ecran";
+
+/** Timeline publiée dans relog/stage (lecture publique) : sans les éléments OBS ni la caméra. */
+export function publicTimeline(tl: Timeline): Timeline {
+  return { ...tl, layers: tl.layers.filter((l) => l.kind !== "obs" && l.kind !== "camera") };
 }
 
 export const AVATAR_SIZE = 1425;
@@ -181,7 +229,7 @@ export function normalizeTimeline(raw: unknown): Timeline {
   const layers = arr<Record<string, unknown>>(r.layers).map((l, i): Layer => ({
     id: String(l.id ?? `l${i}`),
     name: String(l.name ?? `Calque ${i + 1}`),
-    kind: l.kind === "text" ? "text" : l.kind === "image" ? "image" : "avatar",
+    kind: LAYER_KINDS.includes(l.kind as Layer["kind"]) ? (l.kind as Layer["kind"]) : "avatar",
     ratio: typeof l.ratio === "number" && l.ratio > 0 ? l.ratio : undefined,
     src: typeof l.src === "string" ? l.src : undefined,
     text: typeof l.text === "string" ? l.text : undefined,
@@ -200,7 +248,7 @@ export function normalizeTimeline(raw: unknown): Timeline {
         ease: isEase(q.ease) ? q.ease : "ease",
       }))
       .sort((a, b) => a.t - b.t),
-    effects: arr<Effect>(l.effects),
+    ...clubFields(l),
   }));
   const actions = arr<Record<string, unknown>>(r.actions)
     .map((a, i): TlAction | null => {
@@ -236,7 +284,56 @@ export function normalizeTimeline(raw: unknown): Timeline {
     })
     .filter((a): a is TlAction => !!a)
     .sort((a, b) => a.t - b.t);
-  return { length: Math.max(500, num(r.length, 0), endOf(layers, actions)), layers, actions };
+  const tl: Timeline = { length: Math.max(500, num(r.length, 0), endOf(layers, actions)), layers, actions };
+  if (r.bpm !== undefined) tl.bpm = Math.round(bound(r.bpm, 60, 200, DEFAULT_BPM));
+  return tl;
+}
+
+const LAYER_KINDS: Layer["kind"][] = ["avatar", "text", "image", "obs", "camera", "crowd", "light"];
+const LIGHT_TYPES: LightType[] = ["beam", "spot", "wash", "dark", "flash"];
+const GROOVES: GrooveKind[] = ["jump", "sway", "pulse", "float"];
+const bound = (v: unknown, min: number, max: number, d: number) => Math.max(min, Math.min(max, num(v, d)));
+const color = (v: unknown, d: string) => (typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v) ? v : d);
+const obj = (v: unknown) => (v && typeof v === "object" ? (v as Record<string, unknown>) : null);
+const text = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, max) : "");
+
+/** Champs du studio Club (tous optionnels : absents sur les anciennes scènes). */
+function clubFields(l: Record<string, unknown>): Partial<Layer> {
+  const out: Partial<Layer> = {};
+  if (l.plan === "fond" || l.plan === "devant" || l.plan === "ecran") out.plan = l.plan;
+  const g = obj(l.groove);
+  if (g && GROOVES.includes(g.kind as GrooveKind))
+    out.groove = { kind: g.kind as GrooveKind, amount: bound(g.amount, 0, 2, 1), mult: g.mult === 0.5 || g.mult === 2 ? g.mult : 1 };
+  if (l.kind === "obs") {
+    const o = obj(l.obs) ?? {};
+    out.obs = { scene: text(o.scene, 200), source: text(o.source, 200), keep: o.keep === true };
+  }
+  if (l.kind === "camera") {
+    const c = obj(l.camera) ?? {};
+    out.camera = { source: text(c.source, 200) || CLUB_SCENE };
+  }
+  if (l.kind === "crowd") {
+    const c = obj(l.crowd) ?? {};
+    out.crowd = {
+      avatars: arr<unknown>(c.avatars).filter((a): a is string => typeof a === "string").slice(0, 20),
+      count: Math.round(bound(c.count, 1, 40, 12)),
+      rows: Math.round(bound(c.rows, 1, 3, 2)) as 1 | 2 | 3,
+      spread: bound(c.spread, 0, 1, 0.5),
+      seed: Math.round(num(c.seed, 1)),
+      mirror: c.mirror !== false,
+    };
+  }
+  if (l.kind === "light") {
+    const c = obj(l.light) ?? {};
+    out.light = {
+      type: LIGHT_TYPES.includes(c.type as LightType) ? (c.type as LightType) : "beam",
+      color: color(c.color, "#ffffff"),
+      intensity: bound(c.intensity, 0, 1, 0.8),
+      spread: bound(c.spread, 5, 90, 25),
+      length: bound(c.length, 100, 2500, 1100),
+    };
+  }
+  return out;
 }
 
 function endOf(layers: Layer[], actions: TlAction[]) {
@@ -286,7 +383,6 @@ export function stepsToTimeline(steps: Step[]): Timeline {
           { t: T, x: cx, y: 1080 + w / 2 + 40, scale: 0.9, rot: 0, opacity: 1, ease: "back" },
           { t: T + 750, x: cx, y: cy, scale: 1, rot: 0, opacity: 1, ease: "ease" },
         ],
-        effects: [],
       };
       layers.push(cur);
       if (s.smoke) actions.push(smokeAt(`a${n++}`, T + 120, cur.id));

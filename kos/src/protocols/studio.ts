@@ -765,9 +765,9 @@ export function openStudio(opts: StudioOptions) {
   const on = (a: string, fn: () => void) => q(`[data-a="${a}"]`).addEventListener("click", fn);
   on("add-avatar", () => {
     const src = q<HTMLSelectElement>('[data-f="new-avatar"]').value;
-    addLayer({ id: `l${uid()}`, name: AVATARS[src]?.label ?? "Avatar", kind: "avatar", src, width: 784, flip: true, talk: true, keys: [], effects: [] });
+    addLayer({ id: `l${uid()}`, name: AVATARS[src]?.label ?? "Avatar", kind: "avatar", src, width: 784, flip: true, talk: true, keys: [] });
   });
-  on("add-text", () => addLayer({ id: `l${uid()}`, name: "Texte", kind: "text", text: "{message}", width: 900, keys: [], effects: [] }));
+  on("add-text", () => addLayer({ id: `l${uid()}`, name: "Texte", kind: "text", text: "{message}", width: 900, keys: [] }));
   on("add-speak", () => {
     const voice = opts.voices().find((v) => /Henri/.test(v.name))?.name ?? "Microsoft Henri Online (Natural) - French (France)";
     const a: TlAction = { id: `a${uid()}`, t, type: "speak", text: "{message}", voice, rate: 1, pitch: 1, caption: true };
@@ -783,7 +783,7 @@ export function openStudio(opts: StudioOptions) {
     select({ action: a.id });
   };
   const addImage = (m: MediaMeta) =>
-    addLayer({ id: `l${uid()}`, name: m.name, kind: "image", src: m.id, ratio: m.h / m.w, width: Math.min(m.w, 800), keys: [], effects: [] });
+    addLayer({ id: `l${uid()}`, name: m.name, kind: "image", src: m.id, ratio: m.h / m.w, width: Math.min(m.w, 800), keys: [] });
   on("add-image", () => {
     const m = opts.media().find((x) => x.id === q<HTMLSelectElement>('[data-f="new-media"]').value);
     if (!m) return feedback("Importe d'abord une image.");

@@ -57,7 +57,8 @@ export function crowdLayout(c: CrowdFields, width: number): CrowdMember[] {
         scale: (1.6 / Math.max(3, n)) * depth * (1 + (rand() - 0.5) * 0.12),
         avatar: c.avatars.length ? c.avatars[Math.floor(rand() * c.avatars.length)] : "cookie-sub",
         flip: c.mirror && rand() < 0.5,
-        phase: rand(),
+        // Petit décalage : tout le monde saute en rythme, pas comme des robots.
+        phase: (rand() - 0.5) * 0.3,
         amp: 0.7 + rand() * 0.6,
         row: r,
         shade: Math.min(0.5, r * 0.2),

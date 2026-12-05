@@ -3,7 +3,8 @@ import { db } from "../firebase";
 import { requireMember } from "../auth";
 import { appUrl } from "../appUrl";
 import { watchInbox } from "../directives/data";
-import { allowed, watchAccess, type AccessMap } from "../access";
+import { CATALOG, toolById, type ToolDef, type ToolId } from "../tools";
+import { watchMyTools, type MyTools } from "../toolsLive";
 
 // Cockpit : un seul dock OBS avec des onglets. Chaque outil est chargé dans un
 // cadre qui reste ouvert quand on change d'onglet, pour que la lecture du chat
@@ -18,27 +19,30 @@ interface Tab {
   href: string;
   icon: string;
   label: string;
-  /** Outil soumis aux accès (null = toujours ouvert). */
-  tool: string | null;
+  /** Outil du catalogue (null = toujours là). */
+  tool: ToolId | null;
   /** Tourne en fond : chargé dès l'ouverture du Cockpit. */
   engine?: boolean;
   /** Commence un nouveau groupe dans la barre. */
   group?: boolean;
-  needsActor?: boolean;
 }
 
+/** Onglets : Live, puis les outils du catalogue qui ont un onglet (chat et écran, puis le groupe). */
+const toolTab = (t: ToolDef, group = false): Tab => ({
+  id: t.id,
+  page: (t.cockpit!.href.split("/").pop() ?? "").replace(/\.html$/, ""),
+  href: t.cockpit!.href,
+  icon: t.icon,
+  label: t.label,
+  tool: t.id,
+  engine: t.cockpit!.engine,
+  group,
+});
+const withTab = CATALOG.filter((t) => t.cockpit);
 const TABS: Tab[] = [
   { id: "live", page: "master", href: "master.html", icon: "📊", label: "Live", tool: null },
-  { id: "knet", page: "knet", href: "knet.html", icon: "📡", label: "K-NET", tool: "knet", engine: true, needsActor: true },
-  // Protocoles lit le chat à voix haute : il tourne dans Edge (voix naturelles), pas dans le Cockpit.
-  { id: "protocoles", page: "protocoles", href: "protocoles.html", icon: "⚙", label: "Protocoles", tool: "protocoles", needsActor: true },
-  { id: "bureau", page: "bureau", href: "bureau.html", icon: "🖥", label: "Bureau", tool: "bureau", engine: true, needsActor: true },
-  { id: "console", page: "console", href: "console.html", icon: "🛰", label: "Console", tool: "console", engine: true, needsActor: true },
-  { id: "directives", page: "directives", href: "directives.html", icon: "📜", label: "Directives", tool: "directives", engine: true, needsActor: true },
-  { id: "terminal", page: "kashiro-terminal", href: "kashiro-terminal.html", icon: "💻", label: "Terminal", tool: "terminal", needsActor: true },
-  { id: "gif", page: "relog", href: "relog.html", icon: "💬", label: "GIF", tool: "gif", group: true },
-  { id: "room", page: "room", href: "room.html", icon: "🎨", label: "Salons", tool: "room" },
-  { id: "watch", page: "watch", href: "watch.html", icon: "📺", label: "Watch-party", tool: "watch" },
+  ...withTab.filter((t) => t.group !== "groupe").map((t) => toolTab(t)),
+  ...withTab.filter((t) => t.group === "groupe").map((t, i) => toolTab(t, i === 0)),
 ];
 
 const STORE = "kos.cockpit.tab";
@@ -123,8 +127,9 @@ function show(id: string) {
 }
 
 let engineTimer: ReturnType<typeof setTimeout> | undefined;
-function applyAccess(access: AccessMap) {
-  visible = new Set(TABS.filter((t) => (!t.needsActor || me) && (!t.tool || allowed(access, me, "tools", t.tool, member.isOwner))).map((t) => t.id));
+function applyTools(tools: MyTools) {
+  // Sans membre relié, seuls les outils du groupe ont un sens (les autres lisent ta chaîne).
+  visible = new Set(TABS.filter((t) => !t.tool || (tools.active(t.tool) && (me || toolById(t.tool).group === "groupe"))).map((t) => t.id));
   for (const t of TABS) {
     buttons.get(t.id)!.hidden = !visible.has(t.id);
     // Outil fermé : son cadre est retiré, ce qui arrête aussi ce qu'il faisait tourner.
@@ -164,7 +169,7 @@ function applyAccess(access: AccessMap) {
   };
   engineTimer = setTimeout(next, 1500);
 }
-watchAccess(applyAccess);
+watchMyTools(member, applyTools);
 
 // Lien cliqué dans un onglet : vers l'onglet qui a cette page, sinon dans l'onglet affiché.
 window.addEventListener("message", (e) => {
@@ -215,7 +220,8 @@ $("popout").addEventListener("click", () => {
 if (me)
   watchInbox(me, (inbox) => {
     const n = Object.keys(inbox).length;
-    const b = buttons.get("directives")!;
+    const b = buttons.get("directives");
+    if (!b) return;
     let badge = b.querySelector<HTMLElement>(".n");
     if (!badge) {
       badge = document.createElement("span");

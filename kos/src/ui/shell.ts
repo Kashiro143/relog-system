@@ -5,6 +5,8 @@ import { appUrl } from "../appUrl";
 import { watchActors } from "../registry";
 import type { Member } from "../auth";
 import { allowed, toolOfPage, watchAccess } from "../access";
+import { CATALOG, type ToolDef, type ToolId } from "../tools";
+import { watchMyTools } from "../toolsLive";
 
 // Barre de navigation commune à toutes les pages connectées du K-OS.
 // En dock OBS étroit, elle se réduit aux icônes.
@@ -15,6 +17,8 @@ interface NavItem {
   icon: string;
   label: string;
   title: string;
+  /** Outil du catalogue : caché s'il est éteint ou fermé. */
+  tool?: ToolId;
 }
 
 const STYLE = `
@@ -111,12 +115,12 @@ function guardAccess(member: Member, nav: HTMLElement, page: string): Promise<bo
   let first: boolean | null = null;
   let resolveFirst!: (open: boolean) => void;
   const ready = new Promise<boolean>((r) => (resolveFirst = r));
-  watchAccess((access) => {
-    nav.querySelectorAll<HTMLAnchorElement>("a[data-page]").forEach((a) => {
-      const tool = toolOfPage(a.dataset.page!);
-      a.hidden = !!tool && !allowed(access, member.actorId, "tools", tool.id, member.isOwner);
-    });
+  // Liens d'outils : visibles seulement si l'outil est allumé (et ouvert).
+  watchMyTools(member, (tools) => {
+    nav.querySelectorAll<HTMLAnchorElement>("a[data-tool]").forEach((a) => (a.hidden = !tools.active(a.dataset.tool as ToolId)));
     nav.querySelectorAll<HTMLElement>(".gm").forEach((g) => (g.hidden = !g.querySelector("a[data-page]:not([hidden])")));
+  });
+  watchAccess((access) => {
     const tool = toolOfPage(page);
     const closed = !!tool && !allowed(access, member.actorId, "tools", tool.id, member.isOwner);
     if (first === null) {
@@ -193,25 +197,17 @@ function currentPage(): string {
 export function mountShell(member: Member, onSignOut: () => void): Promise<boolean> {
   injectStyleOnce();
   const me = member.actorId;
-  const u = me ? encodeURIComponent(me) : "";
-  // Trois groupes, selon le moment où on s'en sert.
+  // Trois groupes, selon le moment où on s'en sert. Les outils viennent du
+  // catalogue (tools.ts) et n'apparaissent que s'ils sont allumés.
+  const toolItem = (t: ToolDef): NavItem => ({ page: t.pages[0] ?? `tool-${t.id}`, href: t.href, icon: t.icon, label: t.label, title: t.line, tool: t.id });
   const groups: { id: string; icon: string; label: string; items: NavItem[] }[] = [
     {
       id: "live",
       icon: "🔴",
       label: "En live",
       items: [
-        { page: "master", href: "master.html", icon: "📊", label: "Tableau de bord", title: "Ton stream : ton module, ton équipe, ton bouton panique, les signaux" },
-        ...(me
-          ? [
-              { page: "player", href: `player.html?u=${u}`, icon: "🎮", label: "Mon player", title: "Ton module actuel et ton bouton panique" },
-              { page: "knet", href: "knet.html", icon: "📡", label: "K-NET", title: "Le réseau du virus : posts du chat, transmissions, modération" },
-              { page: "bureau", href: "bureau.html", icon: "🖥", label: "Bureau", title: "Le Bureau K-OS : fenêtres, alertes ERREUR SYSTÈME, virus" },
-              { page: "console", href: "console.html", icon: "🛰", label: "Console agent", title: "Le chat devient une console sur son téléphone : votes, jauge, quiz, casse-code" },
-              { page: "directives", href: "directives.html", icon: "📜", label: "Directives", title: "Le chat propose des défis et des règles, tu acceptes ou tu refuses" },
-              { page: "kashiro-terminal", href: "kashiro-terminal.html", icon: "💻", label: "Terminal", title: "Messages du virus sur ton overlay" },
-            ]
-          : []),
+        { page: "master", href: "master.html", icon: "📊", label: "Tableau de bord", title: "Ton stream, ton bouton panique, les signaux" },
+        ...(me ? CATALOG.filter((t) => t.group !== "groupe").map(toolItem) : []),
       ],
     },
     {
@@ -219,17 +215,9 @@ export function mountShell(member: Member, onSignOut: () => void): Promise<boole
       icon: "🤝",
       label: "Ensemble",
       items: [
-        { page: "relog", href: "relog.html", icon: "💬", label: "GIF", title: "Envoyer des GIF aux autres streams" },
-        { page: "room", href: "room.html", icon: "🎨", label: "Salons", title: "Dessiner, écrire, poser des GIF ensemble" },
-        { page: "watch", href: "watch.html", icon: "📺", label: "Watch-party", title: "Regarder une vidéo ensemble, sur le stream de tout le salon" },
-        { page: "controle", href: "controle.html", icon: "🛰", label: "Salle de contrôle", title: "Page publique à partager : tous les streams du collectif en direct" },
+        ...CATALOG.filter((t) => t.group === "groupe").map(toolItem),
+        ...(member.isOwner ? [{ page: "controle", href: "controle.html", icon: "🛰", label: "Salle de contrôle", title: "Page publique à partager : tous les streams du collectif en direct" }] : []),
       ],
-    },
-    {
-      id: "studio",
-      icon: "🎬",
-      label: "Studio",
-      items: me ? [{ page: "protocoles", href: "protocoles.html", icon: "⚙", label: "Protocoles", title: "Créer tes automatisations et mises en scène" }] : [],
     },
     {
       id: "reglages",
@@ -256,10 +244,10 @@ export function mountShell(member: Member, onSignOut: () => void): Promise<boole
     routeLinksToCockpit();
   }
   const link = (item: NavItem) =>
-    `<a href="${appUrl(item.href)}" data-page="${item.page}" title="${item.title}"${item.page === page ? ' aria-current="page"' : ""}><span class="i" aria-hidden="true">${item.icon}</span><span class="t">${item.label}</span></a>`;
+    `<a href="${appUrl(item.href)}" data-page="${item.page}"${item.tool ? ` data-tool="${item.tool}"` : ""} title="${item.title}"${item.page === page ? ' aria-current="page"' : ""}><span class="i" aria-hidden="true">${item.icon}</span><span class="t">${item.label}</span></a>`;
   /** Dans un menu : le nom et une ligne d'explication. */
   const dropLink = (item: NavItem) =>
-    `<a href="${appUrl(item.href)}" data-page="${item.page}"${item.page === page ? ' aria-current="page"' : ""}><span class="i" aria-hidden="true">${item.icon}</span><span class="t">${item.label}<small>${item.title}</small></span></a>`;
+    `<a href="${appUrl(item.href)}" data-page="${item.page}"${item.tool ? ` data-tool="${item.tool}"` : ""}${item.page === page ? ' aria-current="page"' : ""}><span class="i" aria-hidden="true">${item.icon}</span><span class="t">${item.label}<small>${item.title}</small></span></a>`;
   const groupHtml = (g: (typeof groups)[number]) => {
     const here = g.items.find((i) => i.page === page);
     return `<div class="gm${here ? " here" : ""}" data-g="${g.id}"><button type="button" aria-haspopup="true" aria-expanded="false" title="${g.label}"><span class="i" aria-hidden="true">${g.icon}</span><span class="t">${g.label}</span><span class="cur">${here ? here.label : ""}</span><span class="ch" aria-hidden="true">▾</span></button><div class="drop" role="menu">${g.items.map(dropLink).join("")}</div></div>`;

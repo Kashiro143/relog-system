@@ -35,7 +35,7 @@ function label(text: string, input: HTMLElement) {
 }
 
 /** Champ texte avec suggestions (listes lues dans OBS quand il est connecté). */
-function suggest(text: string, value: string, onInput: (v: string) => void, load: (() => Promise<string[]>) | null, ctx: FieldContext) {
+export function suggest(text: string, value: string, onInput: (v: string) => void, load: (() => Promise<string[]>) | null, ctx: FieldContext) {
   const inp = document.createElement("input");
   inp.value = value;
   inp.placeholder = ctx.obs()?.connected ? "choisis ou tape le nom" : "nom exact (OBS non connecté)";

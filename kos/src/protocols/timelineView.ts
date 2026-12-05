@@ -42,6 +42,8 @@ const STYLE = `
 .tlv .tl-el.camera .frame { border-color: #00d4ff; background: none; }
 .tlv .tl-el.camera .frame b { color: #00d4ff; }
 .tlv.editable .tl-el { pointer-events: auto; cursor: grab; }
+.tlv.editable .tl-el.camera, .tlv.editable .tl-el.light.wash, .tlv.editable .tl-el.light.dark, .tlv.editable .tl-el.light.flash { pointer-events: none; }
+.tlv.editable .tl-el.camera .frame b { pointer-events: auto; cursor: grab; background: rgba(0, 0, 0, 0.6); padding: 2px 8px; }
 .tlv.editable .tl-el.sel { outline: 3px dashed #00d4ff; outline-offset: 4px; }
 .tlv .cap { position: absolute; z-index: 50001; max-width: 620px; padding: 14px 18px 12px; background: rgba(3, 8, 50, 0.92); color: #eef2ff; font: 600 26px/1.3 "Inter", "Segoe UI", sans-serif; opacity: 0; transform: translateY(10px); transition: opacity 0.25s, transform 0.25s; }
 .tlv .cap::after { content: ""; position: absolute; inset: 5px -5px -5px 5px; border: 2px solid rgba(0, 212, 255, 0.75); border-left: 0; border-top: 0; }
@@ -141,6 +143,8 @@ export class TimelineView {
   private editable: boolean;
   /** Cookies de chaque foule (id du calque → membres et leurs éléments). */
   private crowds = new Map<string, { members: CrowdMember[]; els: HTMLElement[] }>();
+  /** « Voir par la caméra » (studio) : pose du Club appliquée aux plans fond et devant. */
+  private club: Pose | null = null;
 
   constructor(root: HTMLElement, opts: { editable?: boolean; mediaUrl?: (id: string) => Promise<string>; plan?: StagePlan | "all" } = {}) {
     this.mediaUrl = opts.mediaUrl;
@@ -237,6 +241,10 @@ export class TimelineView {
     this.lastT = -1;
   }
 
+  setClubPose(p: Pose | null) {
+    this.club = p;
+  }
+
   layerEl(id: string) {
     return this.els.get(id);
   }
@@ -250,13 +258,17 @@ export class TimelineView {
       // Foule : le mouvement en boucle s'applique à chaque cookie, pas au bloc.
       // Flash « battre » : stroboscope au lieu d'une pulsation de taille.
       const strobe = l.kind === "light" && l.light?.type === "flash" && l.groove?.kind === "pulse";
-      const p = l.kind === "crowd" || strobe || l.kind === "camera" ? sample(l, t) : layerPose(l, t, real, bpm);
-      if (!p) {
+      let p = l.kind === "crowd" || strobe || l.kind === "camera" ? sample(l, t) : layerPose(l, t, real, bpm);
+      // Voile, noir, flash : tout l'écran, quelle que soit la pose (seule l'opacité compte).
+      if (p && fullScreen(l) && l.kind !== "camera") p = { x: 960, y: 540, scale: 1, rot: 0, opacity: p.opacity };
+      if (!p || (this.club && l.kind === "camera")) {
         el.style.display = "none";
         continue;
       }
       el.style.display = "";
       const w = layerWidth(l);
+      const c = this.club && (l.kind === "obs" || layerPlan(l) !== "ecran") ? this.club : null;
+      const clubT = c ? `translate(${c.x}px, ${c.y}px) rotate(${c.rot}deg) scale(${c.scale}) translate(-960px, -540px) ` : "";
       const h = layerHeight(l);
       let opacity = p.opacity;
       if (l.kind === "light") opacity *= l.light?.intensity ?? 1;
@@ -267,7 +279,7 @@ export class TimelineView {
       el.style.width = `${w}px`;
       el.style.height = `${h}px`;
       el.style.opacity = String(opacity);
-      el.style.transform = `translate(${p.x}px, ${p.y}px) rotate(${p.rot}deg) scale(${p.scale}) translate(${-w / 2}px, ${-h * anchorY(l)}px)`;
+      el.style.transform = `${clubT}translate(${p.x}px, ${p.y}px) rotate(${p.rot}deg) scale(${p.scale}) translate(${-w / 2}px, ${-h * anchorY(l)}px)`;
       const crowd = this.crowds.get(l.id);
       if (crowd && l.groove) {
         const beats = beatPhase(real, bpm, l.groove.mult);

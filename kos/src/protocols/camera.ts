@@ -58,7 +58,8 @@ export function studioWidthOf(orig: ObsXform, c: Canvas): number {
   return fin((Math.abs(w) * W) / c.cw, 0);
 }
 
-function studioHeightOf(orig: ObsXform, c: Canvas): number {
+/** Hauteur affichée de l'élément OBS, en pixels du studio. */
+export function studioHeightOf(orig: ObsXform, c: Canvas): number {
   const h = hasBounds(orig) ? orig.boundsHeight : (orig.sourceHeight - orig.cropTop - orig.cropBottom) * orig.scaleY;
   return fin((Math.abs(h) * H) / c.ch, 0);
 }

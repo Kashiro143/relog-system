@@ -1,5 +1,7 @@
 import { AVATARS } from "./model";
-import { EASES, normalizeTimeline, sample, smokeAt, upsertKey, type Ease, type Key, type Layer, type Timeline, type TlAction } from "./timeline";
+import { CLUB_SCENE, DEFAULT_BPM, EASES, normalizeTimeline, sample, smokeAt, upsertKey, type Ease, type Key, type Layer, type Pose, type Timeline, type TlAction } from "./timeline";
+import { cameraToClubPose } from "./camera";
+import { clubProps } from "./studioClub";
 import { TimelineView, smokeBox } from "./timelineView";
 import { SMOKE_MOTIONS, type SmokeMotion } from "./smoke";
 import type { ObsClient } from "../obs/obsClient";
@@ -75,6 +77,8 @@ const STYLE = `
 .studio .st-zone { position: absolute; z-index: 700; border: 3px dashed #c4cdf3; background: rgba(196, 205, 243, 0.08); pointer-events: auto; cursor: move; box-sizing: border-box; }
 .studio .st-zone::before { content: "zone du fumigène"; position: absolute; left: 6px; top: 4px; font: 600 22px var(--font-ui, sans-serif); color: #c4cdf3; }
 .studio .st-zone i { position: absolute; right: -10px; bottom: -10px; width: 20px; height: 20px; background: #c4cdf3; cursor: nwse-resize; }
+.studio .st-avs { display: grid; gap: 2px; max-height: 140px; overflow-y: auto; padding: 4px; background: var(--panel-bg-alt); }
+.studio [data-a="camview"].on { background: var(--accent-low); outline: 1px solid var(--accent-neon); }
 .studio .st-head-line { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: #ff5470; pointer-events: none; z-index: 5; }
 `;
 
@@ -105,6 +109,7 @@ export function openStudio(opts: StudioOptions) {
       <button class="btn-sm" data-a="play">▶ Lecture</button>
       <button class="btn-sm" data-a="start" title="Revenir au début">⏮</button>
       <span class="st-time"></span>
+      <button class="btn-sm" data-a="camview" title="Montre l'aperçu cadré comme le live">🎥 Voir par la caméra</button>
       <button class="btn-sm" data-a="test" title="Joue la timeline sur ton overlay OBS">📺 Tester sur l'overlay</button>
       <span class="st-fb" aria-live="polite"></span>
       <button class="primary btn-sm" data-a="save">Enregistrer</button>
@@ -119,6 +124,9 @@ export function openStudio(opts: StudioOptions) {
         <label>Image / GIF<select data-f="new-media"></select></label>
         <div class="two"><button class="btn-sm" data-a="add-image">+ Image</button><button class="btn-sm" data-a="import-image" title="PNG, JPEG, GIF ou WebP, 2 Mo maximum">Importer…</button></div>
         <input type="file" data-f="image-file" accept="image/png,image/jpeg,image/gif,image/webp" hidden />
+        <h3>Club</h3>
+        <div class="two"><button class="btn-sm" data-a="add-crowd" title="Beaucoup de cookies qui dansent">+ Foule</button><button class="btn-sm" data-a="add-light" title="Faisceau, spot, voile, noir, flash">+ Lumière</button></div>
+        <div class="two"><button class="btn-sm" data-a="add-obsrc" title="Une source OBS (ton vtuber…) à animer">+ Source OBS</button><button class="btn-sm" data-a="add-camera" title="Cadre qui filme la scène K-OS Club">+ Caméra</button></div>
         <h3>Actions</h3>
         <button class="btn-sm" data-a="add-speak">+ Parler (TTS)</button>
         <button class="btn-sm" data-a="add-smoke">+ Fumigène</button>
@@ -136,7 +144,7 @@ export function openStudio(opts: StudioOptions) {
       <aside class="st-side st-props"></aside>
     </div>
     <div class="st-tl">
-      <div class="st-tlbar">Durée <input type="number" min="0.5" max="120" step="0.5" data-f="length" /> s <span class="hint">· glisse les losanges et les actions pour changer leur moment · clic sur la règle = déplacer la tête de lecture</span></div>
+      <div class="st-tlbar">Durée <input type="number" min="0.5" max="120" step="0.5" data-f="length" /> s · Tempo <input type="number" min="60" max="200" step="1" data-f="bpm" title="Battements par minute des mouvements en boucle" /> BPM <span class="hint">· glisse les losanges et les actions pour changer leur moment · clic sur la règle = déplacer la tête de lecture</span></div>
       <div class="st-grid"></div>
     </div>`;
   document.body.appendChild(root);
@@ -182,7 +190,11 @@ export function openStudio(opts: StudioOptions) {
   };
 
   // ---------- Rendu ----------
+  let camView = false;
   function renderScreen(fx = false, talking = false) {
+    const cam = tl.layers.find((l) => l.kind === "camera");
+    const cp = camView && cam ? sample(cam, t) : null;
+    view.setClubPose(cp ? cameraToClubPose(cp) : null);
     view.render(t, { talking, fx, caption: talking ? { who: "Test", text: opts.testText() } : null });
     for (const l of tl.layers) view.layerEl(l.id)?.classList.toggle("sel", sel.layer === l.id);
     q(".st-time").textContent = fmt(t);
@@ -316,6 +328,7 @@ export function openStudio(opts: StudioOptions) {
 
   function renderTimeline() {
     lengthInp.value = String(Math.round(tl.length / 100) / 10);
+    bpmInp.value = String(tl.bpm ?? DEFAULT_BPM);
     grid.replaceChildren();
     const addRow = (label: string, on: boolean, onName: (() => void) | null, cls = "") => {
       const name = document.createElement("div");
@@ -457,6 +470,14 @@ export function openStudio(opts: StudioOptions) {
     renderScreen();
   }
 
+  const bpmInp = q<HTMLInputElement>('[data-f="bpm"]');
+  bpmInp.addEventListener("change", () => {
+    const v = Number(bpmInp.value);
+    tl.bpm = Math.round(Math.max(60, Math.min(200, Number.isFinite(v) && bpmInp.value !== "" ? v : (tl.bpm ?? DEFAULT_BPM))));
+    bpmInp.value = String(tl.bpm);
+    dirty = true;
+    renderScreen();
+  });
   lengthInp.addEventListener("change", () => {
     const v = Math.max(0.5, Math.min(120, Number(lengthInp.value) || 1));
     const end = Math.max(0, ...tl.actions.map((a) => a.t), ...tl.layers.flatMap((l) => l.keys.map((k) => k.t)));
@@ -546,9 +567,11 @@ export function openStudio(opts: StudioOptions) {
           if (m) l.ratio = m.h / m.w;
         }),
       );
-    else props.append(field("Texte ({message}, {pseudo})", l.text ?? "", (v) => (l.text = v.slice(0, 300)), "text"), field("Couleur", l.color ?? "#ffffff", (v) => (l.color = v), "color"));
-    props.append(field("Largeur de base (px)", Math.round(l.width), (v) => (l.width = Math.max(20, Math.min(3000, Number(v) || 100))), "number", { min: "20", max: "3000" }));
-    props.append(checkbox("miroir", !!l.flip, (v) => (l.flip = v)), checkbox("parle pendant la voix", !!l.talk, (v) => (l.talk = v)));
+    else if (l.kind === "text") props.append(field("Texte ({message}, {pseudo})", l.text ?? "", (v) => (l.text = v.slice(0, 300)), "text"), field("Couleur", l.color ?? "#ffffff", (v) => (l.color = v), "color"));
+    const sized = l.kind === "avatar" || l.kind === "image" || l.kind === "text" || l.kind === "crowd" || l.kind === "obs" || (l.kind === "light" && l.light?.type === "spot");
+    if (sized) props.append(field("Largeur de base (px)", Math.round(l.width), (v) => (l.width = Math.max(20, Math.min(3000, Number(v) || 100))), "number", { min: "20", max: "3000" }));
+    if (l.kind === "avatar" || l.kind === "image" || l.kind === "text") props.append(checkbox("miroir", !!l.flip, (v) => (l.flip = v)), checkbox("parle pendant la voix", !!l.talk, (v) => (l.talk = v)));
+    props.append(...clubProps(l, { t: () => t, tl, obs: opts.obs, changed, rebuild, feedback, field: fieldCtx }));
 
     const k = sel.key && l.keys.includes(sel.key) ? sel.key : l.keys.find((q) => Math.abs(q.t - t) <= 20);
     props.append(h3(k ? `Image clé · ${fmt(k.t)}` : "Image clé"));
@@ -572,7 +595,7 @@ export function openStudio(opts: StudioOptions) {
     props.append(
       two(field("x", Math.round(k.x), set("x")), field("y", Math.round(k.y), set("y"))),
       two(field("taille", k.scale, (v) => (k.scale = Math.max(0.01, Number(v) || 1)), "number", { step: "0.05" }), field("rotation °", Math.round(k.rot), set("rot"))),
-      field("opacité", k.opacity, (v) => (k.opacity = Math.max(0, Math.min(1, Number(v)))), "range", { min: "0", max: "1", step: "0.05" }),
+      field("opacité", k.opacity, (v) => (k.opacity = Math.max(0, Math.min(1, Number(v)))), "range", l.kind === "obs" || l.kind === "camera" ? { min: "0", max: "1", step: "0.05", disabled: "", title: "Pas envoyée à OBS" } : { min: "0", max: "1", step: "0.05" }),
       field("moment (ms)", k.t, (v) => {
         k.t = Math.max(0, Math.round(Number(v) || 0));
         l.keys.sort((x, y) => x.t - y.t);
@@ -755,8 +778,8 @@ export function openStudio(opts: StudioOptions) {
   };
 
   // ---------- Ajouter ----------
-  function addLayer(l: Layer) {
-    upsertKey(l, t, { x: 960, y: 600, scale: 1, rot: 0, opacity: 1 });
+  function addLayer(l: Layer, pose: Pose = { x: 960, y: 600, scale: 1, rot: 0, opacity: 1 }, at = t) {
+    upsertKey(l, at, pose);
     tl.layers.push(l);
     changed();
     select({ layer: l.id, key: l.keys[0] });
@@ -804,6 +827,33 @@ export function openStudio(opts: StudioOptions) {
     } catch (e) {
       feedback((e as Error).message);
     }
+  });
+  on("add-crowd", () =>
+    addLayer(
+      { id: `l${uid()}`, name: "Foule", kind: "crowd", width: 1600, plan: "fond", groove: { kind: "jump", amount: 1, mult: 1 }, crowd: { avatars: [], count: 12, rows: 2, spread: 0.5, seed: Math.floor(Math.random() * 1e6), mirror: true }, keys: [] },
+      { x: 960, y: 780, scale: 1, rot: 0, opacity: 1 },
+    ),
+  );
+  on("add-light", () =>
+    addLayer(
+      { id: `l${uid()}`, name: "Faisceau", kind: "light", width: 600, plan: "devant", groove: { kind: "sway", amount: 1.5, mult: 0.5 }, light: { type: "beam", color: "#00d4ff", intensity: 0.8, spread: 25, length: 1100 }, keys: [] },
+      { x: 480, y: 0, scale: 1, rot: 0, opacity: 1 },
+    ),
+  );
+  on("add-obsrc", () =>
+    addLayer({ id: `l${uid()}`, name: "Source OBS", kind: "obs", width: 600, ratio: 9 / 16, obs: { scene: "", source: "", keep: false }, keys: [] }, { x: 960, y: 540, scale: 1, rot: 0, opacity: 1 }),
+  );
+  on("add-camera", () => {
+    if (tl.layers.some((l) => l.kind === "camera")) return feedback("Il y a déjà une caméra dans cette scène.");
+    const cam: Layer = { id: `l${uid()}`, name: "Caméra", kind: "camera", width: 1920, camera: { source: CLUB_SCENE }, keys: [] };
+    addLayer(cam, { x: 960, y: 540, scale: 1, rot: 0, opacity: 1 }, 0);
+    cam.keys[0].ease = "step";
+  });
+  on("camview", () => {
+    camView = !camView;
+    q('[data-a="camview"]').classList.toggle("on", camView);
+    if (camView && !tl.layers.some((l) => l.kind === "camera")) feedback("Ajoute d'abord une caméra.");
+    renderScreen();
   });
   on("add-sound", () => pushAction({ id: `a${uid()}`, t, type: "sound", sound: "", name: "", volume: 1, wait: false }));
   on("add-terminal", () => pushAction({ id: `a${uid()}`, t, type: "terminal", text: "{pseudo} : {message}", raid: false, dur: 8000 }));

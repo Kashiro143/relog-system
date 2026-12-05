@@ -1,6 +1,6 @@
 import { AVATARS, avatarUrl } from "./model";
 import { smokeLayer } from "./smoke";
-import { AVATAR_BODY, sample, type Layer, type Pose, type Timeline, type TlAction } from "./timeline";
+import { AVATAR_BODY, layerPlan, sample, type Layer, type Pose, type StagePlan, type Timeline, type TlAction } from "./timeline";
 
 // Rendu d'une timeline dans un écran 1920 × 1080 (DOM). Utilisé tel quel par
 // l'overlay OBS et par l'aperçu du studio : ce qu'on voit dans l'éditeur est
@@ -12,6 +12,8 @@ export interface LiveState {
   caption?: { who: string; text: string } | null;
   /** Jouer les fumigènes quand le temps franchit leur action (pas en déplaçant la tête de lecture). */
   fx?: boolean;
+  /** Temps réel depuis le début de la scène (mouvements en boucle) ; défaut = t. */
+  realMs?: number;
 }
 
 const STYLE = `
@@ -81,9 +83,12 @@ export class TimelineView {
   private mouthTimer: ReturnType<typeof setTimeout> | undefined;
   /** Adresse d'une image importée (id du média → image). */
   private mediaUrl?: (id: string) => Promise<string>;
+  /** Plan dessiné (overlay) ; "all" = tous empilés (studio). */
+  private plan: StagePlan | "all";
 
-  constructor(root: HTMLElement, opts: { editable?: boolean; mediaUrl?: (id: string) => Promise<string> } = {}) {
+  constructor(root: HTMLElement, opts: { editable?: boolean; mediaUrl?: (id: string) => Promise<string>; plan?: StagePlan | "all" } = {}) {
     this.mediaUrl = opts.mediaUrl;
+    this.plan = opts.plan ?? "all";
     injectStyleOnce();
     this.root = root;
     root.classList.add("tlv");
@@ -105,6 +110,7 @@ export class TimelineView {
     for (const el of this.els.values()) el.remove();
     this.els.clear();
     tl.layers.forEach((l, i) => {
+      if (this.plan !== "all" && layerPlan(l) !== this.plan) return;
       const el = document.createElement("div");
       el.className = "tl-el";
       el.dataset.id = l.id;

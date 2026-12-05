@@ -2,7 +2,7 @@ import { ref, onValue } from "firebase/database";
 import { db } from "../firebase";
 import { AVATARS, avatarUrl } from "../protocols/model";
 import { smokeLayer } from "../protocols/smoke";
-import { clampToHold, normalizeTimeline, type Timeline } from "../protocols/timeline";
+import { clampToHold, normalizeTimeline, type StagePlan, type Timeline } from "../protocols/timeline";
 import { TimelineView } from "../protocols/timelineView";
 import { serverNow } from "./serverTime";
 import { mediaUrl } from "../protocols/media";
@@ -21,6 +21,10 @@ interface StageState {
   seg?: { from: number; at: number };
   /** Une voix est en cours : la timeline attend. */
   hold?: boolean;
+  /** Heure serveur d'écriture. */
+  ts?: number;
+  /** Heure serveur du début de la scène (mouvements en boucle). */
+  t0?: number;
   avatar?: string;
   x?: number;
   y?: number;
@@ -57,7 +61,13 @@ function injectStyleOnce() {
   document.head.appendChild(s);
 }
 
-export function mountStage(root: HTMLElement, actorId: string) {
+/**
+ * plan : overlay « fond » ou « devant » du Club (?plan=…) — seulement les
+ * éléments de ce plan, sans l'ancien avatar ni la bulle. Sans plan : écran.
+ */
+export function mountStage(root: HTMLElement, actorId: string, opts: { plan?: StagePlan } = {}) {
+  const plan = opts.plan ?? "ecran";
+  const screen = plan === "ecran";
   injectStyleOnce();
   root.classList.add("kos-stage");
   const canvas = document.createElement("canvas");
@@ -158,7 +168,7 @@ export function mountStage(root: HTMLElement, actorId: string) {
   const tlRoot = document.createElement("div");
   tlRoot.style.cssText = "position:absolute;inset:0";
   root.appendChild(tlRoot);
-  const view = new TimelineView(tlRoot, { mediaUrl: (id) => mediaUrl(actorId, id) });
+  const view = new TimelineView(tlRoot, { mediaUrl: (id) => mediaUrl(actorId, id), plan });
   let tlSeq = -1;
   let tl: Timeline | null = null;
   let tlState: StageState | null = null;
@@ -170,7 +180,8 @@ export function mountStage(root: HTMLElement, actorId: string) {
     if (!s || !tl) return;
     const seg = s.seg ?? { from: 0, at: serverNow() };
     const t = clampToHold(tl, seg.from, seg.from + Math.max(0, serverNow() - seg.at), !!s.hold);
-    view.render(t, { talking: !!s.hold, caption: s.hold && s.caption ? { who: s.who ?? "", text: s.text ?? "" } : null, fx: true });
+    const realMs = Math.max(0, serverNow() - (s.t0 ?? s.ts ?? seg.at));
+    view.render(t, { talking: !!s.hold, caption: screen && s.hold && s.caption ? { who: s.who ?? "", text: s.text ?? "" } : null, fx: screen, realMs });
     raf = requestAnimationFrame(frame);
   };
 
@@ -196,7 +207,7 @@ export function mountStage(root: HTMLElement, actorId: string) {
 
   function apply(s: StageState | null) {
     applyTimeline(s);
-    if (s?.phase === "timeline") return;
+    if (s?.phase === "timeline" || !screen) return;
     if (!s) {
       if (el && current?.phase !== "out") leave({ ...(current ?? { seq: 0, phase: "out" }), phase: "out", smoke: true });
       setTimeout(() => !current && exitNow(), 700);

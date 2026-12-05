@@ -1,5 +1,5 @@
 import type { ObsClient } from "./obsClient";
-import { appUrl } from "../appUrl";
+import { appUrl } from "../appUrl.ts";
 
 // Ce que le K-OS sait installer dans OBS pour un membre, et comment le
 // retrouver : une source navigateur est "à nous" si son URL pointe vers
@@ -51,6 +51,8 @@ export function partOfUrl(url: string, actorId: string): Part | null {
     return null;
   }
   if (u.searchParams.get("u") !== actorId) return null;
+  // Overlays « plan » du Club (fond / devant) : ce ne sont pas des sources Re:log.
+  if (u.searchParams.has("plan")) return null;
   const file = u.pathname.split("/").pop();
   if (file === PART_INFO.relog.page) return "relog";
   if (file === PART_INFO.module.page) return "module";

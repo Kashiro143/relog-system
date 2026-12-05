@@ -458,6 +458,7 @@ describe("compte et préférences", () => {
     await assertSucceeds(db.ref("relog/prefs/Reindal/tools").set({ gif: true, knet: false }));
     await assertFails(db.ref("relog/prefs/Reindal/tools/bidon").set(true));
     await assertFails(db.ref("relog/prefs/Reindal/tools/gif").set("oui"));
+    await assertFails(db.ref("relog/prefs/Reindal/tools").set(true));
     await assertFails(db.ref("relog/prefs/Titou/tools/gif").set(true));
     await assertSucceeds(anon().ref("relog/prefs/Reindal/tools").get());
     await assertFails(anon().ref("relog/prefs/Reindal/theme").get());

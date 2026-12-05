@@ -12,10 +12,16 @@ const demo = q.get("demo") === "1" || !actorId;
 const desk = mountDesk(document.getElementById("desk")!, actorId, { live: !demo });
 
 // L'overlay Re:log passe sur sa disposition « Bureau » tant que cette source est à l'écran.
-if (!demo) announceDesk(actorId);
-
-// Bureau éteint (ou fermé par le propriétaire) : la source reste dans OBS mais n'affiche rien.
-if (!demo) watchActorTools(actorId, (active) => (document.getElementById("desk")!.style.display = active("bureau") ? "" : "none"));
+// Bureau éteint (ou fermé par le propriétaire) : la source reste dans OBS mais
+// n'affiche rien, et ne fait plus passer l'overlay sur sa disposition « Bureau ».
+let bureauOn = true;
+if (!demo) {
+  announceDesk(actorId, () => bureauOn);
+  watchActorTools(actorId, (active) => {
+    bureauOn = active("bureau");
+    document.getElementById("desk")!.style.display = bureauOn ? "" : "none";
+  });
+}
 
 if (demo) {
   desk.apply(normalizeDesk({ ...DEFAULT_DESK, layout: q.get("layout") ?? "game", intensity: q.get("intensity") ?? "normal" }));

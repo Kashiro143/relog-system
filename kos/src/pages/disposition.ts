@@ -303,6 +303,8 @@ document.addEventListener("keydown", (e) => {
   if ((e.target as HTMLElement).closest("input, textarea, select")) return;
   const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
   if (!d) return;
+  // Bloc d'un outil éteint (ou aucun bloc affiché) : rien à déplacer.
+  if (!BLOCKS.some((b) => b.id === selected)) return;
   e.preventDefault();
   const step = e.shiftKey ? 10 : 1;
   const p = posOf(layout, selected);

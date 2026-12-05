@@ -152,8 +152,8 @@ function onDisconnected() {
 
 // ---------- Scènes ----------
 
-/** Colonnes proposées dans la grille des scènes : Module seulement si un module est choisi. */
-const shownParts = (): Part[] => (wanted("module") ? ["relog", "module"] : ["relog"]);
+/** Colonnes proposées dans la grille des scènes : Re:log si un outil a une couche, Module si un module est choisi. */
+const shownParts = (): Part[] => (["relog", "module"] as Part[]).filter((p) => wanted(p === "relog" ? "overlay" : "module"));
 
 async function refresh() {
   try {
@@ -163,8 +163,10 @@ async function refresh() {
     return;
   }
   plan = defaultPlan(state);
-  // Sans module choisi : on ne propose pas d'en ajouter, et on ne retire pas ceux qui sont là.
+  // Élément non voulu (aucun module choisi, aucun outil à couche) : on ne propose pas
+  // de l'ajouter, et on ne retire pas ce qui est déjà là.
   if (!wanted("module")) for (const sc of state.scenes) plan[sc.name].module = !!sc.items.module;
+  if (!wanted("overlay")) for (const sc of state.scenes) plan[sc.name].relog = !!sc.items.relog;
   $("step-scenes").hidden = false;
   const hasWatch = state.scenes.some((s) => s.name === WATCH_SCENE);
   $("watch-scene-opt").hidden = hasWatch;

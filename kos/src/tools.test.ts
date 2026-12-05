@@ -55,3 +55,10 @@ test("11 outils, ids uniques, chaque groupe non vide", () => {
 test("Salons éteint cache aussi l'écran partagé du salon", () => {
   assert.deepEqual(CATALOG.find((t) => t.id === "room")!.layers, ["room-layer", "room-screen"]);
 });
+
+test("propriétaire : un outil absent de son choix enregistré reste allumé", () => {
+  assert.equal(isOn({ gif: true }, "knet", true), true);
+  assert.equal(isOn({ knet: false }, "knet", true), false);
+  assert.equal(toolState({ gif: true }, "startingsoon", true, true), "on");
+  assert.equal(isOn({ gif: true }, "knet"), false);
+});

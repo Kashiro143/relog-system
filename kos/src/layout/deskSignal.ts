@@ -13,12 +13,13 @@ interface Beat {
 }
 
 /** Côté source Bureau : annonce sa présence à l'écran tant qu'elle est active. */
-export function announceDesk(actor: string) {
+export function announceDesk(actor: string, enabled: () => boolean = () => true) {
   if (!("BroadcastChannel" in window) || !actor) return;
   const ch = new BroadcastChannel(CHANNEL);
   // Hors OBS (navigateur), la page est considérée comme active.
   let active = true;
-  const send = () => ch.postMessage({ actor, active } satisfies Beat);
+  // Outil Bureau éteint : la source n'affiche rien, l'overlay garde sa disposition habituelle.
+  const send = () => ch.postMessage({ actor, active: active && enabled() } satisfies Beat);
   // Événement d'obs-browser : la source passe (ou non) dans le programme.
   window.addEventListener("obsSourceActiveChanged", (e) => {
     active = !!(e as CustomEvent<{ active: boolean }>).detail?.active;

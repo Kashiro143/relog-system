@@ -17,7 +17,7 @@ export interface MyTools {
 const toolsRef = (actorId: string) => ref(db, `relog/prefs/${actorId}/tools`);
 
 function combine(actorId: string | null, isOwner: boolean, choice: ToolChoice, access: AccessMap): MyTools {
-  const state = (id: ToolId) => toolState(choice, id, allowed(access, actorId, "tools", id, isOwner));
+  const state = (id: ToolId) => toolState(choice, id, allowed(access, actorId, "tools", id, isOwner), isOwner);
   return { state, active: (id) => state(id) === "on" };
 }
 

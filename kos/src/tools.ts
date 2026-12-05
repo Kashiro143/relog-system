@@ -66,10 +66,13 @@ export function toolById(id: ToolId): ToolDef {
   return CATALOG.find((t) => t.id === id)!;
 }
 
-/** Sans choix enregistré, tout reste allumé : rien ne disparaît d'un live existant. */
-export function isOn(choice: ToolChoice, id: ToolId): boolean {
+/**
+ * Sans choix enregistré, tout reste allumé : rien ne disparaît d'un live existant.
+ * Pour le propriétaire, un outil absent de son choix (ajouté plus tard au catalogue) est allumé.
+ */
+export function isOn(choice: ToolChoice, id: ToolId, isOwner = false): boolean {
   if (!choice) return true;
-  return choice[id] ?? toolById(id).defaultOn;
+  return choice[id] ?? (isOwner || toolById(id).defaultOn);
 }
 
 /** Choix écrit à la première connexion : tout pour le propriétaire, GIF + Salons pour un membre. */
@@ -78,9 +81,9 @@ export function seedChoice(isOwner: boolean): Record<ToolId, boolean> {
 }
 
 /** open = accès ouvert par le propriétaire ; son verrou l'emporte sur le choix du membre. */
-export function toolState(choice: ToolChoice, id: ToolId, open: boolean): ToolState {
+export function toolState(choice: ToolChoice, id: ToolId, open: boolean, isOwner = false): ToolState {
   if (!open) return "locked";
-  return isOn(choice, id) ? "on" : "off";
+  return isOn(choice, id, isOwner) ? "on" : "off";
 }
 
 export function toolOfPage(page: string): ToolDef | undefined {

@@ -752,6 +752,7 @@
           },
           "tools": {
             ".read": true,
+            ".validate": "newData.hasChildren()",
             "$id": {
               ".validate": "newData.isBoolean() && $id.matches(/^(gif|room|watch|reactions|knet|directives|console|protocoles|bureau|terminal|startingsoon)$/)"
             }

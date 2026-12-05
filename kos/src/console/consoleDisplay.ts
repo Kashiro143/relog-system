@@ -24,57 +24,57 @@ import { agentUrl, qrSvg } from "./qr";
 // Disposition (bloc « console ») : le contenu suit son calque.
 
 const STYLE = `
-.cag { position: absolute; left: 0; top: 0; width: 100%; display: grid; gap: 10px; font: 500 18px/1.35 "Inter", "Segoe UI", sans-serif; color: #eef2ff; transition: opacity .5s, transform .5s; }
+.cag { position: absolute; left: 0; top: 0; width: 100%; display: grid; gap: 10px; font: 500 18px/1.35 var(--ov-font, "Inter", "Segoe UI", sans-serif); color: var(--ov-text, #eef2ff); transition: opacity .5s, transform .5s; }
 .cag.off { opacity: 0; transform: translateY(-14px); }
-.cag .box { position: relative; padding: 14px 16px; background: rgba(3, 8, 50, 0.9); border-left: 3px solid #00d4ff; }
-.cag .box::after { content: ""; position: absolute; inset: 5px -5px -5px 5px; border: 2px solid rgba(0, 212, 255, 0.55); border-left: 0; border-top: 0; pointer-events: none; }
+.cag .box { position: relative; padding: 14px 16px; background: var(--ov-bg, rgba(3, 8, 50, 0.9)); border-radius: var(--ov-radius, 0); box-shadow: var(--ov-shadow, none); border-left: 3px solid rgb(var(--ov-accent, 0, 212, 255)); }
+.cag .box::after { content: ""; position: absolute; inset: 5px -5px -5px 5px; border: 2px solid rgba(var(--ov-accent, 0, 212, 255), 0.55); border-left: 0; border-top: 0; pointer-events: none; }
 .cag .box[hidden] { display: none; }
 .cag .hd { display: flex; align-items: center; gap: 12px; }
-.cag .hd b { background: #000; color: #fff; font: 400 15px "MADE Outer Sans Alt", "Michroma", sans-serif; letter-spacing: 4px; padding: 6px 14px; }
+.cag .hd b { background: var(--ov-tag-bg, #000); color: var(--ov-tag-fg, #fff); border-radius: var(--ov-radius, 0); font: 400 15px var(--ov-res, "MADE Outer Sans Alt", "Michroma", sans-serif); letter-spacing: 4px; padding: 6px 14px; }
 .cag .hd i { width: 34px; height: 14px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 14'%3E%3Cg fill='%2300d4ff'%3E%3Cpath d='M6 0h7L7 14H0z'/%3E%3Cpath d='M19 0h7l-6 14h-7z'/%3E%3Cpath d='M32 0h7l-6 14h-7z'/%3E%3C/g%3E%3C/svg%3E") no-repeat center / contain; }
-.cag .hd span { margin-left: auto; font: 600 14px "JetBrains Mono", Consolas, monospace; color: #3dffb0; }
-.cag .hd span::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 7px; background: #3dffb0; box-shadow: 0 0 8px #3dffb0; animation: cag-blink 1.6s infinite; }
-.cag .ban { font: 400 13px "MADE Outer Sans Alt", "Michroma", sans-serif; letter-spacing: 3px; color: #ff5470; margin-bottom: 6px; animation: cag-blink 1.2s infinite; }
-.cag .ban.end { color: #ffcc33; animation: none; }
-.cag .meta { display: flex; justify-content: space-between; font: 600 13px "JetBrains Mono", Consolas, monospace; color: #9fb0ff; text-transform: uppercase; letter-spacing: 1px; }
-.cag .meta .t { color: #fff; font-size: 16px; }
-.cag .meta .t.low { color: #ff5470; }
+.cag .hd span { margin-left: auto; font: 600 14px var(--ov-num, "JetBrains Mono", Consolas, monospace); color: rgb(var(--ov-ok, 61, 255, 176)); }
+.cag .hd span::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 7px; background: rgb(var(--ov-ok, 61, 255, 176)); box-shadow: 0 0 8px rgb(var(--ov-ok, 61, 255, 176)); animation: cag-blink 1.6s infinite; }
+.cag .ban { font: 400 13px var(--ov-res, "MADE Outer Sans Alt", "Michroma", sans-serif); letter-spacing: 3px; color: rgb(var(--ov-bad, 255, 84, 112)); margin-bottom: 6px; animation: cag-blink 1.2s infinite; }
+.cag .ban.end { color: rgb(var(--ov-warn, 255, 204, 51)); animation: none; }
+.cag .meta { display: flex; justify-content: space-between; font: 600 13px var(--ov-num, "JetBrains Mono", Consolas, monospace); color: var(--ov-dim, #9fb0ff); text-transform: uppercase; letter-spacing: 1px; }
+.cag .meta .t { color: var(--ov-strong, #fff); font-size: 16px; }
+.cag .meta .t.low { color: rgb(var(--ov-bad, 255, 84, 112)); }
 .cag .q { font-weight: 700; font-size: 21px; margin: 4px 0 10px; overflow-wrap: anywhere; }
 .cag .opt { position: relative; display: flex; justify-content: space-between; gap: 10px; padding: 6px 10px; margin-top: 5px; background: rgba(255,255,255,.05); overflow: hidden; font-size: 16px; }
-.cag .opt .fill { position: absolute; inset: 0 auto 0 0; background: rgba(0, 212, 255, .22); transition: width .6s; }
-.cag .opt.ok { outline: 2px solid #3dffb0; }
-.cag .opt.ok .fill { background: rgba(61, 255, 176, .28); }
+.cag .opt .fill { position: absolute; inset: 0 auto 0 0; background: rgba(var(--ov-accent, 0, 212, 255), .22); transition: width .6s; }
+.cag .opt.ok { outline: 2px solid rgb(var(--ov-ok, 61, 255, 176)); }
+.cag .opt.ok .fill { background: rgba(var(--ov-ok, 61, 255, 176), .28); }
 .cag .opt span { position: relative; overflow-wrap: anywhere; }
-.cag .opt em { position: relative; font: 600 14px "JetBrains Mono", Consolas, monospace; font-style: normal; color: #00d4ff; }
-.cag .big { font: 600 15px "JetBrains Mono", Consolas, monospace; color: #c4cdf3; }
-.cag .bar { position: relative; height: 26px; background: rgba(255,255,255,.07); border: 1px solid rgba(0,212,255,.5); overflow: hidden; }
-.cag .bar div { position: absolute; inset: 0 auto 0 0; background: repeating-linear-gradient(115deg, #00d4ff 0 14px, #00a8d6 14px 22px); transition: width .4s; }
-.cag .bar.done div { background: repeating-linear-gradient(115deg, #3dffb0 0 14px, #22c98a 14px 22px); }
-.cag .bar b { position: absolute; inset: 0; display: grid; place-items: center; font: 700 14px "JetBrains Mono", Consolas, monospace; color: #fff; text-shadow: 0 0 4px #000, 0 0 2px #000; }
-.cag .rw { margin-top: 8px; font-weight: 700; color: #3dffb0; }
+.cag .opt em { position: relative; font: 600 14px var(--ov-num, "JetBrains Mono", Consolas, monospace); font-style: normal; color: rgb(var(--ov-accent, 0, 212, 255)); }
+.cag .big { font: 600 15px var(--ov-num, "JetBrains Mono", Consolas, monospace); color: var(--ov-dim, #c4cdf3); }
+.cag .bar { position: relative; height: 26px; background: rgba(255,255,255,.07); border: 1px solid rgba(var(--ov-accent, 0, 212, 255),.5); overflow: hidden; }
+.cag .bar div { position: absolute; inset: 0 auto 0 0; background: repeating-linear-gradient(115deg, rgb(var(--ov-accent, 0, 212, 255)) 0 14px, #00a8d6 14px 22px); transition: width .4s; }
+.cag .bar.done div { background: repeating-linear-gradient(115deg, rgb(var(--ov-ok, 61, 255, 176)) 0 14px, #22c98a 14px 22px); }
+.cag .bar b { position: absolute; inset: 0; display: grid; place-items: center; font: 700 14px var(--ov-num, "JetBrains Mono", Consolas, monospace); color: #fff; text-shadow: 0 0 4px #000, 0 0 2px #000; }
+.cag .rw { margin-top: 8px; font-weight: 700; color: rgb(var(--ov-ok, 61, 255, 176)); }
 .cag .code { display: flex; gap: 8px; margin: 2px 0 8px; }
-.cag .code span { width: 46px; height: 46px; display: grid; place-items: center; font-size: 28px; background: rgba(0,0,0,.45); border: 1px solid rgba(0,212,255,.5); color: var(--c, #fff); }
+.cag .code span { width: 46px; height: 46px; display: grid; place-items: center; font-size: 28px; background: rgba(0,0,0,.45); border: 1px solid rgba(var(--ov-accent, 0, 212, 255),.5); color: var(--c, #fff); }
 .cag .clue { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
 .cag .clue .s { width: 26px; text-align: center; font-size: 19px; color: var(--c); }
 .cag .pegs { margin-left: auto; display: flex; gap: 4px; }
 .cag .pegs i { width: 12px; height: 12px; border-radius: 50%; border: 1px solid #6e7bbf; }
-.cag .pegs i.b { background: #3dffb0; border-color: #3dffb0; }
-.cag .pegs i.w { background: #ffcc33; border-color: #ffcc33; }
-.cag .win { margin-top: 6px; font-weight: 700; color: #3dffb0; }
+.cag .pegs i.b { background: rgb(var(--ov-ok, 61, 255, 176)); border-color: rgb(var(--ov-ok, 61, 255, 176)); }
+.cag .pegs i.w { background: rgb(var(--ov-warn, 255, 204, 51)); border-color: rgb(var(--ov-warn, 255, 204, 51)); }
+.cag .win { margin-top: 6px; font-weight: 700; color: rgb(var(--ov-ok, 61, 255, 176)); }
 .cag .mood { display: flex; gap: 6px; margin-top: 10px; }
-.cag .mood div { flex: 1; display: grid; justify-items: center; gap: 3px; padding: 4px 0; background: rgba(255,255,255,.05); font: 600 12px "JetBrains Mono", Consolas, monospace; color: #9fb0ff; }
-.cag .mood div.hot { background: rgba(0,212,255,.2); color: #fff; }
+.cag .mood div { flex: 1; display: grid; justify-items: center; gap: 3px; padding: 4px 0; background: rgba(255,255,255,.05); font: 600 12px var(--ov-num, "JetBrains Mono", Consolas, monospace); color: var(--ov-dim, #9fb0ff); }
+.cag .mood div.hot { background: rgba(var(--ov-accent, 0, 212, 255),.2); color: var(--ov-strong, #fff); }
 .cag .mood b { font-size: 20px; font-weight: 400; }
 .cag .top { display: grid; gap: 3px; margin-top: 10px; font-size: 15px; }
 .cag .top div { display: flex; gap: 10px; }
-.cag .top .r { width: 22px; font: 700 14px "JetBrains Mono", Consolas, monospace; color: #00d4ff; }
-.cag .top .p { margin-left: auto; font: 600 14px "JetBrains Mono", Consolas, monospace; color: #3dffb0; }
-.cag .idle { font: 13px "JetBrains Mono", Consolas, monospace; color: #9fb0ff; margin-top: 6px; }
+.cag .top .r { width: 22px; font: 700 14px var(--ov-num, "JetBrains Mono", Consolas, monospace); color: rgb(var(--ov-accent, 0, 212, 255)); }
+.cag .top .p { margin-left: auto; font: 600 14px var(--ov-num, "JetBrains Mono", Consolas, monospace); color: rgb(var(--ov-ok, 61, 255, 176)); }
+.cag .idle { font: 13px var(--ov-num, "JetBrains Mono", Consolas, monospace); color: var(--ov-dim, #9fb0ff); margin-top: 6px; }
 .cag .qr { display: flex; align-items: center; gap: 14px; }
 .cag .qr .img { width: 150px; height: 150px; flex: none; background: #fff; }
 .cag .qr .img svg { width: 100%; height: 100%; display: block; }
-.cag .qr b { display: block; font: 400 14px "MADE Outer Sans Alt", "Michroma", sans-serif; letter-spacing: 3px; color: #fff; margin-bottom: 6px; }
-.cag .qr small { display: block; font-size: 14px; color: #c4cdf3; }
+.cag .qr b { display: block; font: 400 14px var(--ov-res, "MADE Outer Sans Alt", "Michroma", sans-serif); letter-spacing: 3px; color: var(--ov-strong, #fff); margin-bottom: 6px; }
+.cag .qr small { display: block; font-size: 14px; color: var(--ov-dim, #c4cdf3); }
 @keyframes cag-blink { 50% { opacity: .45; } }
 `;
 

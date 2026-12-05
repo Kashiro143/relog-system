@@ -461,7 +461,17 @@ describe("compte et préférences", () => {
     await assertFails(db.ref("relog/prefs/Reindal/tools").set(true));
     await assertFails(db.ref("relog/prefs/Titou/tools/gif").set(true));
     await assertSucceeds(anon().ref("relog/prefs/Reindal/tools").get());
-    await assertFails(anon().ref("relog/prefs/Reindal/theme").get());
+  });
+
+  test("style du compte : 9 styles, lisible par l'overlay sans compte, le reste des prefs reste privé", async () => {
+    const db = as("r", REINDAL);
+    await assertSucceeds(db.ref("relog/prefs/Reindal/theme").set("sobre"));
+    await assertSucceeds(db.ref("relog/prefs/Reindal/theme").set("cozy"));
+    await assertFails(db.ref("relog/prefs/Reindal/theme").set("bd"));
+    await assertFails(db.ref("relog/prefs/Titou/theme").set("sobre"));
+    await assertSucceeds(anon().ref("relog/prefs/Reindal/theme").get());
+    await assertFails(anon().ref("relog/prefs/Reindal/sound").get());
+    await assertFails(anon().ref("relog/prefs/Reindal").get());
   });
 
   test("chacun règle ses préférences et son nom / sa couleur, pas ceux des autres", async () => {

@@ -739,7 +739,8 @@
           ".read": "(auth != null && auth.token.email_verified == true && root.child('auth/invites').child(auth.token.email.toLowerCase().replace('.', ',')).child('actorId').val() == $actor)",
           ".write": "(auth != null && auth.token.email_verified == true && root.child('auth/invites').child(auth.token.email.toLowerCase().replace('.', ',')).child('actorId').val() == $actor)",
           "theme": {
-            ".validate": "newData.val() == 'cockpit' || newData.val() == 'terminal' || newData.val() == 'holo'"
+            ".read": true,
+            ".validate": "newData.isString() && newData.val().matches(/^(cockpit|terminal|holo|fantasy|sobre|cloudy|minimal|arcade|cozy)$/)"
           },
           "sound": {
             ".validate": "newData.isBoolean()"

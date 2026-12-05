@@ -46,7 +46,7 @@ export const TOOL_GROUPS: { id: ToolGroup; label: string }[] = [
 
 export const CATALOG: ToolDef[] = [
   { id: "gif", icon: "💬", label: "GIF", line: "Envoyer un GIF chez les autres", group: "groupe", defaultOn: true, href: "relog.html", pages: ["relog"], cockpit: { href: "relog.html" }, layers: ["gif-layer"], blocks: ["gifs"] },
-  { id: "room", icon: "🎨", label: "Salons", line: "Dessiner ensemble", group: "groupe", defaultOn: true, href: "room.html", pages: ["room"], cockpit: { href: "room.html" }, layers: ["room-layer"] },
+  { id: "room", icon: "🎨", label: "Salons", line: "Dessiner ensemble", group: "groupe", defaultOn: true, href: "room.html", pages: ["room"], cockpit: { href: "room.html" }, layers: ["room-layer", "room-screen"] },
   { id: "watch", icon: "📺", label: "Watch-party", line: "Regarder une vidéo ensemble", group: "groupe", defaultOn: false, href: "watch.html", pages: ["watch"], cockpit: { href: "watch.html" }, layers: ["video-layer"] },
   { id: "reactions", icon: "😂", label: "Réactions", line: "Le chat lance des emojis", group: "chat", defaultOn: false, href: "master.html#rx-panel", pages: [], layers: ["react-layer"], blocks: ["reactions"] },
   { id: "knet", icon: "📡", label: "K-NET", line: "Le chat poste, tu valides", group: "chat", defaultOn: false, href: "knet.html", pages: ["knet"], cockpit: { href: "knet.html", engine: true }, layers: ["knet-layer"], blocks: ["knet"] },

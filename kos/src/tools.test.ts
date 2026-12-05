@@ -51,3 +51,7 @@ test("11 outils, ids uniques, chaque groupe non vide", () => {
   assert.equal(new Set(CATALOG.map((t) => t.id)).size, 11);
   for (const g of TOOL_GROUPS) assert.ok(CATALOG.some((t) => t.group === g.id));
 });
+
+test("Salons éteint cache aussi l'écran partagé du salon", () => {
+  assert.deepEqual(CATALOG.find((t) => t.id === "room")!.layers, ["room-layer", "room-screen"]);
+});

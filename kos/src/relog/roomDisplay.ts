@@ -17,6 +17,7 @@ export function mountRoomDisplay(root: HTMLElement, videoRoot: HTMLElement, acto
   const video = createVideoLayer(videoRoot);
   // Sœur de la couche vidéo, juste dessous : la vidéo et les dessins passent devant.
   const screen = document.createElement("video");
+  screen.id = "room-screen"; // caché avec l'outil Salons (tools.ts)
   Object.assign(screen, { muted: true, autoplay: true, playsInline: true, hidden: true });
   screen.style.cssText = "position:absolute;inset:0;width:100%;height:100%;object-fit:contain;";
   videoRoot.before(screen);

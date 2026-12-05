@@ -34,6 +34,9 @@ if (me) {
       b.type = "button";
       b.className = "tile-t";
       b.dataset.tool = t.id;
+      // Désactivée jusqu'à la lecture du choix enregistré : un clic trop tôt
+      // écrirait un choix partiel et sauterait le choix de départ.
+      b.disabled = true;
       b.innerHTML = `<span class="st"></span><span class="ic" aria-hidden="true"></span><b></b><small></small>`;
       b.querySelector(".ic")!.textContent = t.icon;
       b.querySelector("b")!.textContent = t.label;

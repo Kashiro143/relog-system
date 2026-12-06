@@ -27,7 +27,7 @@
       .room-card .acts button { padding: 5px 10px; font-size: 12px; }
       .room-card .join { background: var(--accent-neon); color: #000; border-color: var(--accent-neon); }
       .room-card .del { margin-left: auto; color: var(--status-offline); }
-      .room-card .del.armed { background: var(--status-offline); color: #fff; }
+      .room-card .del.armed { background: var(--status-offline); color: var(--text-strong); }
       .empty { color: var(--text-dim); font-size: 12px; text-align: center; padding: 20px 8px; border: 1px dashed var(--border); border-radius: 2px; }
 
       /* Barre d'outils */
@@ -38,10 +38,10 @@
       .group button.on { background: var(--accent-low); color: var(--accent-neon); }
       .swatches { display: inline-flex; gap: 4px; }
       .swatch { width: 22px; height: 22px; border-radius: 50%; padding: 0; border: 2px solid transparent; background: var(--c); }
-      .swatch.on { border-color: #fff; box-shadow: 0 0 0 2px #000 inset; }
+      .swatch.on { border-color: var(--text-strong); box-shadow: 0 0 0 2px #000 inset; }
       .actions { display: inline-flex; gap: 6px; margin-left: auto; flex-wrap: wrap; }
       .actions button { padding: 6px 10px; font-size: 12px; }
-      .actions .armed { background: var(--status-offline); color: #fff; border-color: var(--status-offline); }
+      .actions .armed { background: var(--status-offline); color: var(--text-strong); border-color: var(--status-offline); }
 
       /* Scène */
       .stage { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: 2px; overflow: hidden; border: 1px solid var(--border);
@@ -55,7 +55,7 @@
       .capture.laser { cursor: none; }
       .capture.text { cursor: text; }
       .capture.off { pointer-events: none; }
-      .text-input { position: absolute; transform: translate(-50%, -50%); min-width: 160px; font: 800 18px "Segoe UI", sans-serif; background: rgba(0,0,0,0.85); border: 1px dashed #fff; color: #fff; padding: 6px 8px; border-radius: 2px; z-index: 5; }
+      .text-input { position: absolute; transform: translate(-50%, -50%); min-width: 160px; font: 800 18px "Segoe UI", sans-serif; background: rgba(0,0,0,0.85); border: 1px dashed #fff; color: var(--text-strong); padding: 6px 8px; border-radius: 2px; z-index: 5; }
       .status-line { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; font-size: 12px; color: var(--text-dim); margin-top: 8px; }
       .status-line .err { color: var(--status-offline); }
       .gif-panel { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); --gp-max: 240px; --gp-min: 96px; }

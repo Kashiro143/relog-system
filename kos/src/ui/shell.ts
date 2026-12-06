@@ -23,18 +23,18 @@ interface NavItem {
 
 const STYLE = `
 .kos-shell { position: sticky; top: 0; z-index: 50; display: flex; align-items: center; gap: 6px; padding: 0 14px; height: var(--shell-h); background: rgba(0, 0, 0, 0.72); backdrop-filter: blur(8px); border-bottom: 1px solid rgba(var(--accent-rgb), 0.35); }
-.kos-shell .brand { font: 400 13px var(--font-display); letter-spacing: 5px; color: #fff; text-decoration: none; padding: 6px 12px 6px 0; margin-right: 6px; white-space: nowrap; }
+.kos-shell .brand { font: 400 13px var(--font-display); letter-spacing: 5px; color: var(--text-strong); text-decoration: none; padding: 6px 12px 6px 0; margin-right: 6px; white-space: nowrap; }
 .kos-shell .brand b { font-weight: 400; color: var(--accent-neon); letter-spacing: 1px; margin-left: 4px; }
 .kos-shell .links { display: flex; align-items: center; gap: 4px; flex: 1; min-width: 0; }
 .kos-shell .gm { position: relative; }
 .kos-shell .gm[hidden] { display: none; }
 .kos-shell .gm > button { display: inline-flex; align-items: center; gap: 7px; padding: 7px 12px 7px 14px; font-size: 12.5px; font-weight: 600; color: var(--text-dim); background: transparent; border: 0; box-shadow: none; white-space: nowrap; clip-path: polygon(7px 0, 100% 0, calc(100% - 7px) 100%, 0 100%); }
-.kos-shell .gm > button:hover, .kos-shell .gm.open > button { color: #fff; background: rgba(var(--accent-rgb), 0.14); }
-.kos-shell .gm.here > button { color: #00102a; background: var(--accent-neon); }
+.kos-shell .gm > button:hover, .kos-shell .gm.open > button { color: var(--text-strong); background: rgba(var(--accent-rgb), 0.14); }
+.kos-shell .gm.here > button { color: var(--on-accent); background: var(--accent-neon); }
 .kos-shell .gm > button .cur { font-weight: 400; opacity: 0.85; }
 .kos-shell .gm > button .cur:not(:empty)::before { content: "· "; }
 .kos-shell .gm > button .ch { font-size: 9px; opacity: 0.7; }
-.kos-shell .gm .drop { display: none; position: absolute; left: 0; top: calc(100% + 8px); min-width: 240px; padding: 6px; background: rgba(2, 6, 40, 0.97); border: 1px solid rgba(var(--accent-rgb), 0.45); box-shadow: 0 14px 40px rgba(0, 0, 0, 0.55); z-index: 60; }
+.kos-shell .gm .drop { display: none; position: absolute; left: 0; top: calc(100% + 8px); min-width: 240px; padding: 6px; background: var(--panel-strong, rgba(2, 6, 40, 0.97)); border: 1px solid rgba(var(--accent-rgb), 0.45); box-shadow: 0 14px 40px rgba(0, 0, 0, 0.55); z-index: 60; }
 .kos-shell .gm.open .drop { display: grid; gap: 2px; }
 .kos-shell .gm .drop a { clip-path: none; padding: 9px 12px; font-size: 13px; }
 .kos-shell .gm .drop a[hidden] { display: none; }
@@ -42,8 +42,8 @@ const STYLE = `
 .kos-shell .gm .drop a[aria-current="page"] small { color: rgba(0, 16, 42, 0.7); }
 .kos-shell .gm .drop a .t { display: block; }
 .kos-shell .links a { position: relative; display: inline-flex; align-items: center; gap: 7px; padding: 7px 14px; color: var(--text-dim); text-decoration: none; font-size: 12.5px; font-weight: 600; white-space: nowrap; clip-path: polygon(7px 0, 100% 0, calc(100% - 7px) 100%, 0 100%); transition: color .15s, background .15s; }
-.kos-shell .links a:hover { color: #fff; background: rgba(var(--accent-rgb), 0.14); }
-.kos-shell .links a[aria-current="page"] { color: #00102a; background: var(--accent-neon); }
+.kos-shell .links a:hover { color: var(--text-strong); background: rgba(var(--accent-rgb), 0.14); }
+.kos-shell .links a[aria-current="page"] { color: var(--on-accent); background: var(--accent-neon); }
 .kos-shell .links .sep { width: 1px; height: 18px; background: var(--border-strong); margin: 0 8px; flex: none; }
 .kos-shell .links .grp { font: 400 9px var(--font-display); letter-spacing: 2px; text-transform: uppercase; color: var(--text-faint); padding: 0 4px 0 2px; white-space: nowrap; }
 .kos-shell .me { display: flex; align-items: center; gap: 8px; flex: none; font-size: 13px; }
@@ -72,7 +72,7 @@ const STYLE = `
 .kos-status .net.ok { color: var(--status-online); }
 .kos-status .net.bad { color: var(--status-offline); }
 .kos-status .push { margin-left: auto; }
-.kos-status .clock { color: #fff; font-variant-numeric: tabular-nums; }
+.kos-status .clock { color: var(--text-strong); font-variant-numeric: tabular-nums; }
 .kos-status .snd { padding: 2px 8px; font: 11px var(--font-mono); background: transparent; border: 1px solid rgba(140,165,255,0.3); color: var(--text-dim); box-shadow: none; }
 .kos-status .snd.on { color: var(--accent-neon); border-color: var(--accent-neon); }
 @media (max-width: 520px) { .kos-status .who { display: none; } }
@@ -82,14 +82,14 @@ const STYLE = `
 .kos-boot.done { opacity: 0; visibility: hidden; }
 .kos-boot .box { position: relative; width: min(460px, calc(100vw - 32px)); background: rgba(3,8,52,0.85); padding: 34px 22px 20px; }
 .kos-boot .box::after { content: ""; position: absolute; inset: 5px -5px -5px 5px; border: 1px solid rgba(var(--accent-rgb), 0.7); border-left: 0; border-top: 0; }
-.kos-boot .tab { position: absolute; left: 0; top: -14px; background: #000; color: #fff; font: 400 13px var(--font-display); letter-spacing: 7px; padding: 7px 14px; }
+.kos-boot .tab { position: absolute; left: 0; top: -14px; background: #000; color: var(--text-strong); font: 400 13px var(--font-display); letter-spacing: 7px; padding: 7px 14px; }
 .kos-boot .tab::after { content: ""; display: inline-block; width: 40px; height: 14px; margin-left: 12px; vertical-align: middle; background: var(--stripes); }
 .kos-boot pre { margin: 0; min-height: 118px; font: 12px/1.7 var(--font-mono); color: #9fdcff; white-space: pre-wrap; }
 .kos-boot pre b { color: var(--accent-neon); font-weight: 600; }
 .kos-boot .bar { height: 3px; margin-top: 14px; background: rgba(255,255,255,0.08); overflow: hidden; }
 .kos-boot .bar i { display: block; height: 100%; width: 0; background: var(--accent-neon); box-shadow: 0 0 8px var(--accent-neon); transition: width .25s; }
 .kos-boot small { display: block; margin-top: 10px; font-size: 11px; color: var(--text-faint); }
-.kos-closed { position: fixed; inset: var(--shell-h) 0 var(--status-h); z-index: 40; display: grid; place-items: center; padding: 16px; background: rgba(2, 6, 40, 0.94); backdrop-filter: blur(6px); }
+.kos-closed { position: fixed; inset: var(--shell-h) 0 var(--status-h); z-index: 40; display: grid; place-items: center; padding: 16px; background: var(--panel-strong, rgba(2, 6, 40, 0.94)); backdrop-filter: blur(6px); }
 .kos-closed .panel { max-width: 440px; text-align: center; display: grid; gap: 12px; justify-items: center; }
 .kos-closed p { margin: 0; color: var(--text-dim); }
 /* Page affichée dans un onglet du Cockpit : le Cockpit fournit déjà la navigation. */

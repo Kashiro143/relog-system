@@ -11,7 +11,7 @@
       .status { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
       .tile { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 2px; background: var(--panel-bg); border: 1px solid var(--border); }
       .tile .ico { font-size: 22px; }
-      .tile { clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 12px 100%, 0 calc(100% - 12px)); background: rgba(3, 8, 52, 0.82) !important; }
+      .tile { clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 12px 100%, 0 calc(100% - 12px)); background: var(--panel-strong, rgba(3, 8, 52, 0.82)) !important; }
       .tile b { display: block; font: 700 20px var(--font-mono); text-shadow: 0 0 10px currentColor; }
       .tile small { color: var(--text-dim); font-size: 12px; }
       .tile.ok { border-color: color-mix(in srgb, var(--status-online) 45%, var(--border)); }
@@ -30,7 +30,7 @@
       .card-head .push { margin-left: auto; }
 
       /* Segments de mode */
-      .seg { display: inline-flex; flex-wrap: wrap; gap: 3px; background: #000; border: 1px solid var(--border); border-radius: var(--radius); padding: 3px; }
+      .seg { display: inline-flex; flex-wrap: wrap; gap: 3px; background: var(--well, #000); border: 1px solid var(--border); border-radius: var(--radius); padding: 3px; }
       .seg button { border: 0; background: transparent; padding: 6px 12px; font-size: 12px; font-weight: 600; color: var(--text-dim); border-radius: 2px; white-space: nowrap; }
       .seg button:hover { background: rgba(255,255,255,0.06); color: var(--text-main); }
       .seg button.on { background: var(--accent-low); color: var(--accent-neon); }
@@ -79,9 +79,9 @@
       .acc td.who { text-align: left; font-weight: 700; padding-right: 12px; }
       .acc td.who i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--c); margin-right: 7px; }
       .acc tr.group td { background: var(--accent-low); }
-      .acc button { width: 30px; height: 26px; padding: 0; font: 700 13px var(--font-mono); border: 1px solid var(--border); background: rgba(0, 0, 0, 0.35); box-shadow: none; }
+      .acc button { width: 30px; height: 26px; padding: 0; font: 700 13px var(--font-mono); border: 1px solid var(--border); background: var(--well, rgba(0, 0, 0, 0.35)); box-shadow: none; }
       .acc button.on { color: var(--status-online); border-color: color-mix(in srgb, var(--status-online) 55%, transparent); }
-      .acc button.off { color: #ff8297; border-color: color-mix(in srgb, var(--status-offline) 60%, transparent); background: rgba(255, 84, 112, 0.12); }
+      .acc button.off { color: var(--err-text, #ff8297); border-color: color-mix(in srgb, var(--status-offline) 60%, transparent); background: rgba(255, 84, 112, 0.12); }
       .acc button.inh { opacity: 0.45; border-style: dashed; }
       .acc-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 10px; font-size: 12px; color: var(--text-dim); }
       .acc-legend b { font-family: var(--font-mono); }
@@ -141,7 +141,7 @@
             <div class="card-head"><h4>🔐 Accès des membres</h4></div>
             <p class="hint" style="margin:-4px 0 12px">Ouvre ou ferme chaque module et chaque outil, pour tout le groupe (ligne du haut) ou pour un membre en particulier. Un outil fermé disparaît de son menu, et les règles bloquent aussi le changement de module et l'envoi de signaux.</p>
             <div class="acc-wrap"><table class="acc" id="access"></table></div>
-            <div class="acc-legend"><span><b style="color:var(--status-online)">✓</b> ouvert</span><span><b style="color:#ff8297">✕</b> fermé</span><span><b style="opacity:.5">✓ / ✕ pointillé</b> suit le réglage du groupe</span><span>Clic : suit le groupe → ouvert → fermé</span></div>
+            <div class="acc-legend"><span><b style="color:var(--status-online)">✓</b> ouvert</span><span><b style="color:var(--err-text, #ff8297)">✕</b> fermé</span><span><b style="opacity:.5">✓ / ✕ pointillé</b> suit le réglage du groupe</span><span>Clic : suit le groupe → ouvert → fermé</span></div>
           </section>
         </div>
 

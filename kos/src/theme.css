@@ -560,9 +560,9 @@ details.panel[open] > summary { margin-bottom: 14px; }
   --accent-glow: 0 4px 14px rgba(110, 102, 201, 0.25);
   --text-main: #2f3b5e;
   --text-dim: #56627f;
-  --text-faint: #7d87a3;
+  --text-faint: #66708e;
   --text-strong: #1f2a4a;
-  --status-online: #1f9e6a;
+  --status-online: #187a52;
   --status-offline: #d64669;
   --warn: #b97a10;
   --border: rgba(110, 102, 201, 0.22);
@@ -694,7 +694,7 @@ details.panel[open] > summary { margin-bottom: 14px; }
   --text-dim: #7a564b;
   --text-faint: #9a7669;
   --text-strong: #3a221c;
-  --status-online: #2f8f57;
+  --status-online: #23744a;
   --status-offline: #cc4545;
   --warn: #b0700f;
   --border: rgba(192, 96, 63, 0.25);
@@ -714,7 +714,7 @@ details.panel[open] > summary { margin-bottom: 14px; }
 [data-kos-theme="cozy"] .panel { border-radius: 20px; border: 3px solid #e7a98f; box-shadow: 0 5px 0 #d58f76; backdrop-filter: none; }
 [data-kos-theme="cozy"] .panel::after { display: none; }
 [data-kos-theme="cozy"] .panel h3, [data-kos-theme="cozy"] .panel h4 { border-radius: 99px; font-weight: 600; letter-spacing: 1.5px; }
-[data-kos-theme="cozy"] .page-head h1 { font-weight: 600; letter-spacing: 1.5px; text-transform: none; color: #fff8ef; text-shadow: 0 2px 0 #c98f86; }
+[data-kos-theme="cozy"] .page-head h1 { font-weight: 600; letter-spacing: 1.5px; text-transform: none; color: var(--text-strong); }
 [data-kos-theme="cozy"] .page-head p { color: #5a3b33; }
 [data-kos-theme="cozy"] button, [data-kos-theme="cozy"] .btn { border-radius: 12px; }
 [data-kos-theme="cozy"] button.primary, [data-kos-theme="cozy"] .btn-primary { clip-path: none; border-radius: 99px; padding: 10px 20px; font-weight: 600; letter-spacing: 1px; box-shadow: 0 3px 0 #8a3f26; }
@@ -724,7 +724,11 @@ details.panel[open] > summary { margin-bottom: 14px; }
 [data-kos-theme="cozy"] input[type="checkbox"] { border-radius: 5px; }
 [data-kos-theme="cozy"] .kos-shell { margin: 10px 12px 0; border-radius: 18px; background: #fff8ef; border: 3px solid #e7a98f; top: 10px; }
 
+/* Fonds pleins des tuiles, menus et barres (Cockpit garde ses valeurs écrites dans chaque page). */
+:root[data-kos-theme]:not([data-kos-theme="cockpit"]) { --panel-strong: var(--panel-solid); }
+
 /* Styles clairs : barres du haut et du bas, textes forcés en blanc ailleurs. */
+:root:is([data-kos-theme="cloudy"], [data-kos-theme="minimal"], [data-kos-theme="cozy"]) { --well: var(--panel-bg-alt); --err-text: var(--status-offline); }
 :root:is([data-kos-theme="cloudy"], [data-kos-theme="minimal"], [data-kos-theme="cozy"]) .kos-shell .brand { color: var(--text-strong); }
 :root:is([data-kos-theme="cloudy"], [data-kos-theme="minimal"], [data-kos-theme="cozy"]) .kos-status { background: var(--panel-solid); color: var(--text-dim); }
 :root:is([data-kos-theme="cloudy"], [data-kos-theme="minimal"], [data-kos-theme="cozy"]) .feedback.ok:not(:empty), :root:is([data-kos-theme="cloudy"], [data-kos-theme="minimal"], [data-kos-theme="cozy"]) .feedback.err:not(:empty) { background: var(--panel-bg-alt); }

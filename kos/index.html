@@ -22,10 +22,10 @@
 .tile-t small { display: block; margin-top: 4px; font-size: 12px; color: var(--text-faint); }
 .tile-t .st { position: absolute; top: 10px; right: 16px; font: 600 10px var(--font-mono); letter-spacing: 1.5px; color: var(--text-faint); }
 .tile-t .st::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 6px; background: var(--text-faint); vertical-align: 1px; }
-.tile-t:hover { border-color: var(--border-strong); background: rgba(0,0,0,.4); }
+.tile-t:hover { border-color: var(--border-strong); background: var(--well, rgba(0,0,0,.4)); }
 .tile-t.on { background: linear-gradient(180deg, rgba(var(--accent-rgb), .16), rgba(var(--accent-rgb), .04)); border-color: var(--accent-neon); box-shadow: inset 0 0 18px rgba(var(--accent-rgb), .15); }
 .tile-t.on .ic { filter: none; }
-.tile-t.on b { color: #fff; }
+.tile-t.on b { color: var(--text-strong); }
 .tile-t.on small { color: var(--text-dim); }
 .tile-t.on .st { color: var(--accent-neon); }
 .tile-t.on .st::before { background: var(--accent-neon); box-shadow: 0 0 6px var(--accent-neon); }

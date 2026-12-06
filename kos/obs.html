@@ -11,6 +11,7 @@
       .step h4 { display: flex; align-items: center; gap: 10px; }
       .step h4 .n { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--accent-low); color: var(--accent-neon); font: 700 12px var(--font-mono); flex: none; }
       .step.done h4 .n { background: var(--status-online); color: #000; }
+      :root[data-kos-theme="minimal"] .step h4 .n { background: rgba(255, 255, 255, 0.2); color: var(--ink-text); }
       ol.how { margin: 0 0 12px; padding-left: 20px; color: var(--text-dim); font-size: 13px; line-height: 1.7; }
       ol.how b { color: var(--text-main); }
       .conn { display: grid; grid-template-columns: 110px minmax(0, 1fr) auto; gap: 8px; align-items: end; }
@@ -33,7 +34,7 @@
       .with-module .ov-module { opacity: 1; transform: none; }
       .scard .badge { position: absolute; right: 6px; top: 6px; padding: 2px 8px; border-radius: 999px; font-size: 10px; font-weight: 700; background: #ffcc33; color: #000; }
       .scard .badge:empty { display: none; }
-      .scard .badge.rem { background: var(--status-offline); color: #fff; }
+      .scard .badge.rem { background: var(--status-offline); color: var(--text-strong); }
       .scard .meta { display: grid; padding: 8px 10px 2px; min-width: 0; }
       .scard .meta b { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       .scard .meta small { font-size: 11px; color: var(--text-faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

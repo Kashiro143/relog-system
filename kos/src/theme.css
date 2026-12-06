@@ -725,7 +725,7 @@ details.panel[open] > summary { margin-bottom: 14px; }
 [data-kos-theme="cozy"] .kos-shell { margin: 10px 12px 0; border-radius: 18px; background: #fff8ef; border: 3px solid #e7a98f; top: 10px; }
 
 /* Fonds pleins des tuiles, menus et barres (Cockpit garde ses valeurs écrites dans chaque page). */
-:root[data-kos-theme]:not([data-kos-theme="cockpit"]) { --panel-strong: var(--panel-solid); }
+:root[data-kos-theme]:not([data-kos-theme="cockpit"]) { --panel-strong: var(--panel-solid); --on-accent-btn: var(--on-accent); }
 
 /* Styles clairs : barres du haut et du bas, textes forcés en blanc ailleurs. */
 :root:is([data-kos-theme="cloudy"], [data-kos-theme="minimal"], [data-kos-theme="cozy"]) { --well: var(--panel-bg-alt); --err-text: var(--status-offline); }
@@ -734,6 +734,9 @@ details.panel[open] > summary { margin-bottom: 14px; }
 :root:is([data-kos-theme="cloudy"], [data-kos-theme="minimal"], [data-kos-theme="cozy"]) .feedback.ok:not(:empty), :root:is([data-kos-theme="cloudy"], [data-kos-theme="minimal"], [data-kos-theme="cozy"]) .feedback.err:not(:empty) { background: var(--panel-bg-alt); }
 :root:is([data-kos-theme="cloudy"], [data-kos-theme="minimal"], [data-kos-theme="cozy"]) .feedback.err:not(:empty) { color: var(--status-offline); }
 :root:is([data-kos-theme="cloudy"], [data-kos-theme="minimal"], [data-kos-theme="cozy"]) input[readonly] { color: var(--text-dim); }
+/* Écran de démarrage : toujours bleu nuit, donc couleurs Cockpit. */
+:root:is([data-kos-theme="cloudy"], [data-kos-theme="minimal"], [data-kos-theme="cozy"]) .kos-boot pre b { color: #00d4ff; }
+:root:is([data-kos-theme="cloudy"], [data-kos-theme="minimal"], [data-kos-theme="cozy"]) .kos-boot small { color: #8f9ad6; }
 
 /* --- Animations réduites (préférence du compte) : comme le réglage système --- */
 :root[data-motion="reduced"] *, :root[data-motion="reduced"] *::before, :root[data-motion="reduced"] *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }

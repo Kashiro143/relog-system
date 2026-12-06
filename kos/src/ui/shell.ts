@@ -39,7 +39,7 @@ const STYLE = `
 .kos-shell .gm .drop a { clip-path: none; padding: 9px 12px; font-size: 13px; }
 .kos-shell .gm .drop a[hidden] { display: none; }
 .kos-shell .gm .drop a small { display: block; font-weight: 400; font-size: 11px; color: var(--text-faint); margin-top: 1px; white-space: normal; }
-.kos-shell .gm .drop a[aria-current="page"] small { color: rgba(0, 16, 42, 0.7); }
+.kos-shell .gm .drop a[aria-current="page"] small { color: color-mix(in srgb, var(--on-accent) 70%, transparent); }
 .kos-shell .gm .drop a .t { display: block; }
 .kos-shell .links a { position: relative; display: inline-flex; align-items: center; gap: 7px; padding: 7px 14px; color: var(--text-dim); text-decoration: none; font-size: 12.5px; font-weight: 600; white-space: nowrap; clip-path: polygon(7px 0, 100% 0, calc(100% - 7px) 100%, 0 100%); transition: color .15s, background .15s; }
 .kos-shell .links a:hover { color: var(--text-strong); background: rgba(var(--accent-rgb), 0.14); }
@@ -82,7 +82,7 @@ const STYLE = `
 .kos-boot.done { opacity: 0; visibility: hidden; }
 .kos-boot .box { position: relative; width: min(460px, calc(100vw - 32px)); background: rgba(3,8,52,0.85); padding: 34px 22px 20px; }
 .kos-boot .box::after { content: ""; position: absolute; inset: 5px -5px -5px 5px; border: 1px solid rgba(var(--accent-rgb), 0.7); border-left: 0; border-top: 0; }
-.kos-boot .tab { position: absolute; left: 0; top: -14px; background: #000; color: var(--text-strong); font: 400 13px var(--font-display); letter-spacing: 7px; padding: 7px 14px; }
+.kos-boot .tab { position: absolute; left: 0; top: -14px; background: #000; color: #fff; font: 400 13px var(--font-display); letter-spacing: 7px; padding: 7px 14px; }
 .kos-boot .tab::after { content: ""; display: inline-block; width: 40px; height: 14px; margin-left: 12px; vertical-align: middle; background: var(--stripes); }
 .kos-boot pre { margin: 0; min-height: 118px; font: 12px/1.7 var(--font-mono); color: #9fdcff; white-space: pre-wrap; }
 .kos-boot pre b { color: var(--accent-neon); font-weight: 600; }

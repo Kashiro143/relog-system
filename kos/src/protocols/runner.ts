@@ -1,3 +1,4 @@
+import type { RainFields } from "./rain.ts";
 import { MAX_BLOCKS, MAX_LOGIC_MS, MAX_REPEAT, cleanVarName, evalConds, fillText, pickBranch, toNumber, type Block, type TextVars } from "./recipe.ts";
 
 // Interprète de recette : exécute les blocs dans l'ordre. Toutes les actions
@@ -28,6 +29,14 @@ export interface Runtime {
   timeout(b: Extract<Block, { type: "timeout" }>, reason: string): Promise<{ ok: true; shot: Shot } | { ok: false; text: string }>;
   /** Écrit par le runner après un timeout réussi : {cible}, {tireur}, {cri}. */
   shot?: Shot;
+  /** Déclencheur « Emote spammée » : {emote}. */
+  emote?: string;
+  /** Allumer une scène en boucle (sans attendre) ou éteindre le mode. */
+  mode(op: "on" | "off", sceneId: string): Promise<"ok" | "missing" | "not-loop">;
+  /** Pluie d'emotes (emote : nom, vide = celle du déclencheur). */
+  rain(f: RainFields): Promise<void>;
+  /** Nom d'une scène de la bibliothèque (messages). */
+  sceneName?(id: string): string | null;
 }
 
 export type Shot = NonNullable<TextVars["shot"]>;
@@ -41,7 +50,7 @@ export async function runRecipe(blocks: Block[], rt: Runtime): Promise<RunResult
   let count = 0;
   let sceneMs = 0;
   const start = rt.now();
-  const tv = (): TextVars => ({ user: rt.user, message: rt.message, vars: rt.vars, rng: () => rt.rng(), ...(rt.shot ? { shot: rt.shot } : {}) });
+  const tv = (): TextVars => ({ user: rt.user, message: rt.message, vars: rt.vars, rng: () => rt.rng(), ...(rt.shot ? { shot: rt.shot } : {}), ...(rt.emote !== undefined ? { emote: rt.emote } : {}) });
 
   const setVar = (name: string, value: number | string) => {
     if (typeof value === "number" && !Number.isFinite(value)) {
@@ -135,6 +144,16 @@ export async function runRecipe(blocks: Block[], rt: Runtime): Promise<RunResult
         }
         return null;
       }
+      case "mode": {
+        if (b.op === "on" && !b.scene) return null;
+        const r = await rt.mode(b.op, b.op === "on" ? b.scene : "");
+        if (r === "missing") rt.log("error", "Mode : scène introuvable.");
+        else if (r === "not-loop") rt.log("error", `Mode : la scène « ${rt.sceneName?.(b.scene) ?? b.scene} » n'est pas en boucle.`);
+        return rt.cancelled() ? "cancelled" : null;
+      }
+      case "emote-rain":
+        await rt.rain({ emote: b.emote, count: b.count, durationMs: b.durationMs, size: b.size });
+        return null;
       case "timeout": {
         const r = await rt.timeout(b, fillText(b.reason, tv()));
         if (r.ok) {

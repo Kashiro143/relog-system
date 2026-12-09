@@ -5,7 +5,7 @@ import { MAX_BLOCKS, type Block } from "./recipe.ts";
 
 type FakeRt = Runtime & { calls: string[]; logs: string[]; cancel(): void };
 
-function makeRt(o: { user?: string; message?: string; vars?: Record<string, number | string>; rng?: () => number; missing?: string[]; timeout?: "ok" | "fail"; shot?: { cible: string; tireur: string; cri: string } }): FakeRt {
+function makeRt(o: { user?: string; message?: string; vars?: Record<string, number | string>; rng?: () => number; missing?: string[]; timeout?: "ok" | "fail"; shot?: { cible: string; tireur: string; cri: string }; modeResult?: "ok" | "missing" | "not-loop" }): FakeRt {
   let t = 0;
   let stop = false;
   const rt: FakeRt = {
@@ -31,6 +31,14 @@ function makeRt(o: { user?: string; message?: string; vars?: Record<string, numb
     now: () => t,
     rng: o.rng ?? (() => 0),
     log: (_k, text) => rt.logs.push(text),
+    mode: async (op, id) => {
+      rt.calls.push(`mode ${op} ${id}`);
+      return o.modeResult ?? "ok";
+    },
+    rain: async (f) => {
+      rt.calls.push(`rain ${f.emote}|${f.count}|${f.durationMs}|${f.size}`);
+    },
+    sceneName: (id) => (id === "club" ? "Club" : null),
     timeout: async (b) => {
       rt.calls.push(`timeout ${b.duration}`);
       return o.timeout === "fail" ? { ok: false, text: "refusé : absent" } : { ok: true, shot: o.shot ?? { cible: "Cible", tireur: rt.user, cri: "" } };
@@ -170,4 +178,29 @@ test("timeout refusé dans un repeat : arrêt au premier passage", async () => {
   const r = await runRecipe([{ type: "repeat", times: "2", blocks: [tmo()] }], rt);
   assert.deepEqual(rt.calls, ["timeout 5"]);
   assert.equal(r, "refused");
+});
+
+// ----- Tranche 4 : blocs Mode et Pluie -----
+test("bloc mode : allumé sans attendre, la recette continue", async () => {
+  const rt = makeRt({});
+  await runRecipe([{ type: "mode", op: "on", scene: "club" }, { type: "wait", ms: 10 }, { type: "mode", op: "off", scene: "" }], rt);
+  assert.deepEqual(rt.calls, ["mode on club", "sleep 10", "mode off "]);
+});
+
+test("bloc mode : scène introuvable ou pas en boucle → message", async () => {
+  const a = makeRt({ modeResult: "missing" });
+  await runRecipe([{ type: "mode", op: "on", scene: "zz" }], a);
+  assert.deepEqual(a.logs, ["Mode : scène introuvable."]);
+  const b = makeRt({ modeResult: "not-loop" });
+  await runRecipe([{ type: "mode", op: "on", scene: "club" }], b);
+  assert.deepEqual(b.logs, ["Mode : la scène « Club » n'est pas en boucle."]);
+  const c = makeRt({});
+  await runRecipe([{ type: "mode", op: "on", scene: "" }], c);
+  assert.deepEqual(c.calls, []);
+});
+
+test("bloc pluie : champs transmis", async () => {
+  const rt = makeRt({});
+  await runRecipe([{ type: "emote-rain", emote: "Kappa", count: 12, durationMs: 3000, size: 2 }], rt);
+  assert.deepEqual(rt.calls, ["rain Kappa|12|3000|2"]);
 });

@@ -20,11 +20,23 @@ async function sha256b64(text: string): Promise<string> {
   return btoa(String.fromCharCode(...new Uint8Array(digest)));
 }
 
+/** Événement « InputVolumeMeters » (niveaux audio toutes les 50 ms, très fréquent). */
+export const EV_INPUT_VOLUME_METERS = 1 << 16;
+
+/** Message Identify : events = masque des événements voulus (0 = aucun). */
+export function identifyPayload(events: number): { rpcVersion: 1; eventSubscriptions: number } {
+  return { rpcVersion: 1, eventSubscriptions: events | 0 };
+}
+
 export class ObsClient {
   private ws: WebSocket | null = null;
   private pending = new Map<string, Pending>();
   private seq = 0;
   onClose?: () => void;
+  /** Événements demandés à OBS (à régler avant connect). */
+  events = 0;
+  /** Un événement OBS reçu (seulement ceux de events). */
+  onEvent?: (type: string, data: any) => void;
 
   /** Se connecte et s'identifie. Rejette avec un message en français si ça échoue. */
   connect(port: number, password: string, timeoutMs = 6000): Promise<{ obsVersion: string }> {
@@ -72,7 +84,7 @@ export class ObsClient {
         }
         if (msg.op === 0) {
           obsVersion = msg.d.obsWebSocketVersion ?? "";
-          const identify: Record<string, unknown> = { rpcVersion: 1, eventSubscriptions: 0 };
+          const identify: Record<string, unknown> = identifyPayload(this.events);
           const auth = msg.d.authentication;
           if (auth) {
             if (!password) return fail("OBS demande un mot de passe : copie-le depuis Outils → Paramètres du serveur WebSocket → Afficher les infos de connexion.");
@@ -84,6 +96,8 @@ export class ObsClient {
           settled = true;
           clearTimeout(timer);
           resolve({ obsVersion });
+        } else if (msg.op === 5) {
+          this.onEvent?.(msg.d?.eventType, msg.d?.eventData);
         } else if (msg.op === 7) {
           const p = this.pending.get(msg.d.requestId);
           if (!p) return;

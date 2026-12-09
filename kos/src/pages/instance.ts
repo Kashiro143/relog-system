@@ -96,7 +96,8 @@ function view(): InstView {
     gifsLeft: o ? Math.max(0, o.gifs - (mine.used.gif ?? 0)) : 0,
     clipsLeft: o ? Math.max(0, o.clips - (mine.used.clip ?? 0)) : 0,
     searchesLeft: Math.max(0, MAX_SEARCHES - mine.searchN),
-    results: mine.results,
+    // Le gardien n'écrit rien quand une recherche ne donne rien : liste vide.
+    results: mine.searchN === 0 ? null : (mine.results ?? []),
     clips,
     aim: settings.aim,
     gap: settings.gap,

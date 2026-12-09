@@ -1,4 +1,4 @@
-import { ref, onValue, onChildAdded, set, update, remove, push, serverTimestamp, type Unsubscribe } from "firebase/database";
+import { ref, onValue, onChildAdded, onChildRemoved, set, update, remove, push, serverTimestamp, type Unsubscribe } from "firebase/database";
 import { db } from "../firebase";
 import { cleanSettings, type Act, type Claim, type InstSettings, type OpenInst, type QueueEntry, type Used } from "./model";
 
@@ -33,27 +33,30 @@ export const watchKill = (actor: string, cb: (at: number) => void) => watch<{ at
 
 /** Nouvelles actions des viewers, à partir de maintenant (`since` = heure serveur). */
 export function watchNewActs(actor: string, since: number, cb: (uid: string, a: Act) => void): Unsubscribe {
-  const offs: Unsubscribe[] = [];
-  const seen = new Set<string>();
-  const outer = onChildAdded(ref(db, `${base(actor)}/acts`), (userSnap) => {
+  // Un écouteur par viewer ; retiré quand ses actions sont effacées (fin d'instance),
+  // sinon un viewer qui revient serait écouté deux fois (projectiles en double).
+  const subs = new Map<string, Unsubscribe>();
+  const actsRef = ref(db, `${base(actor)}/acts`);
+  const offAdd = onChildAdded(actsRef, (userSnap) => {
     const uid = userSnap.key!;
-    if (seen.has(uid)) return;
-    seen.add(uid);
-    offs.push(
+    subs.get(uid)?.();
+    subs.set(
+      uid,
       onChildAdded(ref(db, `${base(actor)}/acts/${uid}`), (s) => {
         const a = s.val() as Act | null;
         if (a && a.at >= since) cb(uid, a);
       }),
     );
   });
-  // Un viewer dont les actions sont effacées puis qui revient : on réécoute.
-  const off2 = onValue(ref(db, `${base(actor)}/acts`), (s) => {
-    for (const uid of [...seen]) if (!s.hasChild(uid)) seen.delete(uid);
+  const offRemove = onChildRemoved(actsRef, (userSnap) => {
+    subs.get(userSnap.key!)?.();
+    subs.delete(userSnap.key!);
   });
   return () => {
-    outer();
-    off2();
-    offs.forEach((o) => o());
+    offAdd();
+    offRemove();
+    subs.forEach((o) => o());
+    subs.clear();
   };
 }
 

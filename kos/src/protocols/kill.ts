@@ -1,0 +1,126 @@
+// Tir (timeout par récompense) : logique pure, sans DOM ni Firebase.
+
+export interface Shot { target: string; cry: string }
+
+export const CRY_MAX = 80;
+const EDGE = /^[^\p{L}\p{N}_]+|[^\p{L}\p{N}_]+$/gu;
+const LINK = /(?:https?:\/\/|www\.)\S*/giu;
+
+/** « @Cible le cri » → cible en minuscules sans @, cri sans liens (80 max). */
+export function parseShot(message: string): Shot {
+  const s = String(message ?? "").trim();
+  const sp = s.search(/\s/u);
+  const head = sp < 0 ? s : s.slice(0, sp);
+  const rest = sp < 0 ? "" : s.slice(sp + 1);
+  const target = head.replace(EDGE, "").toLowerCase();
+  const cry = rest.replace(LINK, "").replace(/\s+/gu, " ").trim().slice(0, CRY_MAX).trim();
+  return { target, cry };
+}
+
+export interface Seen { login: string; userId: string; user: string; broadcaster: boolean; moderator: boolean; vip: boolean; at: number }
+type Note = Omit<Seen, "at">;
+
+/** Qui a parlé récemment, retrouvable par login ou nom d'affichage. */
+export class RecentChat {
+  private byLogin = new Map<string, Seen>();
+  private byName = new Map<string, string>();
+  private max: number;
+  constructor(max = 2000) { this.max = max; }
+
+  note(m: Note, now: number): void {
+    const login = m.login.toLowerCase();
+    if (!login) return;
+    const seen: Seen = { ...m, login, at: now };
+    this.byLogin.delete(login);
+    this.byLogin.set(login, seen);
+    this.byName.set((m.user || login).toLowerCase(), login);
+    while (this.byLogin.size > this.max) {
+      const first = this.byLogin.keys().next().value as string;
+      this.drop(first);
+    }
+  }
+
+  find(name: string, now: number, windowMs: number): Seen | null {
+    const n = name.toLowerCase();
+    const login = this.byLogin.has(n) ? n : this.byName.get(n);
+    const s = login ? this.byLogin.get(login) : undefined;
+    if (!s || now - s.at > windowMs) return null;
+    return s;
+  }
+
+  prune(now: number, windowMs: number): void {
+    for (const [login, s] of this.byLogin) if (now - s.at > windowMs) this.drop(login);
+  }
+
+  private drop(login: string): void {
+    const s = this.byLogin.get(login);
+    this.byLogin.delete(login);
+    if (s) {
+      const k = (s.user || login).toLowerCase();
+      if (this.byName.get(k) === login) this.byName.delete(k);
+    }
+  }
+}
+
+export const DEFAULT_PROTECTED: string[] = [
+  "nightbot", "streamelements", "streamlabs", "moobot", "sery_bot", "fossabot", "wizebot", "kashiro143",
+];
+
+export interface KillSettings { windowMin: number; protected: string[] }
+export const KILL_DEFAULTS: KillSettings = { windowMin: 10, protected: DEFAULT_PROTECTED };
+
+export type Refusal = "vide" | "soi-meme" | "absent" | "protege" | "connexion" | "scope" | "twitch";
+
+export const REFUSAL_TEXT: Record<Refusal, string> = {
+  vide: "aucune cible écrite",
+  "soi-meme": "on ne se tire pas dessus soi-même",
+  absent: "n'a pas parlé dans le chat depuis 10 min",
+  protege: "cible protégée (modo, VIP, chaîne ou bot)",
+  connexion: "Twitch n'est pas connecté dans Mon compte",
+  scope: "Reconnecte Twitch dans Mon compte pour autoriser les timeouts",
+  twitch: "Twitch a refusé le timeout",
+};
+
+export function checkTarget(
+  shooterLogin: string, shot: Shot, recent: RecentChat, now: number, s: KillSettings,
+): { ok: true; who: Seen } | { ok: false; reason: Refusal; text: string } {
+  const no = (reason: Refusal, text = REFUSAL_TEXT[reason]) => ({ ok: false as const, reason, text });
+  if (!shot.target) return no("vide");
+  const me = shooterLogin.toLowerCase();
+  const windowMin = s.windowMin > 0 ? s.windowMin : KILL_DEFAULTS.windowMin;
+  const who = recent.find(shot.target, now, windowMin * 60000);
+  if (shot.target === me || who?.login === me) return no("soi-meme");
+  if (!who) return no("absent", `n'a pas parlé dans le chat depuis ${windowMin} min`);
+  const prot = s.protected.map((x) => x.toLowerCase());
+  if (who.broadcaster || who.moderator || who.vip || prot.includes(who.login) || prot.includes(who.user.toLowerCase()))
+    return no("protege");
+  return { ok: true, who };
+}
+
+export const BAN_SCOPE = "moderator:manage:banned_users";
+
+export function banPrecheck(
+  session: { userId: string; scopes: string[] } | null,
+): { ok: true; id: string } | { ok: false; reason: "connexion" | "scope"; text: string } {
+  if (!session?.userId) return { ok: false, reason: "connexion", text: REFUSAL_TEXT.connexion };
+  if (!session.scopes?.includes(BAN_SCOPE)) return { ok: false, reason: "scope", text: REFUSAL_TEXT.scope };
+  return { ok: true, id: session.userId };
+}
+
+export const BAN_MAX_S = 1209600;
+
+/** Durée toujours 1..1 209 600 (jamais 0 = ban définitif). */
+export function banRequest(broadcasterId: string, userId: string, duration: number, reason: string): { path: string; body: string } {
+  const d = Number.isFinite(duration) ? Math.min(BAN_MAX_S, Math.max(1, Math.round(duration))) : 1;
+  const b = encodeURIComponent(broadcasterId);
+  return {
+    path: `moderation/bans?broadcaster_id=${b}&moderator_id=${b}`,
+    body: JSON.stringify({ data: { user_id: userId, duration: d, reason: String(reason).slice(0, 500) } }),
+  };
+}
+
+export function banOutcome(status: number): "ok" | "retry" | "refused" {
+  if (status === 200) return "ok";
+  if (status === 409) return "retry";
+  return "refused";
+}

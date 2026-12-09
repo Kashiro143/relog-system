@@ -898,3 +898,124 @@ describe("directives", () => {
     await assertFails(as("s", STRANGER).ref("relog/directives/Reindal/settings").get());
   });
 });
+
+describe("Instances viewer", () => {
+  const TS = { ".sv": "timestamp" };
+  const I = "relog/instances/Reindal";
+  const viewer = (uid) => env.authenticatedContext(uid, { firebase: { sign_in_provider: "anonymous" } }).database();
+  const seed = (extra = {}) =>
+    env.withSecurityRulesDisabled((ctx) =>
+      ctx.database().ref(I).set({
+        settings: { on: true, rewardId: "rw1", seconds: 60, slots: 3, gap: 2, aim: true, volume: 0.8, qr: true },
+        open: { v1: { name: "Bob", login: "bob", startedAt: Date.now(), until: Date.now() + 60000, gifs: 1, clips: 1 } },
+        results: { v1: { 0: { url: "https://media.giphy.com/media/abc/giphy.mp4", preview: "https://media.giphy.com/media/abc/200w.webp", title: "chat" } } },
+        clipIndex: { c1: { name: "Bruh", kind: "link", url: "https://i.imgur.com/abc.mp4", dur: 3, vol: 1, size: 0 } },
+        ...extra,
+      }),
+    );
+  const throwAct = (v, uid = "v1", item = "tomate") => v.ref(I).update({ [`acts/${uid}/a${Math.random().toString(36).slice(2, 8)}`]: { k: "throw", item, at: TS }, [`used/${uid}/last`]: TS });
+
+  test("le membre règle son outil ; l'overlay lit le public, pas les demandes", async () => {
+    const r = as("r", REINDAL);
+    await assertSucceeds(r.ref(`${I}/settings`).set({ on: true, rewardId: "rw1", seconds: 60, slots: 3, gap: 2, aim: true, volume: 0.8, qr: true }));
+    await assertFails(r.ref(`${I}/settings/slots`).set(4));
+    await assertFails(r.ref(`${I}/settings/seconds`).set(301));
+    await assertFails(r.ref(`${I}/settings/pirate`).set(true));
+    await assertFails(as("k", OWNER).ref(`${I}/settings/on`).set(false));
+    await assertSucceeds(r.ref(`${I}/open/v9`).set({ name: "Ana", login: "ana", startedAt: TS, until: Date.now() + 60000, gifs: 1, clips: 1 }));
+    await assertFails(r.ref(`${I}/open/v9/until`).set(Date.now() + 400000));
+    await assertFails(r.ref(`${I}/open/v9/name`).set("<b>"));
+    await assertSucceeds(r.ref(`${I}/kill`).set({ at: TS }));
+    await assertSucceeds(r.ref(`${I}/guard`).set(TS));
+    await seed({ claims: { v1: { code: "K7RF", at: Date.now() } } });
+    for (const p of ["settings", "open", "queue", "acts", "used", "results", "clipIndex", "clipData", "guard", "kill"]) await assertSucceeds(anon().ref(`${I}/${p}`).get());
+    for (const p of ["claims", "claims/v1", "search", "leave", "banned", ""]) await assertFails(anon().ref(`${I}/${p}`).get());
+    await assertSucceeds(r.ref(I).get());
+  });
+
+  test("un viewer écrit sa demande de code, rien d'autre", async () => {
+    const v = viewer("v1");
+    await assertSucceeds(v.ref(`${I}/claims/v1`).set({ code: "K7RF", at: TS }));
+    await assertSucceeds(v.ref(`${I}/claims/v1`).get());
+    await assertFails(v.ref(`${I}/claims/v1`).set({ code: "K7QB", at: TS }));
+    await assertFails(v.ref(`${I}/claims/v1`).set({ code: "K7RF", at: Date.now() - 60000 }));
+    await assertFails(v.ref(`${I}/claims/v2`).set({ code: "K7RF", at: TS }));
+    await assertFails(viewer("v2").ref(`${I}/claims/v1`).get());
+    await assertSucceeds(v.ref(`${I}/claims/v1`).remove());
+    await assertSucceeds(v.ref(`${I}/leave/v1`).set(TS));
+    await assertFails(v.ref(`${I}/leave/v1`).set(1));
+    await assertFails(v.ref(`${I}/leave/v2`).set(TS));
+    for (const p of ["open/v1", "queue/v1", "results/v1", "settings/on", "banned/v1", "clipIndex/c9", "guard", "kill"]) {
+      await assertFails(v.ref(`${I}/${p}`).set(p.includes("on") ? false : 1));
+    }
+  });
+
+  test("projectiles : seulement pendant son instance, un toutes les 2 s, dans la liste", async () => {
+    const v = viewer("v1");
+    await assertFails(throwAct(v)); // pas d'instance
+    await seed();
+    await assertSucceeds(throwAct(v));
+    await assertFails(throwAct(v)); // trop tôt
+    await assertFails(throwAct(viewer("v2"), "v2")); // pas d'instance pour v2
+    await assertFails(v.ref(I).update({ "acts/v1/x1": { k: "throw", item: "tomate", at: TS } })); // sans used/last
+    await env.withSecurityRulesDisabled((ctx) => ctx.database().ref(`${I}/used/v1/last`).set(Date.now() - 3000));
+    await assertFails(throwAct(v, "v1", "bombe"));
+    await assertSucceeds(v.ref(I).update({ "acts/v1/x2": { k: "throw", item: "oeuf", x: 0.5, y: 0.2, at: TS }, "used/v1/last": TS }));
+    await env.withSecurityRulesDisabled((ctx) => ctx.database().ref(`${I}/used/v1/last`).set(Date.now() - 3000));
+    await assertFails(v.ref(I).update({ "acts/v1/x3": { k: "throw", item: "oeuf", x: 2, at: TS }, "used/v1/last": TS }));
+    await assertFails(v.ref(`${I}/acts/v1/x2`).remove()); // pas d'effacement par le viewer
+  });
+
+  test("GIF et clip : un seul chacun, choisis dans les résultats et la liste", async () => {
+    await seed();
+    const v = viewer("v1");
+    await assertFails(v.ref(I).update({ "acts/v1/g0": { k: "gif", item: "5", at: TS }, "used/v1/gif": 1 })); // résultat absent
+    await assertSucceeds(v.ref(I).update({ "acts/v1/g1": { k: "gif", item: "0", at: TS }, "used/v1/gif": 1 }));
+    await assertFails(v.ref(I).update({ "acts/v1/g2": { k: "gif", item: "0", at: TS }, "used/v1/gif": 2 })); // un seul
+    await assertFails(v.ref(I).update({ "acts/v1/c0": { k: "clip", item: "c9", at: TS }, "used/v1/clip": 1 })); // clip inconnu
+    await assertFails(v.ref(I).update({ "acts/v1/c0": { k: "clip", item: "c1", at: TS } })); // sans compteur
+    await assertSucceeds(v.ref(I).update({ "acts/v1/c1": { k: "clip", item: "c1", at: TS }, "used/v1/clip": 1 }));
+    await assertFails(v.ref(I).update({ "acts/v1/c2": { k: "clip", item: "c1", at: TS }, "used/v1/clip": 2 }));
+  });
+
+  test("recherche GIF : 4 au plus, pendant l'instance", async () => {
+    const v = viewer("v1");
+    await assertFails(v.ref(`${I}/search/v1`).set({ q: "chat", n: 1, at: TS }));
+    await seed();
+    await assertSucceeds(v.ref(`${I}/search/v1`).set({ q: "chat", n: 1, at: TS }));
+    await assertFails(v.ref(`${I}/search/v1`).set({ q: "chien", n: 3, at: TS }));
+    await assertSucceeds(v.ref(`${I}/search/v1`).set({ q: "chien", n: 2, at: TS }));
+    await assertFails(v.ref(`${I}/search/v1`).set({ q: "x".repeat(41), n: 3, at: TS }));
+    await env.withSecurityRulesDisabled((ctx) => ctx.database().ref(`${I}/search/v1/n`).set(4));
+    await assertFails(v.ref(`${I}/search/v1`).set({ q: "chat", n: 5, at: TS }));
+    await assertFails(v.ref(`${I}/results/v1/1`).set({ url: "https://media.giphy.com/media/x/giphy.mp4", preview: "", title: "" }));
+    await assertSucceeds(as("r", REINDAL).ref(`${I}/results/v1/1`).set({ url: "https://media.giphy.com/media/x/giphy.mp4", preview: "", title: "x" }));
+    await assertFails(as("r", REINDAL).ref(`${I}/results/v1/2`).set({ url: "https://evil.com/x.mp4", preview: "", title: "x" }));
+  });
+
+  test("instance finie, outil coupé ou viewer banni : plus rien ne passe", async () => {
+    const v = viewer("v1");
+    await seed({ open: { v1: { name: "Bob", login: "bob", startedAt: Date.now() - 70000, until: Date.now() - 10000, gifs: 1, clips: 1 } } });
+    await assertFails(throwAct(v));
+    await seed({ settings: { on: false, rewardId: "rw1", seconds: 60, slots: 3, gap: 2, aim: true, volume: 0.8, qr: true } });
+    await assertFails(throwAct(v));
+    await assertFails(v.ref(I).update({ "acts/v1/g1": { k: "gif", item: "0", at: TS }, "used/v1/gif": 1 }));
+    await seed({ banned: { v1: true } });
+    await assertFails(throwAct(v));
+    await assertFails(v.ref(`${I}/claims/v1`).set({ code: "K7RF", at: TS }));
+    await assertSucceeds(v.ref(`${I}/banned/v1`).get());
+    await assertFails(viewer("v2").ref(`${I}/banned/v1`).get());
+  });
+
+  test("bibliothèque de clips : le membre seul, vidéo encodée ou lien", async () => {
+    const r = as("r", REINDAL);
+    await assertSucceeds(r.ref(`${I}/clipIndex/c2`).set({ name: "Vine boom", kind: "file", dur: 2.5, vol: 0.6, size: 120000 }));
+    await assertSucceeds(r.ref(`${I}/clipData/c2`).set("data:video/mp4;base64,AAAA"));
+    await assertFails(r.ref(`${I}/clipData/c3`).set("data:text/html;base64,AAAA"));
+    await assertFails(r.ref(`${I}/clipIndex/c3`).set({ name: "Trop long", kind: "file", dur: 11, vol: 1, size: 1000 }));
+    await assertFails(r.ref(`${I}/clipIndex/c3`).set({ name: "Lien", kind: "link", url: "https://evil.com/a.mp4", dur: 3, vol: 1, size: 0 }));
+    await assertFails(viewer("v1").ref(`${I}/clipIndex/c4`).set({ name: "x", kind: "file", dur: 1, vol: 1, size: 1 }));
+    await assertSucceeds(r.ref(`${I}/bannedLogins/bob`).set(true));
+    await assertSucceeds(r.ref(`${I}/banned/v1`).set(true));
+  });
+});

@@ -1347,6 +1347,253 @@
             }
           }
         }
+      },
+      "instances": {
+        "$actor": {
+          ".read": "auth != null && auth.token.email_verified == true && root.child('auth/invites').child(auth.token.email.toLowerCase().replace('.', ',')).child('actorId').val() == $actor",
+          ".write": "auth != null && auth.token.email_verified == true && root.child('auth/invites').child(auth.token.email.toLowerCase().replace('.', ',')).child('actorId').val() == $actor",
+          "settings": {
+            ".read": true,
+            "on": {
+              ".validate": "newData.isBoolean()"
+            },
+            "rewardId": {
+              ".validate": "newData.isString() && newData.val().length >= 0 && newData.val().length <= 60"
+            },
+            "seconds": {
+              ".validate": "newData.isNumber() && newData.val() >= 20 && newData.val() <= 300 && newData.val() % 1 == 0"
+            },
+            "slots": {
+              ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 3 && newData.val() % 1 == 0"
+            },
+            "gap": {
+              ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 10 && newData.val() % 1 == 0"
+            },
+            "aim": {
+              ".validate": "newData.isBoolean()"
+            },
+            "volume": {
+              ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1"
+            },
+            "qr": {
+              ".validate": "newData.isBoolean()"
+            },
+            "$other": {
+              ".validate": false
+            }
+          },
+          "guard": {
+            ".read": true,
+            ".validate": "newData.isNumber() && newData.val() <= now"
+          },
+          "kill": {
+            ".read": true,
+            "at": {
+              ".validate": "newData.isNumber() && newData.val() <= now"
+            },
+            "$other": {
+              ".validate": false
+            }
+          },
+          "open": {
+            ".read": true,
+            "$uid": {
+              ".validate": "newData.hasChildren(['name', 'login', 'startedAt', 'until', 'gifs', 'clips'])",
+              "name": {
+                ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 25 && !newData.val().matches(/[<>]/)"
+              },
+              "login": {
+                ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 25 && !newData.val().matches(/[<>]/)"
+              },
+              "startedAt": {
+                ".validate": "newData.isNumber() && newData.val() <= now"
+              },
+              "until": {
+                ".validate": "newData.isNumber() && newData.val() <= now + 300000"
+              },
+              "gifs": {
+                ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 3 && newData.val() % 1 == 0"
+              },
+              "clips": {
+                ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 3 && newData.val() % 1 == 0"
+              },
+              "$other": {
+                ".validate": false
+              }
+            }
+          },
+          "queue": {
+            ".read": true,
+            "$uid": {
+              ".validate": "newData.hasChildren(['name', 'login', 'at'])",
+              "name": {
+                ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 25 && !newData.val().matches(/[<>]/)"
+              },
+              "login": {
+                ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 25 && !newData.val().matches(/[<>]/)"
+              },
+              "at": {
+                ".validate": "newData.isNumber() && newData.val() <= now"
+              },
+              "$other": {
+                ".validate": false
+              }
+            }
+          },
+          "results": {
+            ".read": true,
+            "$uid": {
+              "$i": {
+                ".validate": "$i.matches(/^([0-9]|1[01])$/) && newData.hasChildren(['url'])",
+                "url": {
+                  ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 600 && newData.val().matches(/^https:\\/\\/(media[0-9]*|i)\\.giphy\\.com\\//)"
+                },
+                "preview": {
+                  ".validate": "newData.isString() && newData.val().length >= 0 && newData.val().length <= 600 && (newData.val() == '' || newData.val().matches(/^https:\\/\\/(media[0-9]*|i)\\.giphy\\.com\\//))"
+                },
+                "title": {
+                  ".validate": "newData.isString() && newData.val().length >= 0 && newData.val().length <= 200"
+                },
+                "$other": {
+                  ".validate": false
+                }
+              }
+            }
+          },
+          "clipIndex": {
+            ".read": true,
+            "$id": {
+              ".validate": "$id.matches(/^[A-Za-z0-9_-]{1,40}$/) && newData.hasChildren(['name', 'kind', 'dur', 'vol', 'size']) && (newData.child('kind').val() == 'file' || newData.child('url').exists())",
+              "name": {
+                ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40 && !newData.val().matches(/[<>]/)"
+              },
+              "kind": {
+                ".validate": "newData.val() == 'file' || newData.val() == 'link'"
+              },
+              "url": {
+                ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 300 && newData.val().matches(/^https:\\/\\/(media[0-9]*\\.giphy\\.com\\/media\\/[A-Za-z0-9_-]+\\/[A-Za-z0-9_.-]+|i\\.imgur\\.com\\/[A-Za-z0-9]+)\\.mp4$/)"
+              },
+              "dur": {
+                ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() <= 10"
+              },
+              "vol": {
+                ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1"
+              },
+              "size": {
+                ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 3145728 && newData.val() % 1 == 0"
+              },
+              "$other": {
+                ".validate": false
+              }
+            }
+          },
+          "clipData": {
+            ".read": true,
+            "$id": {
+              ".validate": "newData.isString() && newData.val().length <= 4500000 && newData.val().beginsWith('data:video/')"
+            }
+          },
+          "claims": {
+            "$uid": {
+              ".read": "auth != null && auth.uid == $uid",
+              ".write": "auth != null && auth.uid == $uid && (!newData.exists() || !root.child('relog/instances').child($actor).child('banned').child($uid).exists())",
+              ".validate": "newData.hasChildren(['code', 'at'])",
+              "code": {
+                ".validate": "newData.isString() && newData.val().matches(/^[ACDEFHJKMNPRTUVWXY3479]{4}$/)"
+              },
+              "at": {
+                ".validate": "newData.isNumber() && newData.val() == now"
+              },
+              "$other": {
+                ".validate": false
+              }
+            }
+          },
+          "leave": {
+            "$uid": {
+              ".write": "auth != null && auth.uid == $uid",
+              ".validate": "newData.isNumber() && newData.val() == now"
+            }
+          },
+          "search": {
+            "$uid": {
+              ".read": "auth != null && auth.uid == $uid",
+              ".write": "auth != null && auth.uid == $uid && (!newData.exists() || (root.child('relog/instances').child($actor).child('open').child($uid).child('until').val() > now && root.child('relog/instances').child($actor).child('settings').child('on').val() == true && !root.child('relog/instances').child($actor).child('banned').child($uid).exists()))",
+              ".validate": "newData.hasChildren(['q', 'n', 'at'])",
+              "q": {
+                ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40"
+              },
+              "n": {
+                ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 4 && newData.val() % 1 == 0 && newData.val() == (data.exists() ? data.val() : 0) + 1"
+              },
+              "at": {
+                ".validate": "newData.isNumber() && newData.val() == now"
+              },
+              "$other": {
+                ".validate": false
+              }
+            }
+          },
+          "used": {
+            ".read": true,
+            "$uid": {
+              ".write": "auth != null && auth.uid == $uid && newData.exists() && (root.child('relog/instances').child($actor).child('open').child($uid).child('until').val() > now && root.child('relog/instances').child($actor).child('settings').child('on').val() == true && !root.child('relog/instances').child($actor).child('banned').child($uid).exists())",
+              "last": {
+                ".validate": "newData.isNumber() && newData.val() == now && (!data.exists() || data.val() <= now - root.child('relog/instances').child($actor).child('settings').child('gap').val() * 1000)"
+              },
+              "gif": {
+                ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 3 && newData.val() % 1 == 0 && newData.val() == (data.exists() ? data.val() : 0) + 1 && newData.val() <= root.child('relog/instances').child($actor).child('open').child($uid).child('gifs').val()"
+              },
+              "clip": {
+                ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 3 && newData.val() % 1 == 0 && newData.val() == (data.exists() ? data.val() : 0) + 1 && newData.val() <= root.child('relog/instances').child($actor).child('open').child($uid).child('clips').val()"
+              },
+              "$other": {
+                ".validate": false
+              }
+            }
+          },
+          "acts": {
+            ".read": true,
+            "$uid": {
+              "$id": {
+                ".write": "auth != null && auth.uid == $uid && !data.exists() && newData.exists() && (root.child('relog/instances').child($actor).child('open').child($uid).child('until').val() > now && root.child('relog/instances').child($actor).child('settings').child('on').val() == true && !root.child('relog/instances').child($actor).child('banned').child($uid).exists())",
+                ".validate": "newData.hasChildren(['k', 'item', 'at']) && ((newData.child('k').val() == 'throw' && (newData.child('item').val() == 'tomate' || newData.child('item').val() == 'oeuf' || newData.child('item').val() == 'caca' || newData.child('item').val() == 'coeur' || newData.child('item').val() == 'poisson' || newData.child('item').val() == 'chaussure') && newData.parent().parent().parent().child('used').child($uid).child('last').val() == now) || (newData.child('k').val() == 'gif' && newData.child('item').val().matches(/^([0-9]|1[01])$/) && root.child('relog/instances').child($actor).child('results').child($uid).child(newData.child('item').val()).child('url').exists() && (newData.parent().parent().parent().child('used').child($uid).child('gif').exists() && (!root.child('relog/instances').child($actor).child('used').child($uid).child('gif').exists() || newData.parent().parent().parent().child('used').child($uid).child('gif').val() != root.child('relog/instances').child($actor).child('used').child($uid).child('gif').val()))) || (newData.child('k').val() == 'clip' && newData.child('item').val().matches(/^[A-Za-z0-9_-]{1,40}$/) && root.child('relog/instances').child($actor).child('clipIndex').child(newData.child('item').val()).exists() && (newData.parent().parent().parent().child('used').child($uid).child('clip').exists() && (!root.child('relog/instances').child($actor).child('used').child($uid).child('clip').exists() || newData.parent().parent().parent().child('used').child($uid).child('clip').val() != root.child('relog/instances').child($actor).child('used').child($uid).child('clip').val()))))",
+                "k": {
+                  ".validate": "newData.val() == 'throw' || newData.val() == 'gif' || newData.val() == 'clip'"
+                },
+                "item": {
+                  ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40"
+                },
+                "x": {
+                  ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1"
+                },
+                "y": {
+                  ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1"
+                },
+                "at": {
+                  ".validate": "newData.isNumber() && newData.val() == now"
+                },
+                "$other": {
+                  ".validate": false
+                }
+              }
+            }
+          },
+          "banned": {
+            "$uid": {
+              ".read": "auth != null && auth.uid == $uid",
+              ".validate": "newData.val() == true"
+            }
+          },
+          "bannedLogins": {
+            "$login": {
+              ".validate": "newData.val() == true && $login.matches(/^[a-z0-9_]{1,25}$/)"
+            }
+          },
+          "$other": {
+            ".validate": false
+          }
+        }
       }
     },
     "live_data": {

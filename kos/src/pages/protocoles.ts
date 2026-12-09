@@ -420,6 +420,7 @@ let protocols: Record<string, Protocol> = {};
 function triggerText(t: Trigger) {
   if (t.kind === "reward") return t.rewardId ? `🎯 récompense « ${t.label || "liée"} »` : "🎯 récompense pas encore liée";
   if (t.kind === "command") return `⌨ ${t.command || "(commande vide)"} · ${({ all: "tout le monde", subs: "abonnés+", vip: "VIP+", mods: "modos", broadcaster: "toi seul" } as const)[t.who]}`;
+  if (t.kind === "emote-spam") return `🌧 ${t.emote || "une emote"} spammée par ${t.people} personnes en ${t.seconds} s`;
   return `👤 messages de ${t.users.join(", ") || "personne"}`;
 }
 

@@ -143,3 +143,26 @@ test("tirTemplate : Tir et Tir surchargé", () => {
   assert.ok(sp && sp.type === "speak" && sp.text === "{cri}" && sp.t === 800 && sp.rate === 0.8 && sp.pitch === 0.6 && sp.caption === false);
   assert.deepEqual(normalizeTimeline(scene.timeline).actions, scene.timeline.actions);
 });
+
+// ----- Tranche 4 : blocs Mode et Pluie, {emote} -----
+test("bloc mode : op gardé, op inconnu → on ; scène comptée", () => {
+  const r = normalizeRecipe([{ type: "mode", op: "off", scene: "" }, { type: "mode", op: "x", scene: "s1" }]);
+  assert.deepEqual(r, [{ type: "mode", op: "off", scene: "" }, { type: "mode", op: "on", scene: "s1" }]);
+  assert.deepEqual(sceneIdsUsed(r), ["s1"]);
+  assert.equal(blockSummary(r[0], () => null), "Éteindre le mode");
+  assert.equal(blockSummary(r[1], () => "Club"), "Allumer le mode « Club »");
+  assert.equal(BLOCK_LABELS.mode, "Mode");
+});
+
+test("bloc pluie : borné, résumé", () => {
+  const [b] = normalizeRecipe([{ type: "emote-rain", count: 999, size: 0, durationMs: 4000, emote: "" }]);
+  assert.deepEqual(b, { type: "emote-rain", emote: "", count: 150, durationMs: 4000, size: 0.5 });
+  assert.equal(blockSummary(b, () => null), "Pluie d'emotes (150)");
+  assert.equal(BLOCK_LABELS["emote-rain"], "Pluie d'emotes");
+  assert.deepEqual(newBlock("emote-rain"), { type: "emote-rain", emote: "", count: 30, durationMs: 4000, size: 1 });
+});
+
+test("{emote} rempli, laissé tel quel sans emote", () => {
+  assert.equal(fillText("{emote} !", { user: "a", message: "", vars: {}, emote: "Kappa" }), "Kappa !");
+  assert.equal(fillText("{emote} !", { user: "a", message: "", vars: {} }), "{emote} !");
+});

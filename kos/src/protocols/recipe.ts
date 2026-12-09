@@ -1,4 +1,5 @@
 import type { Protocol } from "./model.ts";
+import { normalizeRain, RAIN_DEFAULTS, type RainFields } from "./rain.ts";
 import { normalizeTimeline, stepsToTimeline, type ObsFilterFields, type ObsSceneFields, type ObsSourceFields, type SoundFields, type TerminalFields, type Timeline } from "./timeline.ts";
 
 // Recette d'un protocole : une liste de blocs (comme un bouton SAMMI).
@@ -33,6 +34,9 @@ export type Block =
   | { type: "random"; branches: { weight: number; blocks: Block[] }[] }
   | { type: "repeat"; times: string; blocks: Block[] }
   | { type: "timeout"; duration: number; impact: number; reason: string; onFail: Block[] }
+  /** Allumer une scène en boucle (mode) ou éteindre le mode en cours. */
+  | { type: "mode"; op: "on" | "off"; scene: string }
+  | ({ type: "emote-rain" } & RainFields)
   | { type: "stop" };
 
 /** Une mise en scène du studio, rangée dans la bibliothèque. */
@@ -56,6 +60,8 @@ export interface TextVars {
   rng?: () => number;
   /** Renseigné après un bloc Timeout réussi : {cible}, {tireur}, {cri}. */
   shot?: { cible: string; tireur: string; cri: string };
+  /** Déclencheur « Emote spammée » : nom de l'emote ({emote}). */
+  emote?: string;
 }
 
 /** Durée maximale d'un timeout Twitch (14 jours). */
@@ -80,6 +86,8 @@ export const BLOCK_LABELS: Record<Block["type"], string> = {
   random: "Au hasard",
   repeat: "Répéter",
   timeout: "Twitch : timeout (tir)",
+  mode: "Mode",
+  "emote-rain": "Pluie d'emotes",
   stop: "Arrêter",
 };
 
@@ -113,6 +121,10 @@ export function newBlock(type: Block["type"]): Block {
       return { type, times: "2", blocks: [] };
     case "timeout":
       return { type, duration: 5, impact: 0, reason: "Tir K-OS de {tireur}", onFail: [] };
+    case "mode":
+      return { type, op: "on", scene: "" };
+    case "emote-rain":
+      return { type, ...RAIN_DEFAULTS };
     case "stop":
       return { type };
   }
@@ -154,6 +166,12 @@ export function normalizeRecipe(raw: unknown, depth = 1): Block[] {
         b = { type, duration: secs(item.duration, 5, 1), impact: secs(item.impact, 0, 0), reason: str(item.reason, "Tir K-OS de {tireur}").slice(0, 500), onFail: sub(item.onFail) };
         break;
       }
+      case "mode":
+        b = { type, op: item.op === "off" ? "off" : "on", scene: str(item.scene, "") };
+        break;
+      case "emote-rain":
+        b = { type, ...normalizeRain(item) };
+        break;
       default:
         b = { type };
         for (const [k, def] of Object.entries(d)) {
@@ -198,11 +216,12 @@ export function clampNum(text: string, min: number, max: number, fallback: numbe
   return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : fallback;
 }
 
-/** Remplit un texte à trous : {pseudo}, {user}, {message}, {var:nom}, {hasard:a-b}, {cible}, {tireur}, {cri}. Un seul passage. */
+/** Remplit un texte à trous : {pseudo}, {user}, {message}, {var:nom}, {hasard:a-b}, {cible}, {tireur}, {cri}, {emote}. Un seul passage. */
 export function fillText(tpl: string, v: TextVars): string {
-  return tpl.replace(/\{(pseudo|user|message|cible|tireur|cri|var:([a-z0-9_]+)|hasard:(-?\d+)-(-?\d+))\}/g, (whole, key: string, name?: string, a?: string, b?: string) => {
+  return tpl.replace(/\{(pseudo|user|message|cible|tireur|cri|emote|var:([a-z0-9_]+)|hasard:(-?\d+)-(-?\d+))\}/g, (whole, key: string, name?: string, a?: string, b?: string) => {
     if (key === "pseudo" || key === "user") return v.user;
     if (key === "message") return v.message;
+    if (key === "emote") return v.emote ?? whole;
     if (key === "cible" || key === "tireur" || key === "cri") return v.shot ? v.shot[key] : whole;
     if (name !== undefined) return Object.hasOwn(v.vars, name) ? String(v.vars[name]) : whole;
     let lo = Number(a);
@@ -290,6 +309,13 @@ export function blockSummary(b: Block, sceneName: (id: string) => string | null)
       return `Répéter ${pretty(b.times)} fois`;
     case "timeout":
       return `Timeout ${b.duration} s${b.impact > 0 ? ` · impact ${b.impact} s` : ""}`;
+    case "mode": {
+      if (b.op === "off") return "Éteindre le mode";
+      const n = b.scene ? sceneName(b.scene) : null;
+      return n ? `Allumer le mode « ${n} »` : b.scene ? "Allumer un mode introuvable" : "Allumer un mode (à choisir)";
+    }
+    case "emote-rain":
+      return `Pluie d'emotes (${b.count})`;
     default:
       return BLOCK_LABELS[b.type];
   }
@@ -300,7 +326,7 @@ export function sceneIdsUsed(blocks: Block[]): string[] {
   const out = new Set<string>();
   const walk = (list: Block[]) => {
     for (const b of list) {
-      if (b.type === "scene" && b.scene) out.add(b.scene);
+      if ((b.type === "scene" || (b.type === "mode" && b.op === "on")) && b.scene) out.add(b.scene);
       else if (b.type === "if") (walk(b.then), walk(b.else));
       else if (b.type === "random") b.branches.forEach((br) => walk(br.blocks));
       else if (b.type === "repeat") walk(b.blocks);

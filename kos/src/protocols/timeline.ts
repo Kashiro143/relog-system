@@ -1,3 +1,4 @@
+import { normalizeRain, type RainFields } from "./rain.ts";
 import type { Step } from "./model.ts";
 import { SMOKE_DEFAULTS, SMOKE_MOTIONS, type SmokeOptions } from "./smoke.ts";
 
@@ -156,7 +157,9 @@ export type TlAction =
       cry: string;
       /** Durée du timeout affichée (s). */
       duration: number;
-    } & SoundFields);
+    } & SoundFields)
+  /** Pluie d'emotes sur l'overlay écran (emote vide = celle du déclencheur). */
+  | (Base & { type: "emote-rain" } & RainFields);
 
 /** Durée de l'effet kill (ms de timeline). */
 export const KILL_MS = { feed: 4000, surcharge: 9000 };
@@ -172,6 +175,17 @@ export interface Timeline {
   actions: TlAction[];
   /** Tempo des mouvements en boucle (absent = DEFAULT_BPM). */
   bpm?: number;
+  /** "music" : les mouvements suivent le tempo de la musique quand il est connu. */
+  rhythm?: "bpm" | "music";
+}
+
+/** Un mode (scène en boucle) dure au moins 1 s par tour. */
+export const MIN_LOOP_MS = 1000;
+export const loopLength = (tl: Timeline) => Math.max(MIN_LOOP_MS, tl.length);
+
+/** Actions d'un tour de boucle entre fromT (exclu) et toT (inclus) ; fromT < 0 = début du tour. */
+export function lapActions(tl: Timeline, fromT: number, toT: number): TlAction[] {
+  return tl.actions.filter((a) => a.t > fromT && a.t <= toT);
 }
 
 export const layerPlan = (l: Layer): StagePlan => l.plan ?? "ecran";
@@ -312,12 +326,14 @@ export function normalizeTimeline(raw: unknown): Timeline {
           volume: Math.max(0, Math.min(1, num(a.volume, 1))),
           wait: false,
         };
+      if (a.type === "emote-rain") return { ...base, t: Math.max(0, base.t), type: "emote-rain", ...normalizeRain(a) };
       return null;
     })
     .filter((a): a is TlAction => !!a)
     .sort((a, b) => a.t - b.t);
   const tl: Timeline = { length: Math.max(500, num(r.length, 0), endOf(layers, actions)), layers, actions };
   if (r.bpm !== undefined) tl.bpm = Math.round(bound(r.bpm, 60, 200, DEFAULT_BPM));
+  if (r.rhythm === "music") tl.rhythm = "music";
   return tl;
 }
 

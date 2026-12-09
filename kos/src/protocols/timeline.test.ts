@@ -190,3 +190,32 @@ test("kill : surcharge, durée de la timeline, textes coupés, publique", () => 
   assert.deepEqual(normalizeTimeline({ actions: [killAt("z", 100, "surcharge")] }).actions[0], killAt("z", 100, "surcharge"));
   assert.ok(KILL_IMPACT_MS === 3600 && KILL_VOICE_MAX_MS === 15000 && KILL_MS.surcharge === 9000);
 });
+
+// ----- Tranche 4 : rythme musique, pluie, boucle -----
+import { lapActions, loopLength, MIN_LOOP_MS } from "./timeline.ts";
+
+test("rythme : music gardé, valeur inconnue retirée", () => {
+  assert.equal(normalizeTimeline({ rhythm: "music" }).rhythm, "music");
+  assert.equal(normalizeTimeline({ rhythm: "x" }).rhythm, undefined);
+  assert.equal("rhythm" in normalizeTimeline({ rhythm: "bpm" }), false);
+});
+
+test("action pluie d'emotes : bornée", () => {
+  const tl = normalizeTimeline({ actions: [{ id: "r", t: 100, type: "emote-rain", count: 999, size: 9, durationMs: 1, emote: "Kappa" }] });
+  const a = tl.actions[0] as any;
+  assert.equal(a.type, "emote-rain");
+  assert.deepEqual({ emote: a.emote, count: a.count, size: a.size, durationMs: a.durationMs }, { emote: "Kappa", count: 150, size: 3, durationMs: 1000 });
+});
+
+test("boucle : 1 s minimum", () => {
+  assert.equal(MIN_LOOP_MS, 1000);
+  assert.equal(loopLength({ length: 300, layers: [], actions: [] }), 1000);
+  assert.equal(loopLength({ length: 4200, layers: [], actions: [] }), 4200);
+});
+
+test("lapActions : action en fin de tour jouée une fois, action à 0 au début du tour", () => {
+  const tl = normalizeTimeline({ length: 2000, actions: [{ id: "a", t: 0, type: "terminal", text: "x" }, { id: "b", t: 2000, type: "terminal", text: "y" }] });
+  assert.deepEqual(lapActions(tl, 1990, 2000).map((a) => a.id), ["b"]);
+  assert.deepEqual(lapActions(tl, -1, 10).map((a) => a.id), ["a"]);
+  assert.deepEqual(lapActions(tl, 10, 1999).map((a) => a.id), []);
+});

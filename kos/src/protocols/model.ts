@@ -3,6 +3,7 @@ import type { ObsFilterFields, ObsSceneFields, ObsSourceFields, SoundFields, Ter
 import { fillText, type Block, type Scene } from "./recipe.ts";
 import { killAt, normalizeTimeline } from "./timeline.ts";
 export type { Block, Scene } from "./recipe.ts";
+import type { SpamRule } from "./emoteSpam.ts";
 
 // Protocoles : les automatisations du K-OS (l'équivalent des boutons SAMMI).
 // Un protocole = un déclencheur + une suite d'étapes exécutées dans l'ordre.
@@ -14,7 +15,9 @@ export type Trigger =
   /** Commande tapée dans le chat, ex. « !tts ». */
   | { kind: "command"; command: string; who: Who }
   /** Tous les messages de certaines personnes (ex. lire Ximieart). */
-  | { kind: "users"; users: string[] };
+  | { kind: "users"; users: string[] }
+  /** La même emote envoyée par assez de personnes différentes en peu de temps. */
+  | ({ kind: "emote-spam" } & SpamRule);
 
 /** Qui a le droit de lancer une commande. */
 export type Who = "all" | "subs" | "vip" | "mods" | "broadcaster";

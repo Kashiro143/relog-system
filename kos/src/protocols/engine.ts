@@ -2,12 +2,14 @@ import { ref, set, update, remove, serverTimestamp } from "firebase/database";
 import { db } from "../firebase";
 import type { ChatMessage } from "../twitch/chat";
 import type { Protocol, Who } from "./model";
-import { clampToHold, normalizeTimeline, publicTimeline, type Timeline, type TlAction } from "./timeline";
+import { KILL_IMPACT_MS, KILL_VOICE_MAX_MS, clampToHold, normalizeTimeline, publicTimeline, type Timeline, type TlAction } from "./timeline";
 import { ObsAnimator, type MotionClock } from "./obsMotion";
 import { workerTicker } from "./ticker";
 import { serverNow } from "../relog/serverTime";
-import { fillText, migrateProtocol, type Block, type Scene, type VarDef } from "./recipe";
-import { parseShot } from "./kill";
+import { fillText, migrateProtocol, type Block, type Scene, type TextVars, type VarDef } from "./recipe";
+import { KILL_DEFAULTS, RecentChat, banOutcome, banPrecheck, banRequest, checkTarget, parseShot, type KillSettings } from "./kill";
+import { playNukeBoom } from "./boomSynth";
+import { current, helix } from "../twitch/auth";
 import { runRecipe, type ActionBlock, type Runtime } from "./runner";
 import { setVarValue } from "./scenes";
 import type { ObsClient } from "../obs/obsClient";
@@ -27,6 +29,8 @@ export interface EngineSettings {
   paused: boolean;
   /** Volume de la voix (0..1). */
   volume: number;
+  /** Redeem « Tir » : fenêtre « a parlé récemment » et pseudos jamais visés. */
+  kill: KillSettings;
 }
 
 export interface EngineLog {
@@ -41,6 +45,10 @@ interface Job {
   message: string;
   /** Scènes pas encore enregistrées (test depuis le studio). */
   extraScenes?: Record<string, Scene>;
+  /** Message du chat d'origine ; absent = bouton Tester (jamais d'appel Twitch). */
+  chat?: ChatMessage;
+  /** Timeout en cours à ramener à `impact` s à l'impact (Tir surchargé). */
+  shot?: { userId: string; impact: number; reason: string; done: boolean };
 }
 
 const canRun = (who: Who, m: ChatMessage) =>
@@ -57,7 +65,10 @@ export class ProtocolEngine {
   vars: Record<string, VarDef> = {};
   /** Change à chaque nouvelle scène : la précédente (non attendue) s'arrête. */
   private sceneToken = 0;
-  settings: EngineSettings = { banned: [], paused: false, volume: 1 };
+  settings: EngineSettings = { banned: [], paused: false, volume: 1, kill: KILL_DEFAULTS };
+  /** Qui a parlé récemment (cibles possibles du Tir). */
+  private recent = new RecentChat();
+  private lastPrune = 0;
   private queue: Job[] = [];
   private running: Job | null = null;
   private lastRun = new Map<string, number>();
@@ -126,6 +137,7 @@ export class ProtocolEngine {
 
   /** Message du chat reçu : déclenche les protocoles concernés. */
   handleChat(m: ChatMessage) {
+    this.noteChat(m);
     if (m.rewardId && this.captureReward) {
       const cb = this.captureReward;
       this.captureReward = null;
@@ -143,12 +155,22 @@ export class ProtocolEngine {
         if (cmd && (low === cmd || low.startsWith(`${cmd} `)) && canRun(t.who, m)) message = m.text.slice(cmd.length).trim();
       } else if (t.kind === "users" && !m.rewardId && t.users.some((u) => u.trim().toLowerCase() === m.login)) message = m.text;
       if (message === null) continue;
-      this.trigger(p, m.user, message);
+      this.trigger(p, m.user, message, undefined, m);
+    }
+  }
+
+  /** Mémoire du chat récent, à part de la boucle des protocoles. */
+  private noteChat(m: ChatMessage) {
+    const now = Date.now();
+    this.recent.note(m, now);
+    if (now - this.lastPrune > 60000) {
+      this.lastPrune = now;
+      this.recent.prune(now, Math.max(1, this.settings.kill.windowMin) * 60000);
     }
   }
 
   /** Lance un protocole (depuis le chat ou un bouton de test). */
-  trigger(p: Protocol, user: string, message: string, extraScenes?: Record<string, Scene>) {
+  trigger(p: Protocol, user: string, message: string, extraScenes?: Record<string, Scene>, chat?: ChatMessage) {
     const now = Date.now();
     const last = this.lastRun.get(p.id) ?? 0;
     if (p.cooldown > 0 && now - last < p.cooldown * 1000) {
@@ -156,7 +178,7 @@ export class ProtocolEngine {
       return;
     }
     this.lastRun.set(p.id, now);
-    this.queue.push({ protocol: p, user, message: this.clean(message, p.maxChars), extraScenes });
+    this.queue.push({ protocol: p, user, message: this.clean(message, p.maxChars), extraScenes, ...(chat ? { chat } : {}) });
     this.log("trigger", `« ${p.name} » déclenché par ${user}`);
     this.emitQueue();
     this.pump();
@@ -205,7 +227,7 @@ export class ProtocolEngine {
         const s = scenes[id];
         if (!s) return "missing";
         const st = ++this.sceneToken;
-        const p = this.playTimeline(this.buildTimeline(s.timeline, job, rt.vars), job, token, st).catch((e) => this.log("error", `Scène « ${s.name} » : ${(e as Error).message}`));
+        const p = this.playTimeline(this.buildTimeline(s.timeline, job, rt.vars, rt.shot), job, token, st).catch((e) => this.log("error", `Scène « ${s.name} » : ${(e as Error).message}`));
         if (wait) {
           await p;
           background = null;
@@ -221,18 +243,73 @@ export class ProtocolEngine {
       yieldNow: () => sleep(0),
       timeout: (b, reason) => this.runTimeout(b, reason, job),
     };
-    const r = await runRecipe(recipe, rt);
-    this.flushVars();
-    if (background) await background;
-    return r;
+    try {
+      const r = await runRecipe(recipe, rt);
+      this.flushVars();
+      if (background) await background;
+      return r;
+    } finally {
+      // Recette finie sans impact (scène absente, coupée…) : la cible ne reste pas 30 s.
+      if (job.shot && !job.shot.done) this.shotRelease(job, token === this.runToken ? job.shot.impact : 1);
+    }
   }
 
   /** Bloc Timeout. Sans message de chat (bouton Tester) : simulé, jamais d'appel Twitch. */
-  private async runTimeout(b: Extract<Block, { type: "timeout" }>, _reason: string, job: Job): Promise<Awaited<ReturnType<Runtime["timeout"]>>> {
+  private async runTimeout(b: Extract<Block, { type: "timeout" }>, reason: string, job: Job): Promise<Awaited<ReturnType<Runtime["timeout"]>>> {
     const shot = parseShot(job.message);
-    const cible = shot.target || "Cible";
-    this.log("info", `(test) timeout simulé : ${cible} ${b.duration} s`);
-    return { ok: true, shot: { cible, tireur: job.user, cri: shot.cry } };
+    if (!job.chat) {
+      const cible = shot.target || "Cible";
+      this.log("info", `(test) timeout simulé : ${cible} ${b.duration} s`);
+      return { ok: true, shot: { cible, tireur: job.user, cri: shot.cry } };
+    }
+    const no = (text: string) => ({ ok: false as const, text: `✗ Tir de ${job.user} sur ${shot.target || "?"} refusé : ${text} · à rembourser` });
+    const ck = checkTarget(job.chat.login, shot, this.recent, Date.now(), this.settings.kill);
+    if (!ck.ok) return no(ck.text);
+    const pre = banPrecheck(current());
+    if (!pre.ok) return no(pre.text);
+    // Le motif est rempli avant de connaître la cible : {tireur} et {cible} sont posés ici.
+    reason = reason.replaceAll("{tireur}", job.user).replaceAll("{cible}", ck.who.user);
+    const r = await this.ban(pre.id, ck.who.userId, b.duration, reason);
+    if (!r.ok) return no(r.text);
+    this.log("info", `🎯 ${job.user} → ${ck.who.user} : timeout ${b.duration} s`);
+    if (b.impact > 0) job.shot = { userId: ck.who.userId, impact: b.impact, reason, done: false };
+    return { ok: true, shot: { cible: ck.who.user, tireur: job.user, cri: shot.cry } };
+  }
+
+  /** Appel Twitch Ban User (timeout) ; 409 = un seul nouvel essai après 1 s. */
+  private async ban(broadcasterId: string, userId: string, duration: number, reason: string): Promise<{ ok: true } | { ok: false; text: string }> {
+    const { path, body } = banRequest(broadcasterId, userId, duration, reason);
+    for (let i = 0; i < 2; i++) {
+      let status = 0;
+      let msg = "";
+      try {
+        const res = await helix(path, { method: "POST", headers: { "Content-Type": "application/json" }, body });
+        status = res.status;
+        if (status !== 200) msg = String(((await res.json().catch(() => ({}))) as { message?: string }).message ?? "");
+      } catch (e) {
+        return { ok: false, text: (e as Error).message || "Twitch injoignable" };
+      }
+      const o = banOutcome(status);
+      if (o === "ok") return { ok: true };
+      if (o === "retry" && i === 0) {
+        await sleep(1000);
+        continue;
+      }
+      return { ok: false, text: `Twitch a refusé (${status}${msg ? ` : ${msg.slice(0, 120)}` : ""})` };
+    }
+    return { ok: false, text: "Twitch occupé, réessaie" };
+  }
+
+  /** Ramène le timeout du tir à `duration` s (impact : 5 s ; annulation : 1 s = libérée). */
+  private shotRelease(job: Job, duration: number) {
+    const s = job.shot;
+    const pre = banPrecheck(current());
+    if (!s || s.done || !pre.ok) return;
+    s.done = true;
+    this.ban(pre.id, s.userId, duration, s.reason).then((r) => {
+      if (!r.ok) this.log("error", `Tir : timeout non ramené à ${duration} s (${r.text}) — la cible reste au plus le temps du début.`);
+      else if (duration <= 1) this.log("info", "Tir : cible libérée.");
+    });
   }
 
   /** Variables changées par les recettes : écrites ensemble (une boucle ne fait pas 10 000 écritures). */
@@ -252,11 +329,18 @@ export class ProtocolEngine {
   }
 
   /** Copie de la timeline avec les textes remplis ({pseudo}, {message}, {var:…}). */
-  private buildTimeline(src: Timeline, job: Job, vars: Record<string, number | string>): Timeline {
+  private buildTimeline(src: Timeline, job: Job, vars: Record<string, number | string>, shot?: TextVars["shot"]): Timeline {
     const tl = normalizeTimeline(structuredClone(src));
-    const v = { message: job.message, user: job.user, vars };
+    const v: TextVars = { message: job.message, user: job.user, vars, ...(shot ? { shot } : {}) };
     for (const l of tl.layers) if (l.text) l.text = fillText(l.text, v).slice(0, 500);
-    for (const a of tl.actions) if (a.type === "speak" || a.type === "terminal") a.text = fillText(a.text, v);
+    for (const a of tl.actions) {
+      if (a.type === "speak" || a.type === "terminal") a.text = fillText(a.text, v);
+      else if (a.type === "kill") {
+        a.shooter = fillText(a.shooter, v).slice(0, 120);
+        a.target = fillText(a.target, v).slice(0, 120);
+        a.cry = fillText(a.cry, v).slice(0, 80);
+      }
+    }
     return tl;
   }
 
@@ -285,14 +369,25 @@ export class ProtocolEngine {
     // Chaque scène prend la main sur OBS (ce que la précédente avait déplacé et
     // que celle-ci ne vise pas est remis tout de suite).
     this.animator.start(tl, clock).catch((e) => this.log("error", `OBS : ${(e as Error).message}`));
+    // Kill : le son (et le timeout ramené à 5 s) partent à l'impact, comme une action du moteur.
+    type Ev = { t: number; a: TlAction; impact?: true };
+    const events: Ev[] = tl.actions.map((a) => ({ t: a.t, a }));
+    const kills = tl.actions.filter((a): a is Extract<TlAction, { type: "kill" }> => a.type === "kill");
+    for (const k of kills) events.push({ t: k.t + (k.variant === "surcharge" ? KILL_IMPACT_MS : 0), a: k, impact: true });
+    events.sort((x, y) => x.t - y.t);
+    // Une voix pendant la charge d'un tir surchargé est coupée après 15 s : l'impact part quand même.
+    const inCharge = (t: number) => kills.some((k) => k.variant === "surcharge" && t >= k.t && t < k.t + KILL_IMPACT_MS);
     let cur = 0;
-    for (const a of tl.actions) {
+    for (const ev of events) {
+      const a = ev.a;
       if (!alive()) return;
-      if (a.type === "smoke") continue; // dessiné par l'overlay lui-même
-      await this.sleepWhile(Math.max(0, a.t - cur), alive);
-      cur = a.t;
+      if (a.type === "smoke" || (a.type === "kill" && !ev.impact)) continue; // dessinés par l'overlay lui-même
+      await this.sleepWhile(Math.max(0, ev.t - cur), alive);
+      cur = ev.t;
       if (!alive()) return;
-      await this.runAction(a, job, token, alive);
+      if (ev.impact && a.type === "kill") this.killImpact(a, job);
+      else if (a.type === "speak" && inCharge(a.t)) await this.speakAction(a, job, token, alive, KILL_VOICE_MAX_MS);
+      else await this.runAction(a, job, token, alive);
     }
     await this.sleepWhile(Math.max(0, tl.length - cur) + 300, alive);
     if (alive()) {
@@ -302,10 +397,18 @@ export class ProtocolEngine {
     }
   }
 
+  /** Impact d'un kill : son (ou explosion de secours) et timeout ramené à sa durée finale. */
+  private killImpact(a: Extract<TlAction, { type: "kill" }>, job: Job) {
+    const vol = a.volume * this.settings.volume;
+    if (a.sound) playSound(a.sound, vol).then((r) => r !== "ok" && this.soundError(a.name, r));
+    else if (a.variant === "surcharge") playNukeBoom(vol);
+    if (job.shot?.impact && !job.shot.done) this.shotRelease(job, job.shot.impact);
+  }
+
   /** Action d'une timeline : « parler » et « son en attendant » suspendent la scène. */
   private async runAction(a: TlAction, job: Job, token: number, alive: () => boolean) {
     if (a.type === "speak") return this.speakAction(a, job, token, alive);
-    if (a.type === "smoke") return;
+    if (a.type === "smoke" || a.type === "kill") return;
     if (a.type === "sound" && a.wait && a.sound) {
       const vol = a.volume * this.settings.volume;
       await this.setSeg(a.t, true);
@@ -318,7 +421,7 @@ export class ProtocolEngine {
   }
 
   /** Action simple (bloc de recette ou action de timeline sans pause). */
-  private async runPlainAction(a: ActionBlock | Exclude<TlAction, { type: "smoke" }>, _job: Job, token: number) {
+  private async runPlainAction(a: ActionBlock | Exclude<TlAction, { type: "smoke" | "kill" }>, _job: Job, token: number) {
     switch (a.type) {
       case "speak":
         // Hors scène : la voix seule (la bouche de l'avatar ne bouge que dans une scène).
@@ -361,11 +464,13 @@ export class ProtocolEngine {
     this.log("error", r === "missing" ? `Son « ${name} » introuvable dans ce navigateur : réimporte-le.` : `Son « ${name} » illisible.`);
   }
 
-  private async speakAction(a: Extract<TlAction, { type: "speak" }>, job: Job, token: number, alive: () => boolean) {
+  private async speakAction(a: Extract<TlAction, { type: "speak" }>, job: Job, token: number, alive: () => boolean, maxMs = 0) {
     const text = a.text.trim();
     if (!text) return;
     await this.setSeg(a.t, true, { text: text.slice(0, 500), who: job.user.slice(0, 40), caption: a.caption });
+    const cap = maxMs > 0 ? setTimeout(() => speechSynthesis.cancel(), maxMs) : undefined;
     await this.say(text, a, token);
+    clearTimeout(cap);
     // Scène remplacée entre-temps : ne pas toucher à la mise en scène de la suivante.
     if (alive()) await this.setSeg(a.t, false);
   }
@@ -410,6 +515,8 @@ export class ProtocolEngine {
 
   /** Bouton panique : coupe la voix, vide la file, retire l'avatar. */
   stopAll() {
+    // Tir surchargé en cours : la cible ne reste pas muette 30 s.
+    if (this.running?.shot && !this.running.shot.done) this.shotRelease(this.running, 1);
     this.runToken++;
     this.sceneToken++;
     this.queue = [];

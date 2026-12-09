@@ -30,7 +30,7 @@ export class RecentChat {
   note(m: Note, now: number): void {
     const login = m.login.toLowerCase();
     if (!login) return;
-    const seen: Seen = { ...m, login, at: now };
+    const seen: Seen = { login, userId: m.userId, user: m.user, broadcaster: m.broadcaster, moderator: m.moderator, vip: m.vip, at: now };
     this.byLogin.delete(login);
     this.byLogin.set(login, seen);
     this.byName.set((m.user || login).toLowerCase(), login);

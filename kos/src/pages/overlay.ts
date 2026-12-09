@@ -9,6 +9,7 @@ import { mountConsoleDisplay } from "../console/consoleDisplay";
 import { mountDirectivesDisplay } from "../directives/directivesDisplay";
 import { mountLayout } from "../layout/layout";
 import { mountReactionsDisplay } from "../reactions/reactionsDisplay";
+import { mountInstancesDisplay } from "../instances/instancesDisplay";
 import { CATALOG } from "../tools";
 import { watchActorTools } from "../toolsLive";
 import { mountOverlayStyle } from "../overlay/overlayStyle";
@@ -41,6 +42,7 @@ if (kernel.actorId && plan) {
   // Position de chaque bloc selon la disposition du profil (?disp=…), réglée dans disposition.html.
   mountReactionsDisplay(document.getElementById("react-layer")!, kernel.actorId);
   mountDirectivesDisplay(document.getElementById("directives-layer")!, kernel.actorId);
+  const instances = mountInstancesDisplay(document.getElementById("inst-fx-layer")!, document.getElementById("inst-layer")!, document.getElementById("inst-target-layer")!, kernel.actorId);
   mountLayout(kernel.actorId, {
     knet: document.getElementById("knet-layer"),
     signal: document.getElementById("signal-layer"),
@@ -48,14 +50,18 @@ if (kernel.actorId && plan) {
     console: document.getElementById("console-layer"),
     reactions: document.getElementById("react-layer"),
     directives: document.getElementById("directives-layer"),
+    instances: document.getElementById("inst-layer"),
+    avatar: document.getElementById("inst-target-layer"),
   });
   // Outils éteints (ou fermés par le propriétaire) : leur couche ne s'affiche pas.
   let muted = false;
   let watchOn = true;
   let gifOn = true;
+  let instOn = true;
   const applyVideo = () => {
     roomDisplay.setMuted(muted || !watchOn);
     gifs.setMuted(muted || !gifOn);
+    instances.setMuted(muted || !instOn);
   };
   watchActorTools(kernel.actorId, (active) => {
     for (const t of CATALOG) for (const id of t.layers ?? []) {
@@ -64,6 +70,7 @@ if (kernel.actorId && plan) {
     }
     watchOn = active("watch");
     gifOn = active("gif");
+    instOn = active("instances");
     applyVideo();
   });
   watchMuted(kernel.actorId, (value) => {

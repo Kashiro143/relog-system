@@ -3,6 +3,7 @@ import { onAuthStateChanged, signInAnonymously, type User } from "firebase/auth"
 import { ref, onValue, get } from "firebase/database";
 import { auth, db } from "../firebase";
 import { serverNow } from "../relog/serverTime";
+import { watchActorTools } from "../toolsLive";
 import {
   answer,
   forgetMe,
@@ -117,6 +118,8 @@ const moodCard = section("mood");
 const pingCard = section("ping");
 const protoCard = section("proto");
 const boardCard = section("board");
+const instCard = section("inst", "Instance");
+instCard.hidden = true;
 const privacyCard = section("privacy");
 
 // ---------- État ----------
@@ -464,6 +467,13 @@ function renderBoard() {
     .map((r, i) => `<div class="${r.num === (agent?.num ?? myNum) && total === r.pts ? "me" : ""}"><span class="r">#${i + 1}</span><span>${esc(displayName(r))}</span><span class="p">${r.pts}</span></div>`)
     .join("")}</div>${total ? `<p class="small">Toi : ${total} pts.</p>` : ""}`;
 }
+
+// ---------- Instances (outil du streamer, s'il l'a allumé) ----------
+
+watchActorTools(actor, (active) => {
+  instCard.hidden = !active("instances");
+  instCard.innerHTML = `<h2>Instance</h2><p class="small">Paie une récompense de points de chaîne et prends la main sur le live pendant un moment : projectiles, GIF, clip.</p><div class="btn-row" style="margin-top:8px"><a class="btn btn-sm" href="instance.html?u=${encodeURIComponent(actor)}">🎟 Ouvrir mon instance</a></div>`;
+});
 
 // ---------- Vie privée ----------
 

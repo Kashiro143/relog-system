@@ -80,6 +80,22 @@ export const BLOCKS: BlockDef[] = [
     def: { x: 520, y: 96, w: 420, h: 440, s: 1 },
     min: { w: 300, h: 160 },
   },
+  {
+    id: "instances",
+    label: "Instances",
+    hint: "Les GIF et les clips envoyés par les viewers qui ont payé, leurs pseudos et le QR code.",
+    color: "#3df0a0",
+    def: { x: 1380, y: 560, w: 500, h: 480, s: 1 },
+    min: { w: 320, h: 240 },
+  },
+  {
+    id: "avatar",
+    label: "Cible avatar",
+    hint: "Place ce bloc sur ton avatar veadotube : les projectiles visent son centre.",
+    color: "#ff5d5d",
+    def: { x: 1500, y: 620, w: 380, h: 420, s: 1 },
+    min: { w: 120, h: 120 },
+  },
 ];
 
 export const PROFILES: { id: string; label: string; hint: string }[] = [

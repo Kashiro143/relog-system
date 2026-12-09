@@ -26,6 +26,8 @@ export default defineConfig({
         agent: resolve(root, "agent.html"),
         directives: resolve(root, "directives.html"),
         console: resolve(root, "console.html"),
+        instance: resolve(root, "instance.html"),
+        instances: resolve(root, "instances.html"),
         player: resolve(root, "player.html"),
         login: resolve(root, "login.html"),
         relog: resolve(root, "relog.html"),

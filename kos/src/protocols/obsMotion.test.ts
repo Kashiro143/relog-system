@@ -277,3 +277,17 @@ test("arrêt du mode : la place d'origine revient", async () => {
   assert.equal(sets(s.obs.reqs, 1).at(-1)!.data.sceneItemTransform.positionX, 100);
   assert.equal(mode.originalOf("Live|1"), undefined);
 });
+
+test("tempo de l'horloge : remplace le BPM de la scène pour les mouvements en boucle", async () => {
+  const s = setup();
+  const a = s.make();
+  const tl = normalizeTimeline({ bpm: 60, layers: [{ id: "o", kind: "obs", width: 400, obs: { scene: "Live", source: "Vtuber" }, groove: { kind: "jump", amount: 1, mult: 1 }, keys: [key(0, 500)] }] });
+  // 250 ms à 120 BPM = un demi-temps : saut au plus haut ; à 60 BPM ce serait un quart.
+  await a.start(tl, { t: () => 250, realMs: () => 250, now: () => 0, bpm: () => 120 });
+  await a.frame();
+  const y120 = sets(s.obs.reqs, 1).at(-1)!.data.sceneItemTransform.positionY;
+  await a.start(tl, { t: () => 250, realMs: () => 250, now: () => 0 });
+  await a.frame();
+  const y60 = sets(s.obs.reqs, 1).at(-1)!.data.sceneItemTransform.positionY;
+  assert.ok(y120 < y60, `${y120} / ${y60}`);
+});

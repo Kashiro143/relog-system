@@ -2,7 +2,10 @@ import { ref, set, update, remove, serverTimestamp } from "firebase/database";
 import { db } from "../firebase";
 import type { ChatMessage } from "../twitch/chat";
 import type { Protocol, Who } from "./model";
-import { KILL_IMPACT_MS, KILL_VOICE_MAX_MS, clampToHold, normalizeTimeline, publicTimeline, type Timeline, type TlAction } from "./timeline";
+import { DEFAULT_BPM, KILL_IMPACT_MS, KILL_VOICE_MAX_MS, clampToHold, lapActions, loopLength, normalizeTimeline, publicTimeline, type Timeline, type TlAction } from "./timeline";
+import { grooveClock, safeAnchor, shouldPublish, type Tempo } from "./beats";
+import { EmoteSpamCounter, normalizeSpamRule } from "./emoteSpam";
+import { normalizeRain, type RainFields } from "./rain";
 import { ObsAnimator, type MotionClock } from "./obsMotion";
 import { workerTicker } from "./ticker";
 import { serverNow } from "../relog/serverTime";
@@ -49,6 +52,18 @@ interface Job {
   chat?: ChatMessage;
   /** Timeout en cours à ramener à `impact` s à l'impact (Tir surchargé). */
   shot?: { userId: string; impact: number; reason: string; done: boolean };
+  /** Déclencheur « Emote spammée » : l'emote (nom pour {emote}, identifiant pour la pluie). */
+  emote?: { id: string; name: string };
+}
+
+/** Mode en cours : une scène en boucle, hors de la file. */
+interface ModeRun {
+  sceneId: string;
+  name: string;
+  tl: Timeline;
+  /** Heure serveur (approchée) du départ. */
+  t0: number;
+  stopTick: () => void;
 }
 
 const canRun = (who: Who, m: ChatMessage) =>
@@ -61,7 +76,19 @@ const canRun = (who: Who, m: ChatMessage) =>
 export class ProtocolEngine {
   protocols: Protocol[] = [];
   /** Bibliothèque de scènes et variables du membre (remplies par la page). */
-  scenes: Record<string, Scene> = {};
+  private _scenes: Record<string, Scene> = {};
+  get scenes(): Record<string, Scene> {
+    return this._scenes;
+  }
+  /** Bibliothèque mise à jour : un mode dont la scène a disparu (ou n'est plus en boucle) s'arrête. */
+  set scenes(v: Record<string, Scene>) {
+    this._scenes = v;
+    const m = this.mode;
+    if (m && !v[m.sceneId]?.loop) {
+      this.stopMode();
+      this.log("info", "Mode arrêté : scène introuvable ou plus en boucle.");
+    }
+  }
   vars: Record<string, VarDef> = {};
   /** Change à chaque nouvelle scène : la précédente (non attendue) s'arrête. */
   private sceneToken = 0;
@@ -77,6 +104,19 @@ export class ProtocolEngine {
   private runToken = 0;
   private seq = Date.now() % 1e9;
   private stageRef;
+  private modeRef;
+  private rainRef;
+  /** Le mode (une scène en boucle) : ses propres sources OBS, rejouées à chaque tour. */
+  private modeAnimator: ObsAnimator;
+  private mode: ModeRun | null = null;
+  private modeToken = 0;
+  onMode?: (sceneId: string | null) => void;
+  /** Tempo de la musique publié (heure serveur) et quand. */
+  private pubTempo: Tempo | null = null;
+  private pubAt = 0;
+  /** La scène de la file suit la musique. */
+  private stageMusic = false;
+  private spam = new EmoteSpamCounter();
   /** Prochaine récompense avec texte reçue : sert à lier un protocole à sa récompense. */
   captureReward: ((rewardId: string, sample: ChatMessage) => void) | null = null;
   /** Connexion OBS de la page (actions OBS) ; null = pas connecté. */
@@ -95,6 +135,8 @@ export class ProtocolEngine {
   constructor(actor: string) {
     this.actor = actor;
     this.stageRef = ref(db, `relog/stage/${actor}`);
+    this.modeRef = ref(db, `relog/mode/${actor}`);
+    this.rainRef = ref(db, `relog/rain/${actor}`);
     this.animator = new ObsAnimator({
       obs: () => (this.obs?.connected ? this.obs : null),
       store: window.localStorage,
@@ -105,12 +147,25 @@ export class ProtocolEngine {
         this.log("error", `Le moteur ralentit (${fps} im/s) : garde la fenêtre Protocoles ouverte ou réduite, pas cachée par un onglet en veille.`);
         this.onSlow?.(fps);
       },
+      original: (k) => this.modeAnimator.originalOf(k),
     });
+    this.modeAnimator = new ObsAnimator({
+      obs: () => (this.obs?.connected ? this.obs : null),
+      store: window.localStorage,
+      key: `kos-obs-restore-${actor}-mode`,
+      log: (kind, text) => this.log(kind === "error" ? "error" : "info", `Mode : ${text}`),
+      ticker: workerTicker(),
+      // Une scène de la file qui vise la même source passe en premier.
+      skip: (k) => this.animator.holds(k),
+      original: (k) => this.animator.originalOf(k),
+    });
+    // Page (re)chargée : aucun mode ne tourne (pas de Club fantôme sur l'overlay).
+    set(this.modeRef, { seq: ++this.seq, on: false, ts: serverTimestamp() }).catch(() => {});
   }
 
   /** OBS (re)connecté : remet les sources restées déplacées (page fermée, OBS coupé…). */
   restorePendingObs() {
-    return this.animator.restorePending().catch(() => {});
+    return Promise.all([this.animator.restorePending(), this.modeAnimator.restorePending()]).catch(() => {});
   }
 
   /** Publie la reprise de la timeline (pause « parler » ou reprise). */
@@ -140,6 +195,7 @@ export class ProtocolEngine {
   /** Message du chat reçu : déclenche les protocoles concernés. */
   handleChat(m: ChatMessage) {
     this.noteChat(m);
+    this.spam.see(m.login, m.text, m.emotes, Date.now());
     if (m.rewardId && this.captureReward) {
       const cb = this.captureReward;
       this.captureReward = null;
@@ -156,8 +212,18 @@ export class ProtocolEngine {
         const low = m.text.toLowerCase();
         if (cmd && (low === cmd || low.startsWith(`${cmd} `)) && canRun(t.who, m)) message = m.text.slice(cmd.length).trim();
       } else if (t.kind === "users" && !m.rewardId && t.users.some((u) => u.trim().toLowerCase() === m.login)) message = m.text;
+      let emote: { id: string; name: string } | undefined;
+      if (t.kind === "emote-spam" && !m.rewardId) {
+        const hit = this.spam.check(normalizeSpamRule(t), Date.now());
+        if (hit) {
+          // Le compte repart de zéro : il faut un nouveau spam pour relancer.
+          this.spam.reset(hit.id);
+          emote = hit;
+          message = hit.name;
+        }
+      }
       if (message === null) continue;
-      this.trigger(p, m.user, message, undefined, m);
+      this.trigger(p, m.user, message, undefined, m, emote);
     }
   }
 
@@ -172,7 +238,7 @@ export class ProtocolEngine {
   }
 
   /** Lance un protocole (depuis le chat ou un bouton de test). */
-  trigger(p: Protocol, user: string, message: string, extraScenes?: Record<string, Scene>, chat?: ChatMessage) {
+  trigger(p: Protocol, user: string, message: string, extraScenes?: Record<string, Scene>, chat?: ChatMessage, emote?: { id: string; name: string }) {
     const now = Date.now();
     const last = this.lastRun.get(p.id) ?? 0;
     if (p.cooldown > 0 && now - last < p.cooldown * 1000) {
@@ -180,7 +246,7 @@ export class ProtocolEngine {
       return;
     }
     this.lastRun.set(p.id, now);
-    this.queue.push({ protocol: p, user, message: this.clean(message, p.maxChars), extraScenes, ...(chat ? { chat } : {}) });
+    this.queue.push({ protocol: p, user, message: this.clean(message, p.maxChars), extraScenes, ...(chat ? { chat } : {}), ...(emote ? { emote } : {}) });
     this.log("trigger", `« ${p.name} » déclenché par ${user}`);
     this.emitQueue();
     this.pump();
@@ -245,6 +311,16 @@ export class ProtocolEngine {
       log: (kind, text) => this.log(kind, text),
       yieldNow: () => sleep(0),
       timeout: (b, reason) => this.runTimeout(b, reason, job),
+      ...(job.emote ? { emote: job.emote.name } : {}),
+      mode: async (op, id) => {
+        if (op === "off") {
+          this.stopMode();
+          return "ok";
+        }
+        return this.startMode(id, scenes);
+      },
+      rain: (f) => this.rain(f, job),
+      sceneName: (id) => scenes[id]?.name ?? null,
     };
     try {
       const r = await runRecipe(recipe, rt);
@@ -338,7 +414,7 @@ export class ProtocolEngine {
   /** Copie de la timeline avec les textes remplis ({pseudo}, {message}, {var:…}). */
   private buildTimeline(src: Timeline, job: Job, vars: Record<string, number | string>, shot?: TextVars["shot"]): Timeline {
     const tl = normalizeTimeline(structuredClone(src));
-    const v: TextVars = { message: job.message, user: job.user, vars, ...(shot ? { shot } : {}) };
+    const v: TextVars = { message: job.message, user: job.user, vars, ...(shot ? { shot } : {}), ...(job.emote ? { emote: job.emote.name } : {}) };
     for (const l of tl.layers) if (l.text) l.text = fillText(l.text, v).slice(0, 500);
     for (const a of tl.actions) {
       if (a.type === "speak" || a.type === "terminal") a.text = fillText(a.text, v);
@@ -365,13 +441,19 @@ export class ProtocolEngine {
     const alive = () => token === this.runToken && sceneTok === this.sceneToken;
     // Sans les sources OBS ni la caméra : lecture publique, et les overlays n'en ont pas besoin.
     // ts (écrit une seule fois) sert aussi de départ des mouvements en boucle.
-    await set(this.stageRef, { seq: ++this.seq, phase: "timeline", ts: serverTimestamp(), tl: JSON.parse(JSON.stringify(publicTimeline(tl))), seg: { from: 0, at: serverTimestamp() }, hold: false });
+    // Rythme « musique » : le tempo connu part avec la scène (puis à chaque changement).
+    const music = tl.rhythm === "music";
+    this.stageMusic = music;
+    const tempo = music && this.pubTempo ? { tempo: safeAnchor(this.pubTempo, serverNow()) } : {};
+    await set(this.stageRef, { seq: ++this.seq, phase: "timeline", ts: serverTimestamp(), tl: JSON.parse(JSON.stringify(publicTimeline(tl))), seg: { from: 0, at: serverTimestamp() }, hold: false, ...tempo });
     const t0 = serverNow();
     this.seg = { from: 0, at: t0, hold: false };
+    const groove = () => grooveClock(t0, tl.bpm ?? DEFAULT_BPM, music ? this.pubTempo : null, serverNow());
     const clock: MotionClock = {
       t: () => clampToHold(tl, this.seg.from, this.seg.from + Math.max(0, serverNow() - this.seg.at), this.seg.hold),
-      realMs: () => serverNow() - t0,
+      realMs: () => groove().realMs,
       now: () => performance.now(),
+      bpm: () => groove().bpm,
     };
     // Chaque scène prend la main sur OBS (ce que la précédente avait déplacé et
     // que celle-ci ne vise pas est remis tout de suite).
@@ -398,6 +480,7 @@ export class ProtocolEngine {
     }
     await this.sleepWhile(Math.max(0, tl.length - cur) + 300, alive);
     if (alive()) {
+      this.stageMusic = false;
       await remove(this.stageRef).catch(() => {});
       // Une nouvelle scène a pu démarrer pendant l'effacement : ne pas couper son OBS.
       if (alive()) await this.animator.restore();
@@ -428,8 +511,10 @@ export class ProtocolEngine {
   }
 
   /** Action simple (bloc de recette ou action de timeline sans pause). */
-  private async runPlainAction(a: ActionBlock | Exclude<TlAction, { type: "smoke" | "kill" }>, _job: Job, token: number) {
+  private async runPlainAction(a: ActionBlock | Exclude<TlAction, { type: "smoke" | "kill" }>, job: Job, token: number) {
     switch (a.type) {
+      case "emote-rain":
+        return this.rain(a, job);
       case "speak":
         // Hors scène : la voix seule (la bouche de l'avatar ne bouge que dans une scène).
         if (a.text.trim()) await this.say(a.text.trim(), a, token);
@@ -534,8 +619,120 @@ export class ProtocolEngine {
     remove(this.stageRef).catch(() => {});
     // Tout couper : tout revient à sa place, même les sources « garder ».
     this.animator.restore(true).catch(() => {});
+    this.stageMusic = false;
+    this.stopMode();
     this.emitQueue();
     this.log("info", "■ Tout coupé : file vidée, avatar retiré.");
+  }
+
+  // ----- Modes : une scène en boucle, hors de la file -----
+
+  get modeScene(): string | null {
+    return this.mode?.sceneId ?? null;
+  }
+
+  /** Allume une scène en boucle (le mode en cours s'éteint). scenes : bibliothèque (+ scènes de test). */
+  startMode(sceneId: string, scenes: Record<string, Scene> = this.scenes): "ok" | "missing" | "not-loop" {
+    const s = scenes[sceneId];
+    if (!s) return "missing";
+    if (!s.loop) return "not-loop";
+    if (this.mode) this.mode.stopTick();
+    const tok = ++this.modeToken;
+    const job: Job = { protocol: { id: `mode-${s.id}`, name: s.name } as Protocol, user: "", message: "" };
+    const tl = this.buildTimeline(s.timeline, job, Object.fromEntries(Object.entries(this.vars).map(([k, v]) => [k, v.value])));
+    const music = tl.rhythm === "music";
+    const len = loopLength(tl);
+    set(this.modeRef, {
+      seq: ++this.seq,
+      on: true,
+      ts: serverTimestamp(),
+      name: s.name.slice(0, 60),
+      tl: JSON.parse(JSON.stringify(publicTimeline(tl))),
+      ...(music && this.pubTempo ? { tempo: safeAnchor(this.pubTempo, serverNow()) } : {}),
+    }).catch(() => this.log("error", "Mode : publication refusée."));
+    const t0 = serverNow();
+    const groove = () => grooveClock(t0, tl.bpm ?? DEFAULT_BPM, music ? this.pubTempo : null, serverNow());
+    this.modeAnimator
+      .start(tl, { t: () => (serverNow() - t0) % len, realMs: () => groove().realMs, now: () => performance.now(), bpm: () => groove().bpm })
+      .catch((e) => this.log("error", `Mode OBS : ${(e as Error).message}`));
+    // Actions : rejouées à chaque tour (sauf la parole, qui couvrirait celle de la file).
+    let lap = 0;
+    let prev = -1;
+    let toldSpeak = false;
+    const step = () => {
+      if (tok !== this.modeToken) return;
+      const el = Math.max(0, serverNow() - t0);
+      const l = Math.floor(el / len);
+      const t = el - l * len;
+      const due: TlAction[] = [];
+      if (l !== lap) {
+        due.push(...lapActions(tl, prev, len));
+        lap = l;
+        prev = -1;
+      }
+      due.push(...lapActions(tl, prev, t));
+      prev = t;
+      for (const a of due) {
+        if (a.type === "speak") {
+          if (!toldSpeak) this.log("info", `Mode « ${s.name} » : la parole est ignorée dans un mode.`);
+          toldSpeak = true;
+        } else if (a.type !== "smoke" && a.type !== "kill") {
+          const plain = a.type === "sound" ? { ...a, wait: false } : a;
+          void this.runPlainAction(plain, job, this.runToken).catch(() => {});
+        }
+      }
+    };
+    const stopTick = workerTicker()(step, 50);
+    this.mode = { sceneId: s.id, name: s.name, tl, t0, stopTick };
+    this.log("info", `◉ Mode « ${s.name} » allumé.`);
+    this.onMode?.(s.id);
+    return "ok";
+  }
+
+  /** Éteint le mode : boucle arrêtée, sources OBS remises (même « garder »), overlay vidé. */
+  stopMode() {
+    const m = this.mode;
+    if (!m) return;
+    this.modeToken++;
+    m.stopTick();
+    this.mode = null;
+    this.modeAnimator.restore(true).catch(() => {});
+    set(this.modeRef, { seq: ++this.seq, on: false, ts: serverTimestamp() }).catch(() => {});
+    this.log("info", `○ Mode « ${m.name} » éteint.`);
+    this.onMode?.(null);
+  }
+
+  // ----- Tempo de la musique -----
+
+  get tempo(): Tempo | null {
+    return this.pubTempo;
+  }
+
+  /** Nouveau tempo (anchor en heure serveur) : publié s'il a assez changé, au plus une fois par seconde. */
+  setTempo(t: Tempo | null) {
+    if (!t) return;
+    const now = serverNow();
+    if (!shouldPublish(this.pubTempo, t, now, this.pubAt)) return;
+    this.pubTempo = t;
+    this.pubAt = now;
+    const tempo = safeAnchor(t, now);
+    if (this.mode?.tl.rhythm === "music") update(this.modeRef, { tempo }).catch(() => {});
+    if (this.stageMusic) update(this.stageRef, { tempo }).catch(() => {});
+  }
+
+  // ----- Pluie d'emotes -----
+
+  /** Publie une pluie : emote nommée (vue dans le chat), sinon celle du déclencheur. */
+  async rain(f: RainFields, job?: Job) {
+    const r = normalizeRain(f);
+    let id: string | null = null;
+    if (r.emote) id = this.spam.idOf(r.emote) ?? (/^(\d+|emotesv2_[0-9a-f]+)$/.test(r.emote) ? r.emote : null);
+    else id = job?.emote?.id ?? null;
+    if (!id) {
+      this.log("error", r.emote ? `Pluie d'emotes : « ${r.emote} » pas encore vue dans le chat, rien ne tombe.` : "Pluie d'emotes : emote inconnue (pas de spam d'emote), rien ne tombe.");
+      return;
+    }
+    await set(this.rainRef, { seq: ++this.seq, ts: serverTimestamp(), emote: id, count: r.count, durationMs: r.durationMs, size: r.size }).catch(() => this.log("error", "Pluie d'emotes : publication refusée."));
   }
 
   /** Teste une scène (même pas encore enregistrée). */

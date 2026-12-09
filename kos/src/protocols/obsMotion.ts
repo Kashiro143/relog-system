@@ -18,6 +18,8 @@ export interface MotionClock {
   realMs(): number;
   /** Horloge pour mesurer la cadence (ms). */
   now(): number;
+  /** Tempo des mouvements en boucle (musique) ; absent = BPM de la scène. */
+  bpm?(): number;
 }
 
 /** Lance fn toutes les ms millisecondes ; renvoie « arrêter ». */
@@ -186,7 +188,7 @@ export class ObsAnimator {
     try {
       const t = this.clock.t();
       const real = this.clock.realMs();
-      const bpm = this.tl.bpm ?? DEFAULT_BPM;
+      const bpm = this.clock.bpm?.() ?? this.tl.bpm ?? DEFAULT_BPM;
       await Promise.all(
         this.targets.map((x) => {
           if (this.deps.skip?.(x.key)) return null;

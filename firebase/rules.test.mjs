@@ -913,7 +913,9 @@ describe("Instances viewer", () => {
         ...extra,
       }),
     );
-  const throwAct = (v, uid = "v1", item = "tomate") => v.ref(I).update({ [`acts/${uid}/a${Math.random().toString(36).slice(2, 8)}`]: { k: "throw", item, at: TS }, [`used/${uid}/last`]: TS });
+  let thrown = {};
+  const throwAct = (v, uid = "v1", item = "tomate", n = (thrown[uid] ?? 0) + 1) =>
+    v.ref(I).update({ [`acts/${uid}/t${n}`]: { k: "throw", item, at: TS }, [`used/${uid}/last`]: TS, [`used/${uid}/throws`]: n }).then((r) => ((thrown[uid] = n), r));
 
   test("le membre règle son outil ; l'overlay lit le public, pas les demandes", async () => {
     const r = as("r", REINDAL);
@@ -957,23 +959,39 @@ describe("Instances viewer", () => {
     await assertSucceeds(throwAct(v));
     await assertFails(throwAct(v)); // trop tôt
     await assertFails(throwAct(viewer("v2"), "v2")); // pas d'instance pour v2
-    await assertFails(v.ref(I).update({ "acts/v1/x1": { k: "throw", item: "tomate", at: TS } })); // sans used/last
+    await assertFails(v.ref(I).update({ "acts/v1/t2": { k: "throw", item: "tomate", at: TS }, "used/v1/throws": 2 })); // sans used/last
     await env.withSecurityRulesDisabled((ctx) => ctx.database().ref(`${I}/used/v1/last`).set(Date.now() - 3000));
     await assertFails(throwAct(v, "v1", "bombe"));
-    await assertSucceeds(v.ref(I).update({ "acts/v1/x2": { k: "throw", item: "oeuf", x: 0.5, y: 0.2, at: TS }, "used/v1/last": TS }));
+    await assertSucceeds(v.ref(I).update({ "acts/v1/t2": { k: "throw", item: "oeuf", x: 0.5, y: 0.2, at: TS }, "used/v1/last": TS, "used/v1/throws": 2 }));
     await env.withSecurityRulesDisabled((ctx) => ctx.database().ref(`${I}/used/v1/last`).set(Date.now() - 3000));
-    await assertFails(v.ref(I).update({ "acts/v1/x3": { k: "throw", item: "oeuf", x: 2, at: TS }, "used/v1/last": TS }));
-    await assertFails(v.ref(`${I}/acts/v1/x2`).remove()); // pas d'effacement par le viewer
+    await assertFails(v.ref(I).update({ "acts/v1/t3": { k: "throw", item: "oeuf", x: 2, at: TS }, "used/v1/last": TS, "used/v1/throws": 3 }));
+    await assertFails(v.ref(`${I}/acts/v1/t2`).remove()); // pas d'effacement par le viewer
+  });
+
+  test("une seule action par écriture, compteurs impossibles à remettre à zéro", async () => {
+    await seed();
+    const v = viewer("v1");
+    // 2 projectiles dans la même écriture : refusé
+    await assertFails(v.ref(I).update({ "acts/v1/t1": { k: "throw", item: "tomate", at: TS }, "acts/v1/t2": { k: "throw", item: "oeuf", at: TS }, "used/v1/last": TS, "used/v1/throws": 1 }));
+    await assertFails(v.ref(I).update({ "acts/v1/zz": { k: "throw", item: "tomate", at: TS }, "used/v1/last": TS, "used/v1/throws": 1 })); // clé libre
+    // 2 GIF dans la même écriture : refusé
+    await assertFails(v.ref(I).update({ "acts/v1/g1": { k: "gif", item: "0", at: TS }, "acts/v1/g9": { k: "gif", item: "0", at: TS }, "used/v1/gif": 1 }));
+    await assertSucceeds(v.ref(I).update({ "acts/v1/g1": { k: "gif", item: "0", at: TS }, "used/v1/gif": 1 }));
+    // remise à zéro des compteurs : refusée
+    await assertFails(v.ref(`${I}/used/v1`).set({ last: TS }));
+    await assertFails(v.ref(`${I}/used/v1/gif`).remove());
+    await assertSucceeds(throwAct(v, "v1", "tomate", 1));
+    await assertFails(v.ref(`${I}/used/v1`).set({ gif: 1, throws: 1 })); // effacer last pour tirer plus vite
   });
 
   test("GIF et clip : un seul chacun, choisis dans les résultats et la liste", async () => {
     await seed();
     const v = viewer("v1");
-    await assertFails(v.ref(I).update({ "acts/v1/g0": { k: "gif", item: "5", at: TS }, "used/v1/gif": 1 })); // résultat absent
+    await assertFails(v.ref(I).update({ "acts/v1/g1": { k: "gif", item: "5", at: TS }, "used/v1/gif": 1 })); // résultat absent
     await assertSucceeds(v.ref(I).update({ "acts/v1/g1": { k: "gif", item: "0", at: TS }, "used/v1/gif": 1 }));
     await assertFails(v.ref(I).update({ "acts/v1/g2": { k: "gif", item: "0", at: TS }, "used/v1/gif": 2 })); // un seul
-    await assertFails(v.ref(I).update({ "acts/v1/c0": { k: "clip", item: "c9", at: TS }, "used/v1/clip": 1 })); // clip inconnu
-    await assertFails(v.ref(I).update({ "acts/v1/c0": { k: "clip", item: "c1", at: TS } })); // sans compteur
+    await assertFails(v.ref(I).update({ "acts/v1/c1": { k: "clip", item: "c9", at: TS }, "used/v1/clip": 1 })); // clip inconnu
+    await assertFails(v.ref(I).update({ "acts/v1/c1": { k: "clip", item: "c1", at: TS } })); // sans compteur
     await assertSucceeds(v.ref(I).update({ "acts/v1/c1": { k: "clip", item: "c1", at: TS }, "used/v1/clip": 1 }));
     await assertFails(v.ref(I).update({ "acts/v1/c2": { k: "clip", item: "c1", at: TS }, "used/v1/clip": 2 }));
   });
@@ -988,6 +1006,7 @@ describe("Instances viewer", () => {
     await assertFails(v.ref(`${I}/search/v1`).set({ q: "x".repeat(41), n: 3, at: TS }));
     await env.withSecurityRulesDisabled((ctx) => ctx.database().ref(`${I}/search/v1/n`).set(4));
     await assertFails(v.ref(`${I}/search/v1`).set({ q: "chat", n: 5, at: TS }));
+    await assertFails(v.ref(`${I}/search/v1`).remove()); // effacer pour repartir à 1 : refusé
     await assertFails(v.ref(`${I}/results/v1/1`).set({ url: "https://media.giphy.com/media/x/giphy.mp4", preview: "", title: "" }));
     await assertSucceeds(as("r", REINDAL).ref(`${I}/results/v1/1`).set({ url: "https://media.giphy.com/media/x/giphy.mp4", preview: "", title: "x" }));
     await assertFails(as("r", REINDAL).ref(`${I}/results/v1/2`).set({ url: "https://evil.com/x.mp4", preview: "", title: "x" }));
@@ -1001,6 +1020,7 @@ describe("Instances viewer", () => {
     await assertFails(throwAct(v));
     await assertFails(v.ref(I).update({ "acts/v1/g1": { k: "gif", item: "0", at: TS }, "used/v1/gif": 1 }));
     await seed({ banned: { v1: true } });
+    thrown = {};
     await assertFails(throwAct(v));
     await assertFails(v.ref(`${I}/claims/v1`).set({ code: "K7RF", at: TS }));
     await assertSucceeds(v.ref(`${I}/banned/v1`).get());

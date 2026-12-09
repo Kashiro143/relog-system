@@ -65,6 +65,8 @@ export interface QueueEntry {
 }
 
 export interface Used {
+  /** Projectiles lancés : la clé de l'action est « t » + ce nombre. */
+  throws?: number;
   gif?: number;
   clip?: number;
   last?: number;

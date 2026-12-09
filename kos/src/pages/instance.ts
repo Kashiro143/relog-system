@@ -139,7 +139,7 @@ mountControl(document.getElementById("app")!, {
     cb(view());
     return () => listeners.delete(cb);
   },
-  throwAt: (item, x, y) => sendThrow(actor, uid, item, x, y),
+  throwAt: (item, x, y) => sendThrow(actor, uid, item, mine.used, x, y),
   search: (q) => askSearch(actor, uid, q, mine.searchN),
   pickGif: (i) => sendGif(actor, uid, i, mine.used),
   pickClip: (id) => sendClip(actor, uid, id, mine.used),

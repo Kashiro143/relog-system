@@ -1,4 +1,4 @@
-import { ref, onValue, onChildAdded, onChildRemoved, set, update, remove, push, serverTimestamp, type Unsubscribe } from "firebase/database";
+import { ref, onValue, onChildAdded, onChildRemoved, set, update, remove, serverTimestamp, type Unsubscribe } from "firebase/database";
 import { db } from "../firebase";
 import { cleanSettings, type Act, type Claim, type InstSettings, type OpenInst, type QueueEntry, type Used } from "./model";
 
@@ -96,20 +96,26 @@ export const claim = (actor: string, uid: string, code: string) => set(ref(db, `
 export const leave = (actor: string, uid: string) =>
   Promise.all([remove(ref(db, `${base(actor)}/claims/${uid}`)), set(ref(db, `${base(actor)}/leave/${uid}`), serverTimestamp())]).then(() => {});
 
-const actId = (actor: string, uid: string) => push(ref(db, `${base(actor)}/acts/${uid}`)).key!;
+// Chaque action a pour clé son compteur (t3, g1, c1) et part avec lui dans la
+// même écriture : les règles n'acceptent qu'une action par type et par écriture.
 
-/** Projectile : l'action et used/last partent ensemble (les règles comparent les deux). */
-export function sendThrow(actor: string, uid: string, item: string, x?: number, y?: number) {
+/** Projectile : l'action, used/throws et used/last partent ensemble. */
+export function sendThrow(actor: string, uid: string, item: string, used: Used, x?: number, y?: number) {
+  const n = (used.throws ?? 0) + 1;
   const a: Record<string, unknown> = { k: "throw", item, at: serverTimestamp() };
   if (x !== undefined && y !== undefined) Object.assign(a, { x: Math.max(0, Math.min(1, x)), y: Math.max(0, Math.min(1, y)) });
-  return update(ref(db, base(actor)), { [`acts/${uid}/${actId(actor, uid)}`]: a, [`used/${uid}/last`]: serverTimestamp() });
+  return update(ref(db, base(actor)), { [`acts/${uid}/t${n}`]: a, [`used/${uid}/throws`]: n, [`used/${uid}/last`]: serverTimestamp() });
 }
 
-export const sendGif = (actor: string, uid: string, index: number, used: Used) =>
-  update(ref(db, base(actor)), { [`acts/${uid}/${actId(actor, uid)}`]: { k: "gif", item: String(index), at: serverTimestamp() }, [`used/${uid}/gif`]: (used.gif ?? 0) + 1 });
+export function sendGif(actor: string, uid: string, index: number, used: Used) {
+  const n = (used.gif ?? 0) + 1;
+  return update(ref(db, base(actor)), { [`acts/${uid}/g${n}`]: { k: "gif", item: String(index), at: serverTimestamp() }, [`used/${uid}/gif`]: n });
+}
 
-export const sendClip = (actor: string, uid: string, clipId: string, used: Used) =>
-  update(ref(db, base(actor)), { [`acts/${uid}/${actId(actor, uid)}`]: { k: "clip", item: clipId, at: serverTimestamp() }, [`used/${uid}/clip`]: (used.clip ?? 0) + 1 });
+export function sendClip(actor: string, uid: string, clipId: string, used: Used) {
+  const n = (used.clip ?? 0) + 1;
+  return update(ref(db, base(actor)), { [`acts/${uid}/c${n}`]: { k: "clip", item: clipId, at: serverTimestamp() }, [`used/${uid}/clip`]: n });
+}
 
 export const askSearch = (actor: string, uid: string, q: string, n: number) => set(ref(db, `${base(actor)}/search/${uid}`), { q, n: n + 1, at: serverTimestamp() });
 

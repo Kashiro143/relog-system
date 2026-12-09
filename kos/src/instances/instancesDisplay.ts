@@ -72,6 +72,8 @@ export function mountInstancesDisplay(fx: HTMLElement, zone: HTMLElement, target
   let lastKill = -1;
   const queue: (() => Promise<void>)[] = [];
   let playing = false;
+  /** Change à chaque « Tout couper » : ce qui chargeait avant est abandonné. */
+  let gen = 0;
   let current: { el: HTMLElement; video?: HTMLVideoElement; timer: ReturnType<typeof setTimeout> } | null = null;
   const since = serverNow();
 
@@ -157,21 +159,34 @@ export function mountInstancesDisplay(fx: HTMLElement, zone: HTMLElement, target
       current = { el, video, timer: setTimeout(end, ms) };
       video?.addEventListener("ended", end);
       video?.addEventListener("error", end);
+      // Lecture lancée seulement une fois à l'écran (jamais une vidéo détachée qui joue le son).
+      video?.play().catch(() => {
+        // Lecture avec son refusée (navigateur) : on tente sans son plutôt que rien.
+        video.muted = true;
+        video.play().catch(() => {});
+      });
     });
   }
 
   async function pump() {
     if (playing) return;
     playing = true;
-    while (queue.length && !muted) await queue.shift()!().catch(() => {});
-    playing = false;
+    const g = gen;
+    while (queue.length && !muted && g === gen) await queue.shift()!().catch(() => {});
+    if (g === gen) playing = false;
   }
 
   function media(who: string, kind: string, build: () => Promise<{ el: HTMLElement; ms: number; video?: HTMLVideoElement } | null>) {
     if (queue.length >= 6) return;
+    const g = gen;
     queue.push(async () => {
       const m = await build();
-      if (!m || muted) return;
+      if (!m) return;
+      if (muted || g !== gen) {
+        m.video?.pause();
+        m.video?.removeAttribute("src");
+        return;
+      }
       const box = document.createElement("div");
       box.className = "inst-media";
       const tag = document.createElement("div");
@@ -215,18 +230,15 @@ export function mountInstancesDisplay(fx: HTMLElement, zone: HTMLElement, target
         const v = document.createElement("video");
         v.playsInline = true;
         v.volume = Math.max(0, Math.min(1, c.vol * settings.volume));
+        v.preload = "auto";
         v.src = src;
-        v.play().catch(() => {
-          // Lecture avec son refusée (navigateur) : on tente sans son plutôt que rien.
-          v.muted = true;
-          v.play().catch(() => {});
-        });
         return { el: v, ms: Math.min(c.dur, CLIP_MAX_SECONDS) * 1000 + 300, video: v };
       });
     }
   }
 
   function clearAll() {
+    gen++;
     queue.length = 0;
     if (current) {
       clearTimeout(current.timer);

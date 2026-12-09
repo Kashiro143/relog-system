@@ -232,3 +232,8 @@ export function cleanSettings(raw: Partial<InstSettings> | null): InstSettings {
 export function arc(t: number, from: { x: number; y: number }, to: { x: number; y: number }, lift: number) {
   return { x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t - lift * 4 * t * (1 - t) };
 }
+
+/** Fin d'une instance après une pause : le temps passé en pause est rendu (5 min au plus après maintenant). */
+export function resumeUntil(until: number, pausedAt: number, now: number): number {
+  return Math.min(until + Math.max(0, now - pausedAt), now + MAX_SECONDS * 1000);
+}

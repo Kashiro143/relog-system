@@ -114,7 +114,12 @@ export function sendGif(actor: string, uid: string, index: number, used: Used) {
 
 export function sendClip(actor: string, uid: string, clipId: string, used: Used) {
   const n = (used.clip ?? 0) + 1;
-  return update(ref(db, base(actor)), { [`acts/${uid}/c${n}`]: { k: "clip", item: clipId, at: serverTimestamp() }, [`used/${uid}/clip`]: n });
+  return update(ref(db, base(actor)), {
+    [`acts/${uid}/c${n}`]: { k: "clip", item: clipId, at: serverTimestamp() },
+    [`used/${uid}/clip`]: n,
+    // Le fichier du clip n'est lisible que 30 s après ce signal (les règles le vérifient).
+    [`playing/${clipId}`]: serverTimestamp(),
+  });
 }
 
 export const askSearch = (actor: string, uid: string, q: string, n: number) => set(ref(db, `${base(actor)}/search/${uid}`), { q, n: n + 1, at: serverTimestamp() });
@@ -148,6 +153,8 @@ export const saveSettings = (actor: string, patch: Partial<InstSettings>) => upd
 export const openInst = (actor: string, uid: string, inst: OpenInst) =>
   update(ref(db, base(actor)), { [`open/${uid}`]: inst, [`claims/${uid}`]: null, [`queue/${uid}`]: null });
 
+export const extendInst = (actor: string, uid: string, until: number) => set(ref(db, `${base(actor)}/open/${uid}/until`), until);
+
 export const enqueue = (actor: string, uid: string, e: QueueEntry) => update(ref(db, base(actor)), { [`queue/${uid}`]: e, [`claims/${uid}`]: null });
 
 export const closeInst = (actor: string, uid: string) =>
@@ -167,6 +174,7 @@ export const killAll = (actor: string) =>
     queue: null,
     used: null,
     acts: null,
+    playing: null,
     search: null,
     results: null,
     leave: null,

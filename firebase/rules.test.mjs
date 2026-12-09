@@ -930,7 +930,7 @@ describe("Instances viewer", () => {
     await assertSucceeds(r.ref(`${I}/kill`).set({ at: TS }));
     await assertSucceeds(r.ref(`${I}/guard`).set(TS));
     await seed({ claims: { v1: { code: "K7RF", at: Date.now() } } });
-    for (const p of ["settings", "open", "queue", "acts", "used", "results", "clipIndex", "clipData", "guard", "kill"]) await assertSucceeds(anon().ref(`${I}/${p}`).get());
+    for (const p of ["settings", "open", "queue", "acts", "used", "results", "clipIndex", "guard", "kill"]) await assertSucceeds(anon().ref(`${I}/${p}`).get());
     for (const p of ["claims", "claims/v1", "search", "leave", "banned", ""]) await assertFails(anon().ref(`${I}/${p}`).get());
     await assertSucceeds(r.ref(I).get());
   });
@@ -994,6 +994,20 @@ describe("Instances viewer", () => {
     await assertFails(v.ref(I).update({ "acts/v1/c1": { k: "clip", item: "c1", at: TS } })); // sans compteur
     await assertSucceeds(v.ref(I).update({ "acts/v1/c1": { k: "clip", item: "c1", at: TS }, "used/v1/clip": 1 }));
     await assertFails(v.ref(I).update({ "acts/v1/c2": { k: "clip", item: "c1", at: TS }, "used/v1/clip": 2 }));
+  });
+
+  test("un clip fichier n'est lisible que pendant qu'il est joué", async () => {
+    await seed({ clipData: { c1: "data:video/webm;base64,AAAA" } });
+    const v = viewer("v1");
+    await assertFails(anon().ref(`${I}/clipData/c1`).get());
+    await assertFails(anon().ref(`${I}/clipData`).get());
+    await assertSucceeds(as("r", REINDAL).ref(`${I}/clipData/c1`).get()); // le membre (aperçu du dock)
+    await assertFails(v.ref(`${I}/playing/c1`).set(TS)); // sans action clip
+    await assertFails(v.ref(I).update({ "acts/v1/c1": { k: "clip", item: "c1", at: TS }, "used/v1/clip": 1, "playing/c9": TS })); // autre clip
+    await assertSucceeds(v.ref(I).update({ "acts/v1/c1": { k: "clip", item: "c1", at: TS }, "used/v1/clip": 1, "playing/c1": TS }));
+    await assertSucceeds(anon().ref(`${I}/clipData/c1`).get());
+    await env.withSecurityRulesDisabled((ctx) => ctx.database().ref(`${I}/playing/c1`).set(Date.now() - 31000));
+    await assertFails(anon().ref(`${I}/clipData/c1`).get());
   });
 
   test("recherche GIF : 4 au plus, pendant l'instance", async () => {

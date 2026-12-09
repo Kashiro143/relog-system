@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  resumeUntil,
   CODE_ALPHABET,
   CODE_TTL,
   DEFAULT_SETTINGS,
@@ -123,4 +124,11 @@ test("arc : part de a, arrive en b, passe au-dessus", () => {
   const mid = arc(0.5, a, b, 200);
   assert.equal(mid.x, 500);
   assert.equal(mid.y, 300);
+});
+
+test("reprise après pause : le temps perdu est rendu, dans la limite de 5 min", () => {
+  assert.equal(resumeUntil(10_000, 4_000, 9_000), 15_000);
+  assert.equal(resumeUntil(10_000, 0, 9_000), 19_000);
+  assert.equal(resumeUntil(400_000, 0, 200_000), 500_000);
+  assert.equal(resumeUntil(10_000, 9_000, 8_000), 10_000); // horloge en arrière : rien
 });

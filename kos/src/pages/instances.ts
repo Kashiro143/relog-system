@@ -126,6 +126,7 @@ const LOG_TEXT: Record<GuardLog["kind"], [string, string]> = {
   nocode: ["bad", "a payé, code introuvable : à rembourser"],
   banned: ["bad", "a payé mais est banni : à rembourser"],
   dup: ["bad", "a payé une 2e fois pendant son instance : à rembourser"],
+  cut: ["bad", "coupé par « Tout couper » : rembourse-le si tu veux"],
 };
 
 function addLog(l: GuardLog) {
@@ -195,7 +196,11 @@ function fillSettings() {
 // ---------- Actions ----------
 
 $("toggle").addEventListener("click", () => saveSettings(actor, { on: !settings.on }));
-$("kill").addEventListener("click", () => killAll(actor));
+$("kill").addEventListener("click", () => {
+  const at = serverNow();
+  for (const o of [...Object.values(all.open ?? {}), ...Object.values(all.queue ?? {})]) addLog({ at, kind: "cut", name: o.name });
+  killAll(actor);
+});
 $("capture").addEventListener("click", () => {
   const on = !guard?.capturing;
   guard?.capture(on);

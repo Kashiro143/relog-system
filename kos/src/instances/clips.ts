@@ -85,15 +85,26 @@ export const saveClipVolume = (actor: string, id: string, vol: number) => update
 
 const cache = new Map<string, Promise<string>>();
 
+/** Le fichier devient lisible quand le viewer lance le clip : on réessaie quelques fois le temps que le signal arrive. */
+async function readClipData(actor: string, id: string): Promise<string> {
+  for (let i = 0; i < 4; i++) {
+    try {
+      const s = await get(ref(db, `${base(actor)}/clipData/${id}`));
+      return typeof s.val() === "string" ? (s.val() as string) : "";
+    } catch {
+      await new Promise((r) => setTimeout(r, 500 * (i + 1)));
+    }
+  }
+  return "";
+}
+
 /** Adresse lisible d'un clip (fichier téléchargé une seule fois). Vide s'il n'existe plus. */
 export function clipSrc(actor: string, clip: ClipItem): Promise<string> {
   if (clip.kind === "link") return Promise.resolve(clip.url ?? "");
   const k = `${actor}/${clip.id}`;
   let p = cache.get(k);
   if (!p) {
-    p = get(ref(db, `${base(actor)}/clipData/${clip.id}`))
-      .then((s) => (typeof s.val() === "string" ? (s.val() as string) : ""))
-      .catch(() => "");
+    p = readClipData(actor, clip.id);
     cache.set(k, p);
     p.then((v) => v || cache.delete(k));
   }

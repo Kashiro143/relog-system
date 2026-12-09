@@ -1488,9 +1488,15 @@
             }
           },
           "clipData": {
-            ".read": true,
             "$id": {
+              ".read": "root.child('relog/instances').child($actor).child('playing').child($id).val() > now - 30000",
               ".validate": "newData.isString() && newData.val().length <= 4500000 && newData.val().beginsWith('data:video/')"
+            }
+          },
+          "playing": {
+            "$id": {
+              ".write": "auth != null && root.child('relog/instances').child($actor).child('open').child(auth.uid).child('until').val() > now && root.child('relog/instances').child($actor).child('settings').child('on').val() == true && !root.child('relog/instances').child($actor).child('banned').child(auth.uid).exists()",
+              ".validate": "newData.isNumber() && newData.val() == now && root.child('relog/instances').child($actor).child('clipIndex').child($id).exists() && newData.parent().parent().child('used').child(auth.uid).child('clip').val() != root.child('relog/instances').child($actor).child('used').child(auth.uid).child('clip').val() && newData.parent().parent().child('acts').child(auth.uid).child('c' + newData.parent().parent().child('used').child(auth.uid).child('clip').val()).child('item').val() == $id"
             }
           },
           "claims": {

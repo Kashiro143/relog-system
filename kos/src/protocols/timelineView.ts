@@ -1,5 +1,6 @@
 import { AVATARS, avatarUrl } from "./model";
 import { smokeLayer } from "./smoke";
+import { killFx } from "./killFx";
 import { crowdHeight, crowdLayout, type CrowdMember } from "./crowd";
 import { beatPhase, grooveOffset, layerPose } from "./motions";
 import { AVATAR_BODY, DEFAULT_BPM, layerPlan, sample, type Layer, type Pose, type StagePlan, type Timeline, type TlAction } from "./timeline";
@@ -130,6 +131,7 @@ export function smokeBox(tl: Timeline, a: Extract<TlAction, { type: "smoke" }>) 
 export class TimelineView {
   readonly root: HTMLElement;
   private smoke;
+  private kill;
   private els = new Map<string, HTMLElement>();
   private cap: HTMLElement;
   private tl: Timeline = { length: 0, layers: [], actions: [] };
@@ -157,6 +159,7 @@ export class TimelineView {
     const canvas = document.createElement("canvas");
     root.appendChild(canvas);
     this.smoke = smokeLayer(canvas);
+    this.kill = killFx(root);
     this.cap = document.createElement("div");
     this.cap.className = "cap";
     this.cap.innerHTML = `<b></b><span></span>`;
@@ -167,6 +170,7 @@ export class TimelineView {
   load(tl: Timeline) {
     clearTimeout(this.mouthTimer);
     this.talking = false;
+    this.kill.clear();
     this.tl = tl;
     for (const el of this.els.values()) el.remove();
     this.els.clear();
@@ -294,6 +298,7 @@ export class TimelineView {
         if (a.type === "smoke" && a.t > this.lastT && a.t <= t) this.puff(a);
       }
     }
+    if (this.plan === "all" || live.fx) this.kill.render(this.tl.actions, t, real, live.talking);
     this.lastT = t;
     this.setTalking(live.talking);
     this.setCaption(t, live.caption ?? null);

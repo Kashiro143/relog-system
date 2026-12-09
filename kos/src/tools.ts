@@ -12,6 +12,7 @@ export type ToolId =
   | "console"
   | "instances"
   | "protocoles"
+  | "recompenses"
   | "bureau"
   | "terminal"
   | "startingsoon";
@@ -55,6 +56,7 @@ export const CATALOG: ToolDef[] = [
   { id: "console", icon: "🛰", label: "Console agent", line: "Le chat joue sur son téléphone", group: "chat", defaultOn: false, href: "console.html", pages: ["console"], cockpit: { href: "console.html", engine: true }, layers: ["console-layer"], blocks: ["console"] },
   { id: "instances", icon: "🎟", label: "Instances", line: "Le chat paie pour agir sur le live", group: "chat", defaultOn: false, href: "instances.html", pages: ["instances"], cockpit: { href: "instances.html", engine: true }, layers: ["inst-layer", "inst-fx-layer", "inst-target-layer"], blocks: ["instances", "avatar"] },
   { id: "protocoles", icon: "⚙", label: "Protocoles", line: "Commandes et mises en scène", group: "chat", defaultOn: false, href: "protocoles.html", pages: ["protocoles"], cockpit: { href: "protocoles.html" }, layers: ["stage-layer"] },
+  { id: "recompenses", icon: "🎁", label: "Récompenses", line: "Tes récompenses de points de chaîne", group: "chat", defaultOn: false, href: "recompenses.html", pages: ["recompenses"], cockpit: { href: "recompenses.html" } },
   { id: "bureau", icon: "🖥", label: "Bureau", line: "Fenêtres autour du jeu", group: "ecran", defaultOn: false, href: "bureau.html", pages: ["bureau"], cockpit: { href: "bureau.html", engine: true } },
   { id: "terminal", icon: "💻", label: "Terminal", line: "Messages du virus", group: "ecran", defaultOn: false, href: "kashiro-terminal.html", pages: ["kashiro-terminal"], cockpit: { href: "kashiro-terminal.html" }, layers: ["signal-layer"], blocks: ["signal"] },
   { id: "startingsoon", icon: "⏳", label: "Starting soon", line: "Écran d'attente", group: "ecran", defaultOn: false, href: "starting-soon/controller.html", pages: [], cockpit: { href: "starting-soon/controller.html" } },

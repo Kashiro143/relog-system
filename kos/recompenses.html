@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>K-OS // Récompenses</title>
+    <link rel="stylesheet" href="/src/theme.css" />
+    <style>
+      .page { max-width: 1100px; }
+      .layout { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 22px; align-items: start; }
+      .stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; min-width: 0; }
+      @media (max-width: 900px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+      .kos-in-cockpit .layout, .kos-in-cockpit .stack { gap: 12px; }
+      .cards { display: grid; gap: 10px; }
+      .card { padding: 11px 13px; background: var(--panel-bg-alt); border-left: 4px solid var(--c, var(--accent-neon)); }
+      .card.off { opacity: 0.6; }
+      .card .top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+      .card .t { font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
+      .card .cost { font: 12px var(--font-mono); color: var(--accent-neon); }
+      .card .meta { margin: 4px 0 9px; font-size: 12px; color: var(--text-dim); overflow-wrap: anywhere; }
+      .card .steps { margin: 0 0 9px; padding-left: 18px; font-size: 13px; }
+      .card .steps a { color: var(--accent-neon); }
+      .btn-row { display: flex; flex-wrap: wrap; gap: 6px; }
+      .btn-sm.on { border-color: var(--accent-neon); color: var(--accent-neon); }
+      .form { display: grid; gap: 10px; }
+      .form input:not([type="checkbox"]):not([type="color"]), .form textarea { width: 100%; }
+      .form textarea { min-height: 54px; resize: vertical; }
+      .pair { display: grid; grid-template-columns: auto 110px; align-items: center; gap: 8px; }
+      .pair input[type="number"] { width: 100%; }
+      .two { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: end; }
+      .gate { font-size: 14px; }
+      .gate a { color: var(--accent-neon); }
+      [hidden] { display: none !important; }
+    </style>
+  </head>
+  <body>
+    <main class="page">
+      <header class="page-head">
+        <h1>🎁 Récompenses</h1>
+        <p>Tes récompenses de points de chaîne. K-OS peut modifier, activer et rembourser seulement celles qu'il a créées : recrée les anciennes ici pour qu'il puisse les gérer.</p>
+      </header>
+
+      <section class="panel gate" id="gate" hidden>
+        <h4>Connexion Twitch</h4>
+        <p id="gate-text"></p>
+      </section>
+
+      <div class="layout" id="main" hidden>
+        <div class="stack">
+          <section class="panel">
+            <h4>Gérées par K-OS <span class="count" id="n-mine"></span></h4>
+            <div class="cards" id="mine"></div>
+            <p class="hint" id="mine-empty" style="margin:0">Aucune récompense créée par K-OS pour l'instant.</p>
+          </section>
+          <section class="panel" id="pending-panel" hidden>
+            <h4>Copies en attente</h4>
+            <div class="cards" id="pending"></div>
+          </section>
+          <section class="panel">
+            <h4>Créées ailleurs <span class="count" id="n-others"></span></h4>
+            <p class="hint" style="margin:0 0 10px">Créées sur le tableau de bord Twitch ou par un autre outil : K-OS ne peut que les lire.</p>
+            <div class="cards" id="others"></div>
+            <p class="hint" id="others-empty" style="margin:0">Aucune.</p>
+          </section>
+          <div class="btn-row"><button class="btn-sm" id="reload" type="button">⟳ Actualiser</button><span class="hint" id="total"></span></div>
+          <div class="feedback" id="fb" aria-live="polite"></div>
+        </div>
+
+        <div class="stack">
+          <section class="panel">
+            <h4 id="form-title">Nouvelle récompense</h4>
+            <form class="form" id="form" novalidate>
+              <div class="two">
+                <div class="field"><label for="f-title">Titre</label><input id="f-title" maxlength="45" autocomplete="off" /></div>
+                <div class="field"><label for="f-color">Couleur</label><input id="f-color" type="color" value="#9147ff" /></div>
+              </div>
+              <div class="field"><label for="f-cost">Coût (points)</label><input id="f-cost" type="number" min="1" step="1" value="100" /></div>
+              <label class="check"><input type="checkbox" id="f-input" /> Le viewer écrit un texte</label>
+              <div class="field" id="f-prompt-box" hidden><label for="f-prompt">Consigne affichée au viewer</label><textarea id="f-prompt" maxlength="200"></textarea></div>
+              <div class="pair"><label class="check"><input type="checkbox" id="f-cd-on" /> Délai entre deux utilisations (s)</label><input id="f-cd" type="number" min="1" step="1" value="60" /></div>
+              <div class="pair"><label class="check"><input type="checkbox" id="f-ms-on" /> Maximum par live</label><input id="f-ms" type="number" min="1" step="1" value="1" /></div>
+              <div class="pair"><label class="check"><input type="checkbox" id="f-mu-on" /> Maximum par viewer et par live</label><input id="f-mu" type="number" min="1" step="1" value="1" /></div>
+              <label class="check"><input type="checkbox" id="f-enabled" checked /> Activée (visible par le chat)</label>
+              <label class="check"><input type="checkbox" id="f-skip" /> Validée tout de suite (pas de file, pas de remboursement)</label>
+              <p class="hint" style="margin:0">L'image se change sur Twitch : l'API ne permet pas de l'envoyer.</p>
+              <div class="btn-row">
+                <button class="primary btn-sm" id="f-save" type="submit">Créer</button>
+                <button class="btn-sm" id="f-cancel" type="button" hidden>Annuler</button>
+              </div>
+              <div class="feedback" id="f-fb" aria-live="polite"></div>
+            </form>
+          </section>
+        </div>
+      </div>
+    </main>
+    <script type="module" src="/src/pages/recompenses.ts"></script>
+  </body>
+</html>

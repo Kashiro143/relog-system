@@ -18,6 +18,7 @@ export default defineConfig({
         voir: resolve(root, "voir.html"),
         compte: resolve(root, "compte.html"),
         protocoles: resolve(root, "protocoles.html"),
+        recompenses: resolve(root, "recompenses.html"),
         rejoindre: resolve(root, "rejoindre.html"),
         disposition: resolve(root, "disposition.html"),
         knet: resolve(root, "knet.html"),

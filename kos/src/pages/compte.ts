@@ -4,6 +4,7 @@ import { db } from "../firebase";
 import { requireMember, blockPage, signOut } from "../auth";
 import { watchActors } from "../registry";
 import { THEMES, onPrefs, savePrefs, type Prefs } from "../prefs";
+import { current, finishLogin, logout as logoutTwitch, onTwitchChange, startLogin, validate, type LoginResult, type TwitchSession } from "../twitch/auth";
 
 const member = await requireMember();
 const me = member.actorId;
@@ -43,6 +44,47 @@ showEmail(false);
 $("actor").textContent = me;
 $("role").textContent = member.isOwner ? "Propriétaire du K-OS" : "Membre Re:log";
 $("logout").addEventListener("click", () => signOut());
+
+// ---------- Twitch ----------
+
+const TW_TYPES: Record<string, string> = { partner: "partenaire", affiliate: "affilié·e" };
+
+function renderTwitch(s: TwitchSession | null) {
+  const state = $("tw-state");
+  const warn = $("tw-warn");
+  $("tw-login").hidden = !!s;
+  $("tw-logout").hidden = !s;
+  if (!s) {
+    state.textContent = "Non connecté·e";
+    warn.hidden = true;
+    return;
+  }
+  state.replaceChildren("Connecté·e à ", Object.assign(document.createElement("b"), { textContent: s.login }), TW_TYPES[s.type] ? ` (${TW_TYPES[s.type]})` : "");
+  warn.hidden = !!TW_TYPES[s.type];
+  warn.textContent = "Cette chaîne n'est ni affiliée ni partenaire : Twitch n'y permet pas les récompenses de points de chaîne.";
+}
+
+const TW_RESULTS: Record<Exclude<LoginResult, "none">, [ "ok" | "err", string ]> = {
+  ok: ["ok", "Twitch connecté ✓"],
+  denied: ["err", "Connexion annulée sur Twitch."],
+  state: ["err", "Connexion interrompue : réessaie depuis ce même onglet."],
+  failed: ["err", "Twitch n'a pas donné l'accès : réessaie."],
+};
+
+$("tw-login").addEventListener("click", () => {
+  startLogin().catch(() => feedback("tw-fb", "err", "Impossible d'ouvrir Twitch."));
+});
+$("tw-logout").addEventListener("click", () => {
+  logoutTwitch().then(() => feedback("tw-fb", "ok", "Twitch déconnecté."));
+});
+onTwitchChange(renderTwitch);
+renderTwitch(current());
+finishLogin().then((r) => {
+  if (r !== "none") feedback("tw-fb", ...TW_RESULTS[r]);
+  renderTwitch(current());
+  void validate().then(() => renderTwitch(current()));
+});
+setInterval(() => void validate(), 3600_000);
 
 // ---------- Profil ----------
 

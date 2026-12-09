@@ -146,7 +146,24 @@ export type TlAction =
       y: number;
       w: number;
       h: number;
-    } & SmokeOptions);
+    } & SmokeOptions)
+  | (Base & {
+      type: "kill";
+      /** feed = bandeau léger ; surcharge = charge, impact, annihilation. */
+      variant: "feed" | "surcharge";
+      shooter: string;
+      target: string;
+      cry: string;
+      /** Durée du timeout affichée (s). */
+      duration: number;
+    } & SoundFields);
+
+/** Durée de l'effet kill (ms de timeline). */
+export const KILL_MS = { feed: 4000, surcharge: 9000 };
+/** Impact du tir surchargé, après le début de l'action (ms de timeline). */
+export const KILL_IMPACT_MS = 3600;
+/** Au-delà, la voix du cri est coupée et l'impact part. */
+export const KILL_VOICE_MAX_MS = 15000;
 
 export interface Timeline {
   /** Durée hors pauses voix (ms). */
@@ -280,6 +297,21 @@ export function normalizeTimeline(raw: unknown): Timeline {
           opacity: Math.max(0, Math.min(1, num(a.opacity, SMOKE_DEFAULTS.opacity))),
           motion: typeof a.motion === "string" && a.motion in SMOKE_MOTIONS ? (a.motion as SmokeOptions["motion"]) : SMOKE_DEFAULTS.motion,
         };
+      if (a.type === "kill")
+        return {
+          ...base,
+          t: Math.max(0, base.t),
+          type: "kill",
+          variant: a.variant === "surcharge" ? "surcharge" : "feed",
+          shooter: typeof a.shooter === "string" ? a.shooter.slice(0, 120) : "{tireur}",
+          target: typeof a.target === "string" ? a.target.slice(0, 120) : "{cible}",
+          cry: typeof a.cry === "string" ? a.cry.slice(0, 80) : "{cri}",
+          duration: Math.max(1, Math.min(1209600, Math.round(num(a.duration, 5)))),
+          sound: str(a.sound, 40),
+          name: str(a.name, 80),
+          volume: Math.max(0, Math.min(1, num(a.volume, 1))),
+          wait: false,
+        };
       return null;
     })
     .filter((a): a is TlAction => !!a)
@@ -339,8 +371,13 @@ function clubFields(l: Record<string, unknown>): Partial<Layer> {
 function endOf(layers: Layer[], actions: TlAction[]) {
   let end = 0;
   for (const l of layers) for (const k of l.keys) end = Math.max(end, k.t);
-  for (const a of actions) end = Math.max(end, a.t);
+  for (const a of actions) end = Math.max(end, a.t + (a.type === "kill" ? KILL_MS[a.variant] : 0));
   return end;
+}
+
+/** Kill effect par défaut : textes remplis au lancement ({tireur}, {cible}, {cri}). */
+export function killAt(id: string, t: number, variant: "feed" | "surcharge"): TlAction {
+  return { id, t, type: "kill", variant, shooter: "{tireur}", target: "{cible}", cry: "{cri}", duration: 5, sound: "", name: "", volume: 1, wait: false };
 }
 
 /** Fumigène réglé par défaut. */

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { clampToHold, layerPlan, normalizeTimeline, publicTimeline, sample, stepsToTimeline, upsertKey, type Layer } from "./timeline.ts";
+import { KILL_IMPACT_MS, KILL_MS, KILL_VOICE_MAX_MS, clampToHold, killAt, layerPlan, normalizeTimeline, publicTimeline, sample, stepsToTimeline, upsertKey, type Layer } from "./timeline.ts";
 
 const layer = (keys: Layer["keys"]): Layer => ({ id: "a", name: "A", kind: "avatar", src: "cookie-sub", width: 100, keys });
 const k = (t: number, x: number, ease: Layer["keys"][number]["ease"] = "linear") => ({ t, x, y: 0, scale: 1, rot: 0, opacity: 1, ease });
@@ -165,4 +165,28 @@ test("publicTimeline retire obs et camera", () => {
   const pub = publicTimeline(tl);
   assert.deepEqual(pub.layers.map((l) => l.kind), ["avatar", "light"]);
   assert.equal(tl.layers.length, 4);
+});
+
+test("kill : normalisation avec valeurs par défaut", () => {
+  const tl = normalizeTimeline({ actions: [{ id: "k", t: -5, type: "kill", variant: "x" }] });
+  const a = tl.actions[0];
+  assert.ok(a.type === "kill");
+  assert.equal(a.t, 0);
+  assert.equal(a.variant, "feed");
+  assert.equal(a.shooter, "{tireur}");
+  assert.equal(a.target, "{cible}");
+  assert.equal(a.cry, "{cri}");
+  assert.equal(a.duration, 5);
+  assert.equal(a.sound, "");
+  assert.ok(tl.length >= KILL_MS.feed);
+});
+
+test("kill : surcharge, durée de la timeline, textes coupés, publique", () => {
+  const tl = normalizeTimeline({ actions: [{ id: "k", t: 0, type: "kill", variant: "surcharge", shooter: "x".repeat(300), cry: "c".repeat(300) }] });
+  const a = tl.actions[0];
+  assert.ok(a.type === "kill" && a.variant === "surcharge" && a.shooter.length === 120 && a.cry.length === 80);
+  assert.ok(tl.length >= 9000);
+  assert.equal(publicTimeline(tl).actions.length, 1);
+  assert.deepEqual(normalizeTimeline({ actions: [killAt("z", 100, "surcharge")] }).actions[0], killAt("z", 100, "surcharge"));
+  assert.ok(KILL_IMPACT_MS === 3600 && KILL_VOICE_MAX_MS === 15000 && KILL_MS.surcharge === 9000);
 });

@@ -7,8 +7,8 @@ import { ObsAnimator, type MotionClock } from "./obsMotion";
 import { workerTicker } from "./ticker";
 import { serverNow } from "../relog/serverTime";
 import { fillText, migrateProtocol, type Block, type Scene, type TextVars, type VarDef } from "./recipe";
-import { KILL_DEFAULTS, RecentChat, banOutcome, banPrecheck, banRequest, checkTarget, parseShot, type KillSettings } from "./kill";
-import { playNukeBoom } from "./boomSynth";
+import { KILL_DEFAULTS, RecentChat, banOutcome, banPrecheck, banRequest, checkTarget, parseShot, shotFromChat, type KillSettings } from "./kill";
+import { playNukeBoom, stopNukeBoom } from "./boomSynth";
 import { current, helix } from "../twitch/auth";
 import { runRecipe, type ActionBlock, type Runtime } from "./runner";
 import { setVarValue } from "./scenes";
@@ -68,6 +68,8 @@ export class ProtocolEngine {
   settings: EngineSettings = { banned: [], paused: false, volume: 1, kill: KILL_DEFAULTS };
   /** Qui a parlé récemment (cibles possibles du Tir). */
   private recent = new RecentChat();
+  /** Chaîne dont le chat est lu (la page la renseigne) : le Tir n'agit que si c'est le compte Twitch connecté. */
+  channel = "";
   private lastPrune = 0;
   private queue: Job[] = [];
   private running: Job | null = null;
@@ -195,7 +197,8 @@ export class ProtocolEngine {
     try {
       const r = await this.runJob(job, token);
       if (r === "stopped") this.log("info", `■ « ${job.protocol.name} » : recette arrêtée par le bloc Arrêter`);
-      if (token === this.runToken) this.log("done", `✓ ${job.protocol.name} terminé`);
+      if (r === "refused") this.log("skip", `✗ ${job.protocol.name} refusé (voir ci-dessus)`);
+      else if (token === this.runToken) this.log("done", `✓ ${job.protocol.name} terminé`);
     } catch (e) {
       this.log("error", `Erreur dans « ${job.protocol.name} » : ${(e as Error).message}`);
     } finally {
@@ -256,7 +259,7 @@ export class ProtocolEngine {
 
   /** Bloc Timeout. Sans message de chat (bouton Tester) : simulé, jamais d'appel Twitch. */
   private async runTimeout(b: Extract<Block, { type: "timeout" }>, reason: string, job: Job): Promise<Awaited<ReturnType<Runtime["timeout"]>>> {
-    const shot = parseShot(job.message);
+    const shot = job.chat ? shotFromChat(job.chat.text, (s) => this.clean(s, 80)) : parseShot(job.message);
     if (!job.chat) {
       const cible = shot.target || "Cible";
       this.log("info", `(test) timeout simulé : ${cible} ${b.duration} s`);
@@ -265,7 +268,7 @@ export class ProtocolEngine {
     const no = (text: string) => ({ ok: false as const, text: `✗ Tir de ${job.user} sur ${shot.target || "?"} refusé : ${text} · à rembourser` });
     const ck = checkTarget(job.chat.login, shot, this.recent, Date.now(), this.settings.kill);
     if (!ck.ok) return no(ck.text);
-    const pre = banPrecheck(current());
+    const pre = banPrecheck(current(), this.channel);
     if (!pre.ok) return no(pre.text);
     // Le motif est rempli avant de connaître la cible : {tireur} et {cible} sont posés ici.
     reason = reason.replaceAll("{tireur}", job.user).replaceAll("{cible}", ck.who.user);
@@ -303,9 +306,13 @@ export class ProtocolEngine {
   /** Ramène le timeout du tir à `duration` s (impact : 5 s ; annulation : 1 s = libérée). */
   private shotRelease(job: Job, duration: number) {
     const s = job.shot;
-    const pre = banPrecheck(current());
-    if (!s || s.done || !pre.ok) return;
+    if (!s || s.done) return;
     s.done = true;
+    const pre = banPrecheck(current());
+    if (!pre.ok) {
+      this.log("error", `Tir : timeout non ramené à ${duration} s (${pre.text}) — la cible reste au plus le temps du début.`);
+      return;
+    }
     this.ban(pre.id, s.userId, duration, s.reason).then((r) => {
       if (!r.ok) this.log("error", `Tir : timeout non ramené à ${duration} s (${r.text}) — la cible reste au plus le temps du début.`);
       else if (duration <= 1) this.log("info", "Tir : cible libérée.");
@@ -523,6 +530,7 @@ export class ProtocolEngine {
     this.running = null;
     speechSynthesis.cancel();
     stopAllSounds();
+    stopNukeBoom();
     remove(this.stageRef).catch(() => {});
     // Tout couper : tout revient à sa place, même les sources « garder ».
     this.animator.restore(true).catch(() => {});

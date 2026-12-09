@@ -73,6 +73,7 @@ setTimeout(loadVoices, 1500);
 
 let chat: ChatConnection | null = null;
 function connect(channel: string) {
+  engine.channel = channel.toLowerCase();
   chat?.close();
   chat = null;
   const pill = $("chat-pill");

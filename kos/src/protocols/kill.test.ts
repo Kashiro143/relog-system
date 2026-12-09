@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  parseShot, RecentChat, checkTarget, banPrecheck, banRequest, banOutcome,
+  parseShot, shotFromChat, RecentChat, checkTarget, banPrecheck, banRequest, banOutcome,
   KILL_DEFAULTS, DEFAULT_PROTECTED, REFUSAL_TEXT,
 } from "./kill.ts";
 
@@ -127,4 +127,19 @@ test("banOutcome", () => {
   assert.equal(banOutcome(409), "retry");
   assert.equal(banOutcome(400), "refused");
   assert.equal(banOutcome(429), "refused");
+});
+
+test("shotFromChat : liens retirés AVANT le filtre (pas de « lien » lu à voix haute)", () => {
+  const clean = (s: string) => s.replace(/https?:\/\/\S+/gi, "lien").replace(/zut/gi, "[DONNÉES CORROMPUES]");
+  const s = shotFromChat("@Bob regarde https://x.com zut", clean);
+  assert.equal(s.target, "bob");
+  assert.equal(s.cry, "regarde [DONNÉES CORROMPUES]");
+});
+
+test("banPrecheck : le chat lu doit être la chaîne connectée", () => {
+  const sess = { userId: "1", login: "kashiro143", scopes: ["moderator:manage:banned_users"] };
+  assert.ok(banPrecheck(sess, "kashiro143").ok);
+  assert.ok(banPrecheck(sess, "KASHIRO143").ok);
+  const r = banPrecheck({ ...sess, login: "compte_test" }, "kashiro143");
+  assert.ok(!r.ok && r.reason === "chaine" && r.text === REFUSAL_TEXT.chaine);
 });

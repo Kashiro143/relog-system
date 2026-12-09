@@ -2,6 +2,8 @@
 // aucun fichier, donc aucun son sous droits dans le dépôt.
 
 let ac: AudioContext | null = null;
+/** Sorties des explosions en cours (coupées par « Tout couper »). */
+let playing: GainNode[] = [];
 
 function ctx() {
   ac ??= new AudioContext();
@@ -143,6 +145,9 @@ export function playNukeBoom(volume: number): void {
   if (typeof AudioContext === "undefined" || volume <= 0) return;
   const a = ctx();
   const out = master(a, Math.min(1, volume));
+  playing.push(out);
+  const t = setTimeout(() => (playing = playing.filter((g) => g !== out)), 12000) as unknown as { unref?: () => void };
+  t.unref?.();
   const rv = verb(a, 5);
   const wet = a.createGain();
   wet.gain.value = 0.6;
@@ -157,4 +162,14 @@ export function playNukeBoom(volume: number): void {
   rumble(a, T, out, 1.1, 7);
   crackles(a, T, bus, 60, 3.5, 0.5);
   sub(a, T + 0.9, out, 45, 28, 2.5, 0.6, 2);
+}
+
+/** Coupe net toutes les explosions en cours. */
+export function stopNukeBoom(): void {
+  for (const g of playing) {
+    try {
+      g.disconnect();
+    } catch {}
+  }
+  playing = [];
 }

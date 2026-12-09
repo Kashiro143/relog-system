@@ -17,6 +17,12 @@ export function parseShot(message: string): Shot {
   return { target, cry };
 }
 
+/** Message brut du chat → tir. Les liens sont retirés AVANT le filtre de mots (qui écrirait « lien »). */
+export function shotFromChat(raw: string, clean: (s: string) => string): Shot {
+  const s = parseShot(raw);
+  return { target: s.target, cry: clean(s.cry).slice(0, CRY_MAX).trim() };
+}
+
 export interface Seen { login: string; userId: string; user: string; broadcaster: boolean; moderator: boolean; vip: boolean; at: number }
 type Note = Omit<Seen, "at">;
 
@@ -69,7 +75,7 @@ export const DEFAULT_PROTECTED: string[] = [
 export interface KillSettings { windowMin: number; protected: string[] }
 export const KILL_DEFAULTS: KillSettings = { windowMin: 10, protected: DEFAULT_PROTECTED };
 
-export type Refusal = "vide" | "soi-meme" | "absent" | "protege" | "connexion" | "scope" | "twitch";
+export type Refusal = "vide" | "soi-meme" | "absent" | "protege" | "connexion" | "scope" | "chaine" | "twitch";
 
 export const REFUSAL_TEXT: Record<Refusal, string> = {
   vide: "aucune cible écrite",
@@ -78,6 +84,7 @@ export const REFUSAL_TEXT: Record<Refusal, string> = {
   protege: "cible protégée (modo, VIP, chaîne ou bot)",
   connexion: "Twitch n'est pas connecté dans Mon compte",
   scope: "Reconnecte Twitch dans Mon compte pour autoriser les timeouts",
+  chaine: "le chat lu n'est pas la chaîne connectée à Twitch dans Mon compte",
   twitch: "Twitch a refusé le timeout",
 };
 
@@ -99,11 +106,15 @@ export function checkTarget(
 
 export const BAN_SCOPE = "moderator:manage:banned_users";
 
+/** channel : chaîne dont on lit le chat ; la cible est mise en timeout chez le compte connecté, il doit donc s'agir du même. */
 export function banPrecheck(
-  session: { userId: string; scopes: string[] } | null,
-): { ok: true; id: string } | { ok: false; reason: "connexion" | "scope"; text: string } {
+  session: { userId: string; login?: string; scopes: string[] } | null,
+  channel?: string,
+): { ok: true; id: string } | { ok: false; reason: "connexion" | "scope" | "chaine"; text: string } {
   if (!session?.userId) return { ok: false, reason: "connexion", text: REFUSAL_TEXT.connexion };
   if (!session.scopes?.includes(BAN_SCOPE)) return { ok: false, reason: "scope", text: REFUSAL_TEXT.scope };
+  if (channel !== undefined && (session.login ?? "").toLowerCase() !== channel.toLowerCase())
+    return { ok: false, reason: "chaine", text: REFUSAL_TEXT.chaine };
   return { ok: true, id: session.userId };
 }
 

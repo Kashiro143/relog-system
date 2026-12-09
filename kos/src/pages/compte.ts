@@ -4,7 +4,7 @@ import { db } from "../firebase";
 import { requireMember, blockPage, signOut } from "../auth";
 import { watchActors } from "../registry";
 import { THEMES, onPrefs, savePrefs, type Prefs } from "../prefs";
-import { current, finishLogin, logout as logoutTwitch, onTwitchChange, startLogin, validate, type LoginResult, type TwitchSession } from "../twitch/auth";
+import { current, finishLogin, missingTwitchScopes, logout as logoutTwitch, onTwitchChange, startLogin, validate, type LoginResult, type TwitchSession } from "../twitch/auth";
 
 const member = await requireMember();
 const me = member.actorId;
@@ -52,7 +52,10 @@ const TW_TYPES: Record<string, string> = { partner: "partenaire", affiliate: "af
 function renderTwitch(s: TwitchSession | null) {
   const state = $("tw-state");
   const warn = $("tw-warn");
-  $("tw-login").hidden = !!s;
+  const missing = missingTwitchScopes(s);
+  const login = $<HTMLButtonElement>("tw-login");
+  login.hidden = !!s && !missing.length;
+  login.textContent = s ? "Reconnecter Twitch" : "Se connecter à Twitch";
   $("tw-logout").hidden = !s;
   if (!s) {
     state.textContent = "Non connecté·e";
@@ -60,6 +63,11 @@ function renderTwitch(s: TwitchSession | null) {
     return;
   }
   state.replaceChildren("Connecté·e à ", Object.assign(document.createElement("b"), { textContent: s.login }), TW_TYPES[s.type] ? ` (${TW_TYPES[s.type]})` : "");
+  if (missing.length) {
+    warn.hidden = false;
+    warn.textContent = "Reconnexion nécessaire : K-OS demande de nouveaux droits Twitch. Clique sur « Reconnecter Twitch » et accepte.";
+    return;
+  }
   warn.hidden = !!TW_TYPES[s.type];
   warn.textContent = "Cette chaîne n'est ni affiliée ni partenaire : Twitch n'y permet pas les récompenses de points de chaîne.";
 }

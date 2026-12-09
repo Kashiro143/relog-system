@@ -8,13 +8,14 @@
 // Le jeton de renouvellement d'un client public ne sert qu'une fois : le renouvellement passe
 // par un verrou partagé entre onglets, et relit le stockage une fois le verrou obtenu.
 
-import { authorizeUrl, needsRefresh, parseReturn, parseStored, pkceChallenge, randomString, type Stored } from "./oauth";
+import { authorizeUrl, missingScopes, needsRefresh, parseReturn, parseStored, pkceChallenge, randomString, type Stored } from "./oauth";
 
 export type { Stored as TwitchSession } from "./oauth";
 
 /** Identifiant public de l'application Twitch « K-OS » (dev.twitch.tv). */
 export const TWITCH_CLIENT_ID = "6q929pnf9qimi9tq8f95eg83aem9p5";
-export const TWITCH_SCOPES = ["channel:manage:redemptions"];
+/** Droits demandés. En ajouter un oblige le streamer à se reconnecter (voir missingTwitchScopes). */
+export const TWITCH_SCOPES = ["channel:manage:redemptions", "moderator:manage:banned_users"];
 
 const STORE = "kos.twitch";
 const FLOW = "kos.twitch.flow";
@@ -28,6 +29,11 @@ const listeners = new Set<(s: Stored | null) => void>();
 
 export function current(): Stored | null {
   return parseStored(localStorage.getItem(STORE));
+}
+
+/** Droits de TWITCH_SCOPES absents de la session enregistrée (vide si tout va bien ou si non connecté). */
+export function missingTwitchScopes(s: Stored | null = current()): string[] {
+  return s ? missingScopes(s.scopes, TWITCH_SCOPES) : [];
 }
 
 function save(s: Stored | null) {

@@ -88,3 +88,8 @@ export function parseStored(raw: string | null): Stored | null {
     scopes: o.scopes as string[],
   };
 }
+
+/** Droits demandés par K-OS que la session enregistrée n'a pas encore (il faut se reconnecter). */
+export function missingScopes(have: string[], want: string[]): string[] {
+  return want.filter((s) => !have.includes(s));
+}

@@ -828,6 +828,83 @@
           "flip": {
             ".validate": "newData.isBoolean()"
           },
+          "tempo": {
+            ".validate": "newData.hasChildren(['bpm', 'anchor'])",
+            "bpm": {
+              ".validate": "newData.isNumber() && newData.val() >= 40 && newData.val() <= 240"
+            },
+            "anchor": {
+              ".validate": "newData.isNumber() && newData.val() <= now"
+            },
+            "$other": {
+              ".validate": false
+            }
+          },
+          "$other": {
+            ".validate": false
+          }
+        }
+      },
+      "mode": {
+        "$actor": {
+          ".read": true,
+          ".write": "(auth != null && auth.token.email_verified == true && root.child('auth/invites').child(auth.token.email.toLowerCase().replace('.', ',')).child('actorId').val() == $actor)",
+          ".validate": "newData.hasChildren(['seq', 'on', 'ts'])",
+          "seq": {
+            ".validate": "newData.isNumber()"
+          },
+          "on": {
+            ".validate": "newData.isBoolean()"
+          },
+          "ts": {
+            ".validate": "newData.isNumber() && newData.val() <= now"
+          },
+          "name": {
+            ".validate": "newData.isString() && newData.val().length <= 60"
+          },
+          "tl": {
+            ".validate": "newData.hasChildren()"
+          },
+          "tempo": {
+            ".validate": "newData.hasChildren(['bpm', 'anchor'])",
+            "bpm": {
+              ".validate": "newData.isNumber() && newData.val() >= 40 && newData.val() <= 240"
+            },
+            "anchor": {
+              ".validate": "newData.isNumber() && newData.val() <= now"
+            },
+            "$other": {
+              ".validate": false
+            }
+          },
+          "$other": {
+            ".validate": false
+          }
+        }
+      },
+      "rain": {
+        "$actor": {
+          ".read": true,
+          ".write": "(auth != null && auth.token.email_verified == true && root.child('auth/invites').child(auth.token.email.toLowerCase().replace('.', ',')).child('actorId').val() == $actor)",
+          ".validate": "newData.hasChildren(['seq', 'ts', 'emote', 'count', 'durationMs', 'size'])",
+          "seq": {
+            ".validate": "newData.isNumber()"
+          },
+          "ts": {
+            ".validate": "newData.isNumber() && newData.val() <= now"
+          },
+          "emote": {
+            ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40"
+          },
+          "count": {
+            ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 150"
+          },
+          "durationMs": {
+            ".validate": "newData.isNumber() && newData.val() >= 1000 && newData.val() <= 15000"
+          },
+          "size": {
+            ".validate": "newData.isNumber() && newData.val() >= 0.5 && newData.val() <= 3"
+          },
           "$other": {
             ".validate": false
           }

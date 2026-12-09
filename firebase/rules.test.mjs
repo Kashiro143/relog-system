@@ -1053,3 +1053,43 @@ describe("Instances viewer", () => {
     await assertSucceeds(r.ref(`${I}/banned/v1`).set(true));
   });
 });
+
+describe("mode, pluie et tempo (Protocoles tranche 4)", () => {
+  const TS = { ".sv": "timestamp" };
+  const tl = { length: 4000, layers: [{ id: "l0", kind: "crowd", width: 1600, keys: [{ t: 0, x: 960, y: 780, scale: 1, rot: 0, opacity: 1, ease: "linear" }] }], actions: [] };
+
+  test("le mode : écrit par le membre, lu par tous, tempo jamais dans le futur", async () => {
+    const db = as("r", REINDAL);
+    await assertSucceeds(db.ref("relog/mode/Reindal").set({ seq: 1, on: true, ts: TS, name: "Club", tl, tempo: { bpm: 124, anchor: TS } }));
+    await assertSucceeds(db.ref("relog/mode/Reindal").set({ seq: 2, on: false, ts: TS }));
+    await assertFails(db.ref("relog/mode/Reindal").set({ seq: 3, on: "oui", ts: TS }));
+    await assertFails(db.ref("relog/mode/Reindal").set({ seq: 3, on: true, ts: TS, extra: 1 }));
+    await assertFails(db.ref("relog/mode/Reindal").set({ seq: 3, on: true, ts: TS, tempo: { bpm: 124, anchor: Date.now() + 60000 } }));
+    await assertFails(db.ref("relog/mode/Reindal").set({ seq: 3, on: true, ts: TS, tempo: { bpm: 500, anchor: TS } }));
+    await assertFails(db.ref("relog/mode/Reindal").set({ seq: 3, on: true, ts: TS, name: "x".repeat(61) }));
+    await assertFails(as("t", STRANGER).ref("relog/mode/Reindal").set({ seq: 1, on: false, ts: TS }));
+    await assertFails(anon().ref("relog/mode/Reindal").set({ seq: 1, on: false, ts: TS }));
+    await assertSucceeds(anon().ref("relog/mode/Reindal").get());
+  });
+
+  test("tempo dans la scène de la file", async () => {
+    const db = as("r", REINDAL);
+    await assertSucceeds(db.ref("relog/stage/Reindal").set({ seq: 1, phase: "timeline", ts: TS, tl, seg: { from: 0, at: TS }, hold: false }));
+    await assertSucceeds(db.ref("relog/stage/Reindal").update({ tempo: { bpm: 128, anchor: TS } }));
+    await assertFails(db.ref("relog/stage/Reindal").update({ tempo: { bpm: 128 } }));
+    await assertFails(db.ref("relog/stage/Reindal").update({ tempo: { bpm: 128, anchor: TS, x: 1 } }));
+  });
+
+  test("la pluie d'emotes : bornes", async () => {
+    const db = as("r", REINDAL);
+    const rain = { seq: 1, ts: TS, emote: "25", count: 30, durationMs: 4000, size: 1 };
+    await assertSucceeds(db.ref("relog/rain/Reindal").set(rain));
+    await assertSucceeds(anon().ref("relog/rain/Reindal").get());
+    await assertFails(db.ref("relog/rain/Reindal").set({ ...rain, count: 200 }));
+    await assertFails(db.ref("relog/rain/Reindal").set({ ...rain, size: 4 }));
+    await assertFails(db.ref("relog/rain/Reindal").set({ ...rain, durationMs: 500 }));
+    await assertFails(db.ref("relog/rain/Reindal").set({ ...rain, emote: "" }));
+    await assertFails(db.ref("relog/rain/Reindal").set({ ...rain, autre: true }));
+    await assertFails(as("t", STRANGER).ref("relog/rain/Reindal").set(rain));
+  });
+});

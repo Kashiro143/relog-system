@@ -6,7 +6,8 @@ import { clampToHold, normalizeTimeline, publicTimeline, type Timeline, type TlA
 import { ObsAnimator, type MotionClock } from "./obsMotion";
 import { workerTicker } from "./ticker";
 import { serverNow } from "../relog/serverTime";
-import { fillText, migrateProtocol, type Scene, type VarDef } from "./recipe";
+import { fillText, migrateProtocol, type Block, type Scene, type VarDef } from "./recipe";
+import { parseShot } from "./kill";
 import { runRecipe, type ActionBlock, type Runtime } from "./runner";
 import { setVarValue } from "./scenes";
 import type { ObsClient } from "../obs/obsClient";
@@ -218,11 +219,20 @@ export class ProtocolEngine {
       rng: () => Math.random(),
       log: (kind, text) => this.log(kind, text),
       yieldNow: () => sleep(0),
+      timeout: (b, reason) => this.runTimeout(b, reason, job),
     };
     const r = await runRecipe(recipe, rt);
     this.flushVars();
     if (background) await background;
     return r;
+  }
+
+  /** Bloc Timeout. Sans message de chat (bouton Tester) : simulé, jamais d'appel Twitch. */
+  private async runTimeout(b: Extract<Block, { type: "timeout" }>, _reason: string, job: Job): Promise<Awaited<ReturnType<Runtime["timeout"]>>> {
+    const shot = parseShot(job.message);
+    const cible = shot.target || "Cible";
+    this.log("info", `(test) timeout simulé : ${cible} ${b.duration} s`);
+    return { ok: true, shot: { cible, tireur: job.user, cri: shot.cry } };
   }
 
   /** Variables changées par les recettes : écrites ensemble (une boucle ne fait pas 10 000 écritures). */

@@ -5,7 +5,7 @@ import { MAX_BLOCKS, type Block } from "./recipe.ts";
 
 type FakeRt = Runtime & { calls: string[]; logs: string[]; cancel(): void };
 
-function makeRt(o: { user?: string; message?: string; vars?: Record<string, number | string>; rng?: () => number; missing?: string[] }): FakeRt {
+function makeRt(o: { user?: string; message?: string; vars?: Record<string, number | string>; rng?: () => number; missing?: string[]; timeout?: "ok" | "fail"; shot?: { cible: string; tireur: string; cri: string } }): FakeRt {
   let t = 0;
   let stop = false;
   const rt: FakeRt = {
@@ -31,6 +31,10 @@ function makeRt(o: { user?: string; message?: string; vars?: Record<string, numb
     now: () => t,
     rng: o.rng ?? (() => 0),
     log: (_k, text) => rt.logs.push(text),
+    timeout: async (b) => {
+      rt.calls.push(`timeout ${b.duration}`);
+      return o.timeout === "fail" ? { ok: false, text: "refusé : absent" } : { ok: true, shot: o.shot ?? { cible: "Cible", tireur: rt.user, cri: "" } };
+    },
   };
   return rt;
 }
@@ -140,4 +144,30 @@ test("nombre trop grand : la variable garde son ancienne valeur", async () => {
   assert.equal(rt.vars.x, 1e308);
   assert.ok(rt.logs.some((l) => l.includes("trop grand")), rt.logs.join(" | "));
   assert.equal(rt.vars.y, 5);
+});
+
+const tmo = (onFail: Block[] = []): Block => ({ type: "timeout", duration: 5, impact: 0, reason: "Tir de {tireur}", onFail });
+const speak = (text: string): Block => ({ type: "speak", text, voice: "v", rate: 1, pitch: 1, caption: false });
+
+test("timeout ok : les blocs suivants voient {tireur} et {cible}", async () => {
+  const rt = makeRt({ timeout: "ok", shot: { cible: "B", tireur: "A", cri: "" } });
+  const r = await runRecipe([tmo(), speak("{tireur} vise {cible}")], rt);
+  assert.deepEqual(rt.calls, ["timeout 5", "act speak A vise B"]);
+  assert.equal(r, "done");
+  assert.deepEqual(rt.shot, { cible: "B", tireur: "A", cri: "" });
+});
+
+test("timeout refusé : onFail, puis arrêt", async () => {
+  const rt = makeRt({ timeout: "fail" });
+  const r = await runRecipe([tmo([speak("raté {user}")]), speak("jamais")], rt);
+  assert.deepEqual(rt.calls, ["timeout 5", "act speak raté Test"]);
+  assert.equal(r, "refused");
+  assert.ok(rt.logs.some((l) => l.includes("refusé : absent")));
+});
+
+test("timeout refusé dans un repeat : arrêt au premier passage", async () => {
+  const rt = makeRt({ timeout: "fail" });
+  const r = await runRecipe([{ type: "repeat", times: "2", blocks: [tmo()] }], rt);
+  assert.deepEqual(rt.calls, ["timeout 5"]);
+  assert.equal(r, "refused");
 });

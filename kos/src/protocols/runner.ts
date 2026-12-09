@@ -24,18 +24,24 @@ export interface Runtime {
   log(kind: "info" | "error", text: string): void;
   /** Rend la main au navigateur (appelé tous les YIELD_EVERY blocs). */
   yieldNow?(): Promise<void>;
+  /** Timeout Twitch (bloc « timeout ») ; reason est déjà rempli. */
+  timeout(b: Extract<Block, { type: "timeout" }>, reason: string): Promise<{ ok: true; shot: Shot } | { ok: false; text: string }>;
+  /** Écrit par le runner après un timeout réussi : {cible}, {tireur}, {cri}. */
+  shot?: Shot;
 }
+
+export type Shot = NonNullable<TextVars["shot"]>;
 
 /** Une boucle de blocs instantanés ne doit pas geler la page. */
 export const YIELD_EVERY = 50;
 
-export type RunResult = "done" | "stopped" | "cancelled" | "limit";
+export type RunResult = "done" | "stopped" | "cancelled" | "limit" | "refused";
 
 export async function runRecipe(blocks: Block[], rt: Runtime): Promise<RunResult> {
   let count = 0;
   let sceneMs = 0;
   const start = rt.now();
-  const tv = (): TextVars => ({ user: rt.user, message: rt.message, vars: rt.vars, rng: () => rt.rng() });
+  const tv = (): TextVars => ({ user: rt.user, message: rt.message, vars: rt.vars, rng: () => rt.rng(), ...(rt.shot ? { shot: rt.shot } : {}) });
 
   const setVar = (name: string, value: number | string) => {
     if (typeof value === "number" && !Number.isFinite(value)) {
@@ -128,6 +134,16 @@ export async function runRecipe(blocks: Block[], rt: Runtime): Promise<RunResult
           if (r) return r;
         }
         return null;
+      }
+      case "timeout": {
+        const r = await rt.timeout(b, fillText(b.reason, tv()));
+        if (r.ok) {
+          rt.shot = r.shot;
+          return rt.cancelled() ? "cancelled" : null;
+        }
+        rt.log("info", r.text);
+        const f = await runList(b.onFail);
+        return f && f !== "stopped" ? f : "refused";
       }
       case "stop":
         return "stopped";

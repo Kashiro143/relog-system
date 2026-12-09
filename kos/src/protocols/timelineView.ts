@@ -17,6 +17,8 @@ export interface LiveState {
   fx?: boolean;
   /** Temps réel depuis le début de la scène (mouvements en boucle) ; défaut = t. */
   realMs?: number;
+  /** Tempo des mouvements en boucle (musique) ; défaut = BPM de la scène. */
+  bpm?: number;
 }
 
 const STYLE = `
@@ -255,7 +257,7 @@ export class TimelineView {
 
   render(t: number, live: LiveState) {
     const real = live.realMs ?? t;
-    const bpm = this.tl.bpm ?? DEFAULT_BPM;
+    const bpm = live.bpm ?? this.tl.bpm ?? DEFAULT_BPM;
     for (const l of this.tl.layers) {
       const el = this.els.get(l.id);
       if (!el) continue;
@@ -294,8 +296,10 @@ export class TimelineView {
       }
     }
     if (live.fx && this.lastT >= 0) {
+      // Mode en boucle : le temps repart à 0, les fumigènes du début rejouent.
+      const from = t < this.lastT ? -1 : this.lastT;
       for (const a of this.tl.actions) {
-        if (a.type === "smoke" && a.t > this.lastT && a.t <= t) this.puff(a);
+        if (a.type === "smoke" && a.t > from && a.t <= t) this.puff(a);
       }
     }
     if (this.plan === "all" || live.fx) this.kill.render(this.tl.actions, t, real, live.talking);

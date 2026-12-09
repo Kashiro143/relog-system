@@ -4,6 +4,8 @@ import { watchMuted } from "../relog/overlayControl";
 import { mountGifDisplay } from "../relog/gifDisplay";
 import { mountRoomDisplay } from "../relog/roomDisplay";
 import { mountStage } from "../relog/stage";
+import { mountModeDisplay } from "../relog/modeDisplay";
+import { mountRainDisplay } from "../relog/rainDisplay";
 import { mountKnetDisplay } from "../knet/knetDisplay";
 import { mountConsoleDisplay } from "../console/consoleDisplay";
 import { mountDirectivesDisplay } from "../directives/directivesDisplay";
@@ -30,12 +32,15 @@ const kernel = new Kernel("overlay", { container, modules: withModule, presence:
 if (kernel.actorId) mountOverlayStyle(kernel.actorId);
 
 if (kernel.actorId && plan) {
+  mountModeDisplay(document.getElementById("mode-layer")!, kernel.actorId, { plan });
   mountStage(document.getElementById("stage-layer")!, kernel.actorId, { plan });
 } else if (kernel.actorId) {
   const collective = document.getElementById("collective-layer")!;
   const roomDisplay = mountRoomDisplay(document.getElementById("room-layer")!, document.getElementById("video-layer")!, kernel.actorId, { screen: params.get("preview") !== "1" });
   mountTerminalDisplay(document.getElementById("signal-layer")!, kernel.actorId);
+  mountModeDisplay(document.getElementById("mode-layer")!, kernel.actorId, {});
   mountStage(document.getElementById("stage-layer")!, kernel.actorId);
+  mountRainDisplay(document.getElementById("rain-layer")!, kernel.actorId);
   mountKnetDisplay(document.getElementById("knet-layer")!, kernel.actorId);
   mountConsoleDisplay(document.getElementById("console-layer")!, kernel.actorId);
   const gifs = mountGifDisplay(document.getElementById("gif-layer")!, kernel.actorId);

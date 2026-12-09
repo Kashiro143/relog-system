@@ -5,6 +5,8 @@ import { smokeLayer } from "../protocols/smoke";
 import { clampToHold, normalizeTimeline, type StagePlan, type Timeline } from "../protocols/timeline";
 import { TimelineView } from "../protocols/timelineView";
 import { serverNow } from "./serverTime";
+import { grooveClock, type Tempo } from "../protocols/beats";
+import { DEFAULT_BPM } from "../protocols/timeline";
 import { mediaUrl } from "../protocols/media";
 
 // Scène des protocoles sur l'overlay (1920 × 1080) : l'avatar entre dans un
@@ -25,6 +27,8 @@ interface StageState {
   ts?: number;
   /** Heure serveur du début de la scène (mouvements en boucle). */
   t0?: number;
+  /** Tempo de la musique (scène en rythme « musique »). */
+  tempo?: Tempo;
   avatar?: string;
   x?: number;
   y?: number;
@@ -180,8 +184,8 @@ export function mountStage(root: HTMLElement, actorId: string, opts: { plan?: St
     if (!s || !tl) return;
     const seg = s.seg ?? { from: 0, at: serverNow() };
     const t = clampToHold(tl, seg.from, seg.from + Math.max(0, serverNow() - seg.at), !!s.hold);
-    const realMs = Math.max(0, serverNow() - (s.t0 ?? s.ts ?? seg.at));
-    view.render(t, { talking: !!s.hold, caption: screen && s.hold && s.caption ? { who: s.who ?? "", text: s.text ?? "" } : null, fx: screen, realMs });
+    const g = grooveClock(s.t0 ?? s.ts ?? seg.at, tl.bpm ?? DEFAULT_BPM, tl.rhythm === "music" ? s.tempo : null, serverNow());
+    view.render(t, { talking: !!s.hold, caption: screen && s.hold && s.caption ? { who: s.who ?? "", text: s.text ?? "" } : null, fx: screen, realMs: Math.max(0, g.realMs), bpm: g.bpm });
     raf = requestAnimationFrame(frame);
   };
 

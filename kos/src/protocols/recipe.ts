@@ -32,6 +32,7 @@ export type Block =
   | { type: "if"; match: "all" | "any"; conds: Cond[]; then: Block[]; else: Block[] }
   | { type: "random"; branches: { weight: number; blocks: Block[] }[] }
   | { type: "repeat"; times: string; blocks: Block[] }
+  | { type: "timeout"; duration: number; impact: number; reason: string; onFail: Block[] }
   | { type: "stop" };
 
 /** Une mise en scène du studio, rangée dans la bibliothèque. */
@@ -53,7 +54,12 @@ export interface TextVars {
   message: string;
   vars: Record<string, number | string>;
   rng?: () => number;
+  /** Renseigné après un bloc Timeout réussi : {cible}, {tireur}, {cri}. */
+  shot?: { cible: string; tireur: string; cri: string };
 }
+
+/** Durée maximale d'un timeout Twitch (14 jours). */
+export const TIMEOUT_MAX_S = 1209600;
 
 export const MAX_DEPTH = 5;
 export const MAX_REPEAT = 100;
@@ -73,6 +79,7 @@ export const BLOCK_LABELS: Record<Block["type"], string> = {
   if: "Si… sinon",
   random: "Au hasard",
   repeat: "Répéter",
+  timeout: "Twitch : timeout (tir)",
   stop: "Arrêter",
 };
 
@@ -104,6 +111,8 @@ export function newBlock(type: Block["type"]): Block {
       return { type, branches: [{ weight: 1, blocks: [] }, { weight: 1, blocks: [] }] };
     case "repeat":
       return { type, times: "2", blocks: [] };
+    case "timeout":
+      return { type, duration: 5, impact: 0, reason: "Tir K-OS de {tireur}", onFail: [] };
     case "stop":
       return { type };
   }
@@ -140,6 +149,11 @@ export function normalizeRecipe(raw: unknown, depth = 1): Block[] {
       case "repeat":
         b = { type, times: str(item.times, "2"), blocks: sub(item.blocks) };
         break;
+      case "timeout": {
+        const secs = (v: unknown, d: number, min: number) => Math.min(TIMEOUT_MAX_S, Math.max(min, Math.round(num(v, d))));
+        b = { type, duration: secs(item.duration, 5, 1), impact: secs(item.impact, 0, 0), reason: str(item.reason, "Tir K-OS de {tireur}").slice(0, 500), onFail: sub(item.onFail) };
+        break;
+      }
       default:
         b = { type };
         for (const [k, def] of Object.entries(d)) {
@@ -184,11 +198,12 @@ export function clampNum(text: string, min: number, max: number, fallback: numbe
   return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : fallback;
 }
 
-/** Remplit un texte à trous : {pseudo}, {user}, {message}, {var:nom}, {hasard:a-b}. */
+/** Remplit un texte à trous : {pseudo}, {user}, {message}, {var:nom}, {hasard:a-b}, {cible}, {tireur}, {cri}. Un seul passage. */
 export function fillText(tpl: string, v: TextVars): string {
-  return tpl.replace(/\{(pseudo|user|message|var:([a-z0-9_]+)|hasard:(-?\d+)-(-?\d+))\}/g, (whole, key: string, name?: string, a?: string, b?: string) => {
+  return tpl.replace(/\{(pseudo|user|message|cible|tireur|cri|var:([a-z0-9_]+)|hasard:(-?\d+)-(-?\d+))\}/g, (whole, key: string, name?: string, a?: string, b?: string) => {
     if (key === "pseudo" || key === "user") return v.user;
     if (key === "message") return v.message;
+    if (key === "cible" || key === "tireur" || key === "cri") return v.shot ? v.shot[key] : whole;
     if (name !== undefined) return Object.hasOwn(v.vars, name) ? String(v.vars[name]) : whole;
     let lo = Number(a);
     let hi = Number(b);
@@ -273,6 +288,8 @@ export function blockSummary(b: Block, sceneName: (id: string) => string | null)
       return `Au hasard (${b.branches.map((br) => br.weight).join(" / ")})`;
     case "repeat":
       return `Répéter ${pretty(b.times)} fois`;
+    case "timeout":
+      return `Timeout ${b.duration} s${b.impact > 0 ? ` · impact ${b.impact} s` : ""}`;
     default:
       return BLOCK_LABELS[b.type];
   }
@@ -287,6 +304,7 @@ export function sceneIdsUsed(blocks: Block[]): string[] {
       else if (b.type === "if") (walk(b.then), walk(b.else));
       else if (b.type === "random") b.branches.forEach((br) => walk(br.blocks));
       else if (b.type === "repeat") walk(b.blocks);
+      else if (b.type === "timeout") walk(b.onFail);
     }
   };
   walk(blocks);

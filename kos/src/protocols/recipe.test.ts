@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { clampNum, cleanVarName, evalCond, evalConds, fillText, migrateProtocol, normalizeRecipe, pickBranch, sceneIdsUsed, type Block } from "./recipe.ts";
+import { BLOCK_LABELS, blockSummary, clampNum, newBlock, cleanVarName, evalCond, evalConds, fillText, migrateProtocol, normalizeRecipe, pickBranch, sceneIdsUsed, type Block } from "./recipe.ts";
 import { cookieTtsProtocol } from "./model.ts";
 import { stepsToTimeline } from "./timeline.ts";
 
@@ -89,4 +89,35 @@ test("clampNum : 0 est une valeur valide, texte vide = valeur par défaut", () =
   assert.equal(clampNum("abc", 0, 2, 1), 1);
   assert.equal(clampNum("5", 0, 2, 1), 2);
   assert.equal(clampNum("0.2", 0.5, 2, 1), 0.5);
+});
+
+test("timeout : normalisation (bornes entières, onFail imbriqué)", () => {
+  assert.deepEqual(normalizeRecipe([{ type: "timeout", duration: 0, impact: -3, reason: 7, onFail: { a: { type: "stop" } } }]), [
+    { type: "timeout", duration: 1, impact: 0, reason: "7", onFail: [{ type: "stop" }] },
+  ]);
+  const [b] = normalizeRecipe([{ type: "timeout", duration: 9e9, impact: 9e9, reason: "r", onFail: [] }]);
+  assert.ok(b.type === "timeout" && b.duration === 1209600 && b.impact === 1209600);
+  const [c] = normalizeRecipe([{ type: "timeout", duration: 5.6 }]);
+  assert.ok(c.type === "timeout" && c.duration === 6 && c.reason === "Tir K-OS de {tireur}" && c.impact === 0);
+});
+
+test("timeout : newBlock et libellé", () => {
+  assert.deepEqual(newBlock("timeout"), { type: "timeout", duration: 5, impact: 0, reason: "Tir K-OS de {tireur}", onFail: [] });
+  assert.equal(BLOCK_LABELS.timeout, "Twitch : timeout (tir)");
+});
+
+test("fillText : {cible} {tireur} {cri} sans second remplissage", () => {
+  const v = { user: "A", message: "", vars: { x: 9 }, shot: { cible: "B", tireur: "A", cri: "{message} {var:x}" } };
+  assert.equal(fillText("{tireur} > {cible} : {cri}", v), "A > B : {message} {var:x}");
+  assert.equal(fillText("{cible}", { user: "A", message: "", vars: {} }), "{cible}");
+});
+
+test("sceneIdsUsed parcourt onFail du timeout", () => {
+  const ids = sceneIdsUsed([{ type: "timeout", duration: 5, impact: 0, reason: "", onFail: [{ type: "scene", scene: "s1", wait: true }] }]);
+  assert.ok(ids.includes("s1"));
+});
+
+test("blockSummary du timeout", () => {
+  assert.equal(blockSummary({ type: "timeout", duration: 30, impact: 5, reason: "", onFail: [] }, () => null), "Timeout 30 s · impact 5 s");
+  assert.equal(blockSummary({ type: "timeout", duration: 5, impact: 0, reason: "", onFail: [] }, () => null), "Timeout 5 s");
 });

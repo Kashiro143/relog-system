@@ -55,7 +55,7 @@ const OPS: [CondOp, string][] = [
   ["has", "contient"],
 ];
 const LOGIC = new Set(["if", "random", "repeat", "stop", "var"]);
-const CONTAINERS = new Set(["if", "random", "repeat"]);
+const CONTAINERS = new Set(["if", "random", "repeat", "timeout"]);
 let dlSeq = 0;
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", text = ""): HTMLElementTagNameMap[K] {
@@ -264,6 +264,27 @@ export function mountRecipe(box: HTMLElement, blocks: Block[], ctx: RecipeContex
         fields.append(labelled("Nombre de fois (100 max)", n));
         break;
       }
+      case "timeout": {
+        const secs = (value: number, min: number, onSet: (v: number) => void) => {
+          const n = el("input");
+          n.type = "number";
+          n.min = String(min);
+          n.max = "1209600";
+          n.step = "1";
+          n.value = String(value);
+          n.style.width = "90px";
+          n.addEventListener("input", () => (onSet(Math.min(1209600, Math.max(min, Math.round(Number(n.value) || min)))), upd()));
+          return n;
+        };
+        const [reason] = textInput(b.reason, "Tir K-OS de {tireur}", (v) => ((b.reason = v.slice(0, 500)), upd()));
+        fields.append(
+          labelled("Durée (s)", secs(b.duration, 1, (v) => (b.duration = v))),
+          labelled("À l'impact (s, 0 = aucun)", secs(b.impact, 0, (v) => (b.impact = v))),
+          labelled("Motif", reason),
+          el("span", "hint", "La cible est le 1er mot du message. Ensuite : {cible}, {tireur}, {cri}. Le bouton Tester ne fait jamais de vrai timeout."),
+        );
+        break;
+      }
       case "stop":
         fields.appendChild(el("span", "hint", "La recette s'arrête ici."));
         break;
@@ -282,6 +303,7 @@ export function mountRecipe(box: HTMLElement, blocks: Block[], ctx: RecipeContex
       if (!isFolded) {
         if (b.type === "if") body.append(sub("Alors", b.then, depth + 1), sub("Sinon", b.else, depth + 1));
         else if (b.type === "repeat") body.append(sub("À répéter", b.blocks, depth + 1));
+        else if (b.type === "timeout") body.append(sub("Si refusé (la suite ne joue pas)", b.onFail, depth + 1));
         else if (b.type === "random")
           b.branches.forEach((br, bi) => {
             const w = el("input");

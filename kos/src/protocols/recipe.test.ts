@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { BLOCK_LABELS, blockSummary, clampNum, newBlock, cleanVarName, evalCond, evalConds, fillText, migrateProtocol, normalizeRecipe, pickBranch, sceneIdsUsed, type Block } from "./recipe.ts";
-import { cookieTtsProtocol } from "./model.ts";
-import { stepsToTimeline } from "./timeline.ts";
+import { cookieTtsProtocol, tirTemplate } from "./model.ts";
+import { normalizeTimeline, stepsToTimeline } from "./timeline.ts";
 
 test("normalizeRecipe : tableaux vides supprimés par Firebase et objets indexés", () => {
   const r = normalizeRecipe({ 0: { type: "if", match: "all", conds: { 0: { left: "{message}", op: "eq", right: "a" } }, then: { 0: { type: "stop" } } }, 1: { type: "random", branches: [{ weight: 2 }] } });
@@ -120,4 +120,26 @@ test("sceneIdsUsed parcourt onFail du timeout", () => {
 test("blockSummary du timeout", () => {
   assert.equal(blockSummary({ type: "timeout", duration: 30, impact: 5, reason: "", onFail: [] }, () => null), "Timeout 30 s · impact 5 s");
   assert.equal(blockSummary({ type: "timeout", duration: 5, impact: 0, reason: "", onFail: [] }, () => null), "Timeout 5 s");
+});
+
+test("tirTemplate : Tir et Tir surchargé", () => {
+  const f = tirTemplate("x", "feed");
+  assert.deepEqual(f.protocol.trigger, { kind: "reward", rewardId: "", label: "Tir" });
+  assert.deepEqual(normalizeRecipe(f.protocol.recipe), f.protocol.recipe);
+  const tf = f.protocol.recipe![0];
+  assert.ok(tf.type === "timeout" && tf.duration === 5 && tf.impact === 0);
+  assert.ok(f.scene.timeline.actions.some((a) => a.type === "kill" && a.variant === "feed"));
+
+  const { protocol: p, scene } = tirTemplate("x", "surcharge");
+  assert.equal(p.trigger.kind === "reward" && p.trigger.label, "Tir surchargé");
+  assert.equal(p.format, 2);
+  assert.equal(p.cooldown, 0);
+  assert.deepEqual(normalizeRecipe(p.recipe), p.recipe);
+  const t = p.recipe![0];
+  assert.ok(t.type === "timeout" && t.duration === 30 && t.impact === 5);
+  assert.ok(sceneIdsUsed(p.recipe!).includes(scene.id));
+  assert.ok(scene.timeline.actions.some((a) => a.type === "kill" && a.variant === "surcharge"));
+  const sp = scene.timeline.actions.find((a) => a.type === "speak");
+  assert.ok(sp && sp.type === "speak" && sp.text === "{cri}" && sp.t === 800 && sp.rate === 0.8 && sp.pitch === 0.6 && sp.caption === false);
+  assert.deepEqual(normalizeTimeline(scene.timeline).actions, scene.timeline.actions);
 });

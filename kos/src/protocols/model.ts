@@ -1,6 +1,7 @@
 import { appUrl } from "../appUrl.ts";
 import type { ObsFilterFields, ObsSceneFields, ObsSourceFields, SoundFields, TerminalFields } from "./timeline";
-import { fillText, type Block } from "./recipe.ts";
+import { fillText, type Block, type Scene } from "./recipe.ts";
+import { killAt, normalizeTimeline } from "./timeline.ts";
 export type { Block, Scene } from "./recipe.ts";
 
 // Protocoles : les automatisations du K-OS (l'équivalent des boutons SAMMI).
@@ -83,6 +84,31 @@ export function cookieTtsProtocol(id: string): Protocol {
     cooldown: 0,
     maxChars: 250,
   };
+}
+
+/** Redeem « Tir » (feed) ou « Tir surchargé » : timeout Twitch, puis kill effect. */
+export function tirTemplate(id: string, variant: "feed" | "surcharge"): { protocol: Protocol; scene: Scene } {
+  const surcharge = variant === "surcharge";
+  const sceneId = `${id}-kill`;
+  const actions = [killAt("k", 0, variant)];
+  if (surcharge) actions.push({ id: "v", t: 800, type: "speak", text: "{cri}", voice: DEFAULT_VOICE, rate: 0.8, pitch: 0.6, caption: false });
+  const scene: Scene = { id: sceneId, name: surcharge ? "Kill · surchargé" : "Kill · feed", timeline: normalizeTimeline({ actions }) };
+  const label = surcharge ? "Tir surchargé" : "Tir";
+  const protocol: Protocol = {
+    id,
+    name: label,
+    enabled: true,
+    trigger: { kind: "reward", rewardId: "", label },
+    steps: [],
+    cooldown: 0,
+    maxChars: 250,
+    recipe: [
+      { type: "timeout", duration: surcharge ? 30 : 5, impact: surcharge ? 5 : 0, reason: "Tir K-OS de {tireur}", onFail: [] },
+      { type: "scene", scene: sceneId, wait: true },
+    ],
+    format: 2,
+  };
+  return { protocol, scene };
 }
 
 /** Le bouton « TTS » de SAMMI : !tts (toi seul) et les messages de Ximieart. */

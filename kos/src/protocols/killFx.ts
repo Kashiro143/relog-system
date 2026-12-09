@@ -163,7 +163,8 @@ function drawSurcharge(b: Built, lt: number, realMs: number, held: boolean) {
   const ring2 = ret?.querySelector(".ring2") as HTMLElement | null;
   if (ring2) ring2.style.transform = `rotate(${spin}deg)`;
   set(b.q("tag"), charging ? Math.min(1, lt / 400) : 0);
-  set(b.q("line"), lt >= 800 && charging ? Math.min(1, (lt - 800) / 400) : 0);
+  // Le cri est affiché pendant la voix (qui fige la timeline à 0,8 s) : il apparaît juste avant.
+  set(b.q("line"), charging && (held || lt >= 400) ? (held ? 1 : Math.min(1, (lt - 400) / 400)) : 0);
 
   // Noyau : grossit pendant la charge, se contracte dans le silence.
   const core = charging ? 0.2 + 1.6 * easeIn(lt / 2600) : 1.8 - 1.65 * easeIn((lt - CHARGE_MS) / 500);

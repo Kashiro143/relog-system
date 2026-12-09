@@ -181,6 +181,7 @@ export function actionFields(a: ExtraAction, ctx: FieldContext): HTMLElement[] {
 export const ACTION_ICONS: Record<string, string> = {
   speak: "🗣 Parler",
   smoke: "💨 Fumigène",
+  kill: "🎯 Kill",
   sound: "🔊 Son",
   terminal: "⌨ Terminal",
   "obs-scene": "🎬 Scène OBS",

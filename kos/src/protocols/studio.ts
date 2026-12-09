@@ -1,5 +1,5 @@
 import { AVATARS } from "./model";
-import { CLUB_SCENE, DEFAULT_BPM, EASES, normalizeTimeline, sample, smokeAt, upsertKey, type Ease, type Key, type Layer, type Pose, type Timeline, type TlAction } from "./timeline";
+import { CLUB_SCENE, DEFAULT_BPM, EASES, KILL_IMPACT_MS, KILL_MS, killAt, normalizeTimeline, sample, smokeAt, upsertKey, type Ease, type Key, type Layer, type Pose, type Timeline, type TlAction } from "./timeline";
 import { cameraToClubPose } from "./camera";
 import { clubProps } from "./studioClub";
 import { TimelineView, smokeBox } from "./timelineView";
@@ -9,6 +9,7 @@ import { clampNum } from "./recipe";
 import { ACTION_ICONS, actionFields, isExtraAction, type FieldContext } from "./actionFields";
 import { mediaUrl, uploadMedia, type MediaMeta } from "./media";
 import { playSound, stopAllSounds, type SoundMeta } from "./sounds";
+import { playNukeBoom } from "./boomSynth";
 
 // Studio : l'éditeur visuel d'une timeline. On place la tête de lecture, on
 // glisse un élément sur l'écran, et une image clé est créée à cet instant
@@ -130,6 +131,7 @@ export function openStudio(opts: StudioOptions) {
         <h3>Actions</h3>
         <button class="btn-sm" data-a="add-speak">+ Parler (TTS)</button>
         <button class="btn-sm" data-a="add-smoke">+ Fumigène</button>
+        <button class="btn-sm" data-a="add-kill" title="Effet du redeem Tir (bandeau ou tir surchargé)">+ Kill</button>
         <button class="btn-sm" data-a="add-sound">+ Son</button>
         <button class="btn-sm" data-a="add-terminal">+ Message Terminal</button>
         <select data-f="new-obs" aria-label="Action OBS"><option value="obs-scene">OBS : changer de scène</option><option value="obs-source">OBS : afficher / masquer une source</option><option value="obs-filter">OBS : activer / couper un filtre</option></select>
@@ -411,7 +413,7 @@ export function openStudio(opts: StudioOptions) {
     const laneEnd: number[] = [];
     const laneOf = new Map<string, number>();
     for (const a of tl.actions) {
-      const end = a.t + (a.type === "smoke" ? a.dur : span() * 0.09);
+      const end = a.t + (a.type === "smoke" ? a.dur : a.type === "kill" ? KILL_MS[a.variant] : span() * 0.09);
       let lane = laneEnd.findIndex((e) => e <= a.t);
       if (lane < 0) lane = laneEnd.push(0) - 1;
       laneEnd[lane] = end;
@@ -425,6 +427,10 @@ export function openStudio(opts: StudioOptions) {
       d.style.left = timeToPct(a.t);
       d.style.top = `${2 + (laneOf.get(a.id) ?? 0) * 26}px`;
       d.textContent = a.type === "sound" && a.name ? `🔊 ${a.name}` : ACTION_ICONS[a.type];
+      if (a.type === "kill") {
+        d.style.width = `${(KILL_MS[a.variant] / span()) * 100}%`;
+        d.title = a.variant === "surcharge" ? "Kill surchargé · impact à 3,6 s" : "Kill · bandeau";
+      }
       if (a.type === "smoke") {
         // Barre aussi longue que la fumée ; la poignée de droite règle la durée.
         d.style.width = `${(a.dur / span()) * 100}%`;
@@ -678,6 +684,32 @@ export function openStudio(opts: StudioOptions) {
       });
       props.append(tryB);
     }
+    if (a.type === "kill") {
+      props.append(
+        select_("Effet", [["feed", "Bandeau (Tir)"], ["surcharge", "Tir surchargé"]], a.variant, (v) => (a.variant = v === "surcharge" ? "surcharge" : "feed")),
+        field("Tireur", a.shooter, (v) => (a.shooter = v.slice(0, 120)), "text"),
+        field("Cible", a.target, (v) => (a.target = v.slice(0, 120)), "text"),
+        field("Cri (surchargé)", a.cry, (v) => (a.cry = v.slice(0, 80)), "text"),
+        field("durée affichée (s)", a.duration, (v) => (a.duration = Math.max(1, Math.min(1209600, Math.round(Number(v) || 5)))), "number", { min: "1", step: "1" }),
+      );
+      // Son de l'impact : même sélecteur que l'action « son » (sans « attendre »).
+      const k = a;
+      const snd = { type: "sound" as const, get sound() { return k.sound; }, set sound(v: string) { k.sound = v; }, get name() { return k.name; }, set name(v: string) { k.name = v; }, get volume() { return k.volume; }, set volume(v: number) { k.volume = v; }, wait: false };
+      props.append(...actionFields(snd, fieldCtx).slice(0, -1));
+      const hint = document.createElement("p");
+      hint.className = "hint";
+      hint.textContent = "Sans son choisi : explosion « Nucléaire » pour le tir surchargé, rien pour le bandeau. {tireur}, {cible} et {cri} sont remplis au lancement.";
+      const tryB = document.createElement("button");
+      tryB.className = "btn-sm";
+      tryB.type = "button";
+      tryB.textContent = "🎯 Essayer";
+      tryB.addEventListener("click", () => {
+        stop();
+        t = a.t;
+        play();
+      });
+      props.append(hint, tryB);
+    }
     props.append(field("moment (ms)", a.t, (v) => ((a.t = Math.max(0, Math.round(Number(v) || 0))), (t = a.t))));
     const del = document.createElement("button");
     del.className = "btn-sm danger";
@@ -863,6 +895,14 @@ export function openStudio(opts: StudioOptions) {
     else if (kind === "obs-source") pushAction({ id: `a${uid()}`, t, type: "obs-source", scene: "", source: "", mode: "toggle" });
     else pushAction({ id: `a${uid()}`, t, type: "obs-filter", source: "", filter: "", mode: "toggle" });
   });
+  on("add-kill", () => {
+    const a = killAt(`a${uid()}`, t, "feed");
+    tl.actions.push(a);
+    tl.actions.sort((x, y) => x.t - y.t);
+    tl.length = Math.max(tl.length, a.t + KILL_MS.feed);
+    changed();
+    select({ action: a.id });
+  });
   on("add-smoke", () => {
     const a = smokeAt(`a${uid()}`, t, sel.layer ?? tl.layers[0]?.id);
     tl.actions.push(a);
@@ -892,6 +932,16 @@ export function openStudio(opts: StudioOptions) {
       last = now;
       let stopAt = Math.min(next, tl.length);
       for (const a of tl.actions) {
+        // Kill : son (ou explosion de secours) à l'impact, comme en vrai.
+        if (a.type === "kill") {
+          const at = a.t + (a.variant === "surcharge" ? KILL_IMPACT_MS : 0);
+          const key = `${a.id}:impact`;
+          if (!done.has(key) && at >= t - 1 && at <= stopAt) {
+            done.add(key);
+            if (a.sound) playSound(a.sound, a.volume);
+            else if (a.variant === "surcharge") playNukeBoom(a.volume);
+          }
+        }
         if (done.has(a.id) || a.t < t - 1 || a.t > stopAt) continue;
         done.add(a.id);
         if (a.type === "speak") {

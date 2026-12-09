@@ -16,7 +16,9 @@ import { ObsClient } from "../obs/obsClient";
 import type { FieldContext } from "../protocols/actionFields";
 import { addSound, deleteSound, listSounds, playSound, type SoundMeta } from "../protocols/sounds";
 import { deleteMedia, mediaUrl, uploadMedia, watchMedia, type MediaMeta } from "../protocols/media";
-import { DEFAULT_VOICE, cookieTtsProtocol, ttsCommandProtocol, type Protocol, type Trigger } from "../protocols/model";
+import { DEFAULT_VOICE, cookieTtsProtocol, tirTemplate, ttsCommandProtocol, type Protocol, type Trigger } from "../protocols/model";
+import { BAN_SCOPE, KILL_DEFAULTS } from "../protocols/kill";
+import { current, onTwitchChange } from "../twitch/auth";
 
 const member = await requireMember();
 const me = member.actorId as string;
@@ -179,7 +181,26 @@ onValue(settingsRef, (snap) => {
   vol.value = String(v);
   $("vol-out").textContent = `${v} %`;
   engine.settings.volume = v / 100;
+  const k = (s.kill ?? {}) as { windowMin?: unknown; protected?: unknown };
+  const windowMin = typeof k.windowMin === "number" && k.windowMin >= 1 && k.windowMin <= 60 ? Math.round(k.windowMin) : KILL_DEFAULTS.windowMin;
+  const prot = Array.isArray(k.protected) ? k.protected.filter((x): x is string => typeof x === "string") : KILL_DEFAULTS.protected;
+  engine.settings.kill = { windowMin, protected: prot };
+  if (document.activeElement !== $("kill-window")) $<HTMLInputElement>("kill-window").value = String(windowMin);
+  if (document.activeElement !== $("kill-protected")) $<HTMLTextAreaElement>("kill-protected").value = prot.join("\n");
 });
+$("kill-save").addEventListener("click", () => {
+  const w = Math.round(Number($<HTMLInputElement>("kill-window").value));
+  const windowMin = Number.isFinite(w) ? Math.max(1, Math.min(60, w)) : KILL_DEFAULTS.windowMin;
+  const prot = $<HTMLTextAreaElement>("kill-protected").value.split("\n").map((x) => x.trim().replace(/^@/, "").toLowerCase()).filter(Boolean).slice(0, 200);
+  update(settingsRef, { kill: { windowMin, protected: prot } }).then(() => fb("kill-fb", "ok", "Réglages du tir enregistrés ✓")).catch(() => fb("kill-fb", "err", "Réglages non enregistrés."));
+});
+const showKillScope = () => {
+  const s = current();
+  $("kill-scope").hidden = !s || s.scopes.includes(BAN_SCOPE);
+};
+showKillScope();
+onTwitchChange(showKillScope);
+$("new-tpl").addEventListener("change", () => ($("tir-help").hidden = !$<HTMLSelectElement>("new-tpl").value.startsWith("tir")));
 $("banned-save").addEventListener("click", () => {
   const words = $<HTMLTextAreaElement>("banned").value.split("\n").map((w) => w.trim()).filter(Boolean).slice(0, 200);
   update(settingsRef, { banned: words }).then(() => fb("banned-fb", "ok", "Filtre enregistré ✓")).catch(() => fb("banned-fb", "err", "Filtre non enregistré."));
@@ -462,6 +483,13 @@ onValue(listRef, (snap) => {
 $("new-proto").addEventListener("click", async () => {
   const id = push(listRef).key!;
   const tpl = $<HTMLSelectElement>("new-tpl").value;
+  if (tpl === "tir" || tpl === "tir-surcharge") {
+    const { protocol, scene } = tirTemplate(id, tpl === "tir" ? "feed" : "surcharge");
+    await saveScene(me, scene);
+    await set(ref(db, `relog/protocols/${me}/list/${id}`), JSON.parse(JSON.stringify(protocol)));
+    openEditor(protocol);
+    return;
+  }
   const base =
     tpl === "cookie"
       ? cookieTtsProtocol(id)

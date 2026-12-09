@@ -47,6 +47,10 @@ export interface AnimatorDeps {
   log: (kind: "info" | "error", text: string) => void;
   ticker?: Ticker;
   onSlow?: (fps: number) => void;
+  /** Sources qu'un autre animateur tient en ce moment : pas écrites ici. */
+  skip?: (key: string) => boolean;
+  /** Place d'origine qu'un autre animateur a déjà sauvegardée (la source est peut-être déjà déplacée). */
+  original?: (key: string) => ObsXform | undefined;
 }
 
 const FRAME_MS = 33;
@@ -57,6 +61,8 @@ const READ_ONLY = ["sourceWidth", "sourceHeight", "width", "height"];
 export class ObsAnimator {
   private pending = new Map<string, Saved>();
   private targets: Target[] = [];
+  /** Clés visées par la scène en cours, jusqu'à la fin de leur remise en place. */
+  private held = new Set<string>();
   private tl: Timeline | null = null;
   private clock: MotionClock | null = null;
   private canvas: Canvas = { cw: 1920, ch: 1080 };
@@ -89,6 +95,7 @@ export class ObsAnimator {
   private async doStart(tl: Timeline, clock: MotionClock, token: number): Promise<void> {
     if (token !== this.token) return;
     this.targets = [];
+    this.held.clear();
     this.tl = tl;
     this.clock = clock;
     this.win = { start: -1, frames: 0, slowRuns: 0, told: false };
@@ -138,6 +145,12 @@ export class ObsAnimator {
       if (targets.some((x) => x.key === key)) continue;
       // Une place d'origine déjà en attente (scène précédente) reste la bonne.
       let orig = this.pending.get(key)?.xform;
+      const borrowed = orig ? undefined : this.deps.original?.(key);
+      if (borrowed) {
+        orig = borrowed;
+        this.pending.set(key, { scene, itemId, xform: orig });
+        this.save();
+      }
       if (!orig) {
         try {
           orig = (await obs.request<{ sceneItemTransform: ObsXform }>("GetSceneItemTransform", { sceneName: scene, sceneItemId: itemId })).sceneItemTransform;
@@ -160,6 +173,7 @@ export class ObsAnimator {
     );
     if (token !== this.token) return;
     this.targets = targets;
+    this.held = new Set(targets.map((x) => x.key));
     if (targets.length && this.deps.ticker) this.stopTick = this.deps.ticker(() => void this.frame(), FRAME_MS);
   }
 
@@ -175,6 +189,7 @@ export class ObsAnimator {
       const bpm = this.tl.bpm ?? DEFAULT_BPM;
       await Promise.all(
         this.targets.map((x) => {
+          if (this.deps.skip?.(x.key)) return null;
           const p = x.camera ? sample(x.layer, t) : layerPose(x.layer, t, real, bpm);
           if (!p) return null;
           const pose = x.camera ? cameraToClubPose(p) : p;
@@ -191,7 +206,7 @@ export class ObsAnimator {
   /** Fin de scène : remet les cibles (sauf « garder »). all : « Tout couper », tout est remis. */
   restore(all = false): Promise<void> {
     this.stop();
-    this.token++;
+    const token = ++this.token;
     const targets = this.targets;
     this.targets = [];
     return this.serial(async () => {
@@ -199,7 +214,18 @@ export class ObsAnimator {
       this.save();
       const obs = this.deps.obs();
       if (obs) await this.restoreKeys(obs, [...this.pending.keys()]);
+      if (token === this.token) this.held.clear();
     });
+  }
+
+  /** Cette source est-elle tenue (scène en cours ou remise pas finie) ? */
+  holds(key: string): boolean {
+    return this.held.has(key);
+  }
+
+  /** Place d'origine sauvegardée pour cette source, si elle attend d'être remise. */
+  originalOf(key: string): ObsXform | undefined {
+    return this.pending.get(key)?.xform;
   }
 
   /** Au démarrage ou à la reconnexion OBS : remet ce qui était resté en attente. */

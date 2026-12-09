@@ -216,3 +216,64 @@ test("Tout couper remet aussi les sources « garder »", async () => {
   await a.restore(true);
   assert.equal(s.obs.xf.get(1).positionX, 100);
 });
+
+// ----- File et mode : deux animateurs qui se partagent les sources -----
+function pair() {
+  const s = setup();
+  const store2 = memStore();
+  const queue = s.make();
+  const mode: ObsAnimator = new ObsAnimator({
+    obs: () => s.obs.port,
+    store: store2,
+    key: "km",
+    log: () => {},
+    ticker: () => () => {},
+    skip: (k) => queue.holds(k),
+    original: (k) => queue.originalOf(k),
+  });
+  return { s, queue, mode };
+}
+
+test("skip : la source tenue par la file n'est pas écrite par le mode", async () => {
+  const { s, queue, mode } = pair();
+  await queue.start(obsTl(), s.clock);
+  await mode.start(obsTl(), s.clock);
+  assert.equal(queue.holds("Live|1"), true);
+  const before = sets(s.obs.reqs, 1).length;
+  await mode.frame();
+  assert.equal(sets(s.obs.reqs, 1).length, before);
+});
+
+test("relâchée après la remise de la file : le mode réécrit sa pose", async () => {
+  const { s, queue, mode } = pair();
+  await queue.start(obsTl(), s.clock);
+  await mode.start(obsTl(), s.clock);
+  await queue.restore();
+  assert.equal(queue.holds("Live|1"), false);
+  s.set({ t: 500 });
+  await mode.frame();
+  assert.equal(sets(s.obs.reqs, 1).at(-1)!.data.sceneItemTransform.positionX, 1000);
+});
+
+test("original emprunté : le mode garde la place d'avant la file", async () => {
+  const { s, queue, mode } = pair();
+  await queue.start(obsTl(), s.clock);
+  s.set({ t: 500 });
+  await queue.frame();
+  const reads = s.obs.reqs.filter((r) => r.type === "GetSceneItemTransform").length;
+  await mode.start(obsTl(), s.clock);
+  assert.equal(s.obs.reqs.filter((r) => r.type === "GetSceneItemTransform").length, reads);
+  assert.equal(mode.originalOf("Live|1")?.positionX, 100);
+});
+
+test("arrêt du mode : la place d'origine revient", async () => {
+  const { s, queue, mode } = pair();
+  await queue.start(obsTl(), s.clock);
+  await mode.start(obsTl(), s.clock);
+  await queue.restore();
+  s.set({ t: 500 });
+  await mode.frame();
+  await mode.restore(true);
+  assert.equal(sets(s.obs.reqs, 1).at(-1)!.data.sceneItemTransform.positionX, 100);
+  assert.equal(mode.originalOf("Live|1"), undefined);
+});

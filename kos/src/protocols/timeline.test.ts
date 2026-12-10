@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { KILL_IMPACT_MS, KILL_MS, KILL_VOICE_MAX_MS, clampToHold, killAt, layerPlan, modeSurvives, normalizeTimeline, publicTimeline, sample, stepsToTimeline, upsertKey, type Layer } from "./timeline.ts";
+import { KILL_IMPACT_MS, KILL_MS, KILL_VOICE_MAX_MS, clampToHold, killAt, layerPlan, modeSurvives, previewEnd, normalizeTimeline, publicTimeline, sample, stepsToTimeline, upsertKey, type Layer } from "./timeline.ts";
 
 const layer = (keys: Layer["keys"]): Layer => ({ id: "a", name: "A", kind: "avatar", src: "cookie-sub", width: 100, keys });
 const k = (t: number, x: number, ease: Layer["keys"][number]["ease"] = "linear") => ({ t, x, y: 0, scale: 1, rot: 0, opacity: 1, ease });
@@ -229,4 +229,10 @@ test("modeSurvives : un mode de la bibliothèque s'arrête si sa scène dispara�
   assert.equal(modeSurvives({ sceneId: "a" }, { a: { loop: true } }), true);
   assert.equal(modeSurvives({ sceneId: "a" }, { a: { loop: false } }), false);
   assert.equal(modeSurvives({ sceneId: "a" }, {}), false);
+});
+
+test("previewEnd : en boucle, l'aperçu repart à 0 au lieu de s'arrêter", () => {
+  assert.deepEqual(previewEnd(500, 500, true), { t: 0, stop: false, wrapped: true });
+  assert.deepEqual(previewEnd(500, 500, false), { t: 500, stop: true, wrapped: false });
+  assert.deepEqual(previewEnd(200, 500, true), { t: 200, stop: false, wrapped: false });
 });

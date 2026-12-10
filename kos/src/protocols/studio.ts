@@ -1,5 +1,5 @@
 import { AVATARS } from "./model";
-import { CLUB_SCENE, DEFAULT_BPM, EASES, KILL_IMPACT_MS, KILL_MS, killAt, normalizeTimeline, sample, smokeAt, upsertKey, type Ease, type Key, type Layer, type Pose, type Timeline, type TlAction } from "./timeline";
+import { CLUB_SCENE, DEFAULT_BPM, EASES, KILL_IMPACT_MS, KILL_MS, killAt, normalizeTimeline, previewEnd, sample, smokeAt, upsertKey, type Ease, type Key, type Layer, type Pose, type Timeline, type TlAction } from "./timeline";
 import { cameraToClubPose } from "./camera";
 import { clubProps } from "./studioClub";
 import { TimelineView, smokeBox } from "./timelineView";
@@ -201,11 +201,13 @@ export function openStudio(opts: StudioOptions) {
 
   // ---------- Rendu ----------
   let camView = false;
+  /** Temps réel de l'aperçu en boucle : les mouvements en boucle ne sautent pas quand la scène repart à 0. */
+  let loopReal: number | null = null;
   function renderScreen(fx = false, talking = false) {
     const cam = tl.layers.find((l) => l.kind === "camera");
     const cp = camView && cam ? sample(cam, t) : null;
     view.setClubPose(cp ? cameraToClubPose(cp) : null);
-    view.render(t, { talking, fx, caption: talking ? { who: "Test", text: opts.testText() } : null });
+    view.render(t, { talking, fx, caption: talking ? { who: "Test", text: opts.testText() } : null, ...(loopReal !== null ? { realMs: loopReal } : {}) });
     for (const l of tl.layers) view.layerEl(l.id)?.classList.toggle("sel", sel.layer === l.id);
     q(".st-time").textContent = fmt(t);
     renderZone();
@@ -997,9 +999,13 @@ export function openStudio(opts: StudioOptions) {
           }
         }
       }
-      t = stopAt;
+      // Boucle (mode) cochée : l'aperçu tourne en continu, comme en vrai.
+      const end = previewEnd(stopAt, tl.length, loopInp.checked);
+      if (end.wrapped) done.clear();
+      if (loopInp.checked) loopReal = (loopReal ?? t) + (stopAt - t);
+      t = end.t;
       renderScreen(true, false);
-      if (t >= tl.length) return stop(false);
+      if (end.stop) return stop(false);
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
@@ -1007,6 +1013,7 @@ export function openStudio(opts: StudioOptions) {
   function stop(cutSounds = true) {
     if (!playing) return;
     playing = false;
+    loopReal = null;
     if (cutSounds) stopAllSounds();
     cancelAnimationFrame(raf);
     q('[data-a="play"]').textContent = "▶ Lecture";

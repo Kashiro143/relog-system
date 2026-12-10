@@ -485,3 +485,9 @@ export function upsertKey(layer: Layer, t: number, patch: Partial<Pose>): Key {
 export function modeSurvives(mode: { sceneId: string; test?: boolean }, scenes: Record<string, { loop?: boolean }>): boolean {
   return mode.test === true || scenes[mode.sceneId]?.loop === true;
 }
+
+/** Fin d'un pas de l'aperçu du studio : en boucle, repart à 0 ; sinon s'arrête à la fin. */
+export function previewEnd(t: number, length: number, loop: boolean): { t: number; stop: boolean; wrapped: boolean } {
+  if (t < length) return { t, stop: false, wrapped: false };
+  return loop ? { t: 0, stop: false, wrapped: true } : { t, stop: true, wrapped: false };
+}

@@ -3,6 +3,9 @@ import { requireMember, blockPage } from "../auth";
 import { appUrl } from "../appUrl";
 import { watchActors } from "../registry";
 import { connectChat, type ChatConnection } from "../twitch/chat";
+import { current as twitchSession } from "../twitch/auth";
+import { onEventSubStatus, onRedemption, type EventSubStatus } from "../twitch/eventsub";
+import { resolveRedemption } from "../twitch/rewards";
 import { serverNow } from "../relog/serverTime";
 import {
   addMinutes,
@@ -21,7 +24,7 @@ import {
   watchSettings,
   watchStats,
 } from "../directives/data";
-import { DEFAULT_SETTINGS, LIMITS, activeRules, clean, clock, detectProposal, type Kind, type Live, type Proposal, type Rule, type Settings } from "../directives/model";
+import { DEFAULT_SETTINGS, LIMITS, activeRules, clean, clock, detectProposal, proposalFromRedemption, type Kind, type Live, type Proposal, type Rule, type Settings } from "../directives/model";
 
 // Directives : cette page lit le chat, range les propositions et les montre au
 // membre, qui accepte, modifie ou refuse. Elle termine aussi les défis à la fin du chrono.
@@ -176,7 +179,7 @@ function makeCard(id: string, p: Proposal) {
   const row = node("div", "btn-row");
   const ok = button("Accepter", "primary btn-sm", async () => {
     ok.disabled = true;
-    await accept(id, {
+    const done = await accept(id, {
       kind: kind.value as Kind,
       text: text.value,
       minutes: minutesOf(minutes.value || defaultMinutes()),
@@ -185,6 +188,8 @@ function makeCard(id: string, p: Proposal) {
       onZero: zero.value as "won" | "lost",
       by: p.by,
     });
+    // Demande validée dans la file Twitch (sans bruit si la récompense n'est pas de K-OS).
+    if (done && p.reward) resolveRedemption(p.reward, id, "FULFILLED").catch(() => {});
     ok.disabled = false;
     refreshAccept();
   });
@@ -196,11 +201,24 @@ function makeCard(id: string, p: Proposal) {
       edit.hidden = !edit.hidden;
       if (!minutes.value) minutes.value = defaultMinutes();
     }),
-    button("Refuser", "btn-sm", () => run(dropProposal(actor, id), p.mod ? "Refusé." : "Refusé. Pense à rembourser dans la file de récompenses Twitch.")),
-    armed("Refuser à l'écran", "Afficher le refus ?", () => run(refusePublicly(actor, id, { ...p, kind: kind.value as Kind }), "Refus affiché sur l'overlay.")),
+    button("Refuser", "btn-sm", () => refuse(id, p, dropProposal(actor, id), "Refusé.")),
+    armed("Refuser à l'écran", "Afficher le refus ?", () => refuse(id, p, refusePublicly(actor, id, { ...p, kind: kind.value as Kind }), "Refus affiché sur l'overlay.")),
   );
   card.append(top, node("div", "txt", p.text), edit, row);
   return card;
+}
+
+/** Refuse, et rembourse les points quand la proposition vient d'une demande EventSub. */
+async function refuse(id: string, p: Proposal, write: Promise<unknown>, okText: string) {
+  if (!(await run(write))) return;
+  if (p.mod) return say("ok", okText);
+  if (!p.reward) return say("ok", `${okText} Pense à rembourser dans la file de récompenses Twitch.`);
+  try {
+    await resolveRedemption(p.reward, id, "CANCELED");
+    say("ok", `${okText} Points remboursés ✓`);
+  } catch (e) {
+    say("err", `${okText} ${(e as Error).message}`);
+  }
 }
 
 /** Un seul défi à la fois : « Accepter » attend la fin du défi en cours. */
@@ -339,6 +357,8 @@ $("m-go").addEventListener("click", async () => {
 // ---------- Réglages ----------
 
 let capture: Kind | null = null;
+/** Source des récompenses : EventSub (« on ») ou le chat anonyme. */
+let esStatus: EventSubStatus = "off";
 function renderSettings() {
   for (const kind of ["defi", "regle"] as const) {
     const linked = !!settings[`${kind}Reward`];
@@ -395,7 +415,7 @@ watchActors((actors) => {
     onMessage(m) {
       if (!settingsReady) return;
       // Lier une récompense : le streamer l'utilise lui-même, sa demande sert de repère.
-      if (capture && m.rewardId && m.broadcaster) {
+      if (capture && m.rewardId && m.broadcaster && esStatus !== "on") {
         const kind = capture;
         const other: Kind = kind === "defi" ? "regle" : "defi";
         capture = null;
@@ -405,6 +425,8 @@ watchActors((actors) => {
         run(saveSettings(actor, patch), "Récompense liée.");
         return;
       }
+      // Avec EventSub, les demandes de récompense arrivent par là (remboursables) : on ignore leur copie du chat.
+      if (m.rewardId && esStatus === "on") return;
       const p = detectProposal(m, settings);
       if (!p) return;
       // Une proposition payée en points n'est jamais perdue ; les commandes gratuites ont une limite.
@@ -412,4 +434,34 @@ watchActors((actors) => {
       addProposal(actor, m.id || newId(), p).catch((e) => say("err", `Proposition non enregistrée : ${(e as Error).message}`));
     },
   });
+});
+
+// ---------- Demandes EventSub (Twitch connecté dans Mon compte) ----------
+
+const ES_TEXT: Record<EventSubStatus, [string, string]> = {
+  on: ["ok", "récompenses : en direct (remboursables)"],
+  connecting: ["", "récompenses : connexion à Twitch…"],
+  error: ["bad", "récompenses : Twitch refuse, lues dans le chat"],
+  off: ["", "récompenses : lues dans le chat (connecte Twitch dans Mon compte pour rembourser)"],
+};
+onEventSubStatus((s) => {
+  esStatus = s;
+  $("es").className = `pill ${ES_TEXT[s][0]}`.trim();
+  $("es").textContent = ES_TEXT[s][1];
+});
+onRedemption((r) => {
+  if (!settingsReady) return;
+  // Lier : le streamer utilise lui-même la récompense (aussi les récompenses sans texte).
+  if (capture && r.userId === twitchSession()?.userId) {
+    const kind = capture;
+    const other: Kind = kind === "defi" ? "regle" : "defi";
+    capture = null;
+    const patch: Record<string, string | null> = { [`${kind}Reward`]: r.rewardId };
+    if (settings[`${other}Reward`] === r.rewardId) patch[`${other}Reward`] = null;
+    renderSettings();
+    run(saveSettings(actor, patch), "Récompense liée.");
+    return;
+  }
+  const p = proposalFromRedemption(r, settings);
+  if (p) addProposal(actor, r.id, p).catch((e) => say("err", `Proposition non enregistrée : ${(e as Error).message}`));
 });

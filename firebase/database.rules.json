@@ -200,6 +200,9 @@
               "at": {
                 ".validate": "newData.isNumber()"
               },
+              "reward": {
+                ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 64"
+              },
               "$other": {
                 ".validate": false
               }

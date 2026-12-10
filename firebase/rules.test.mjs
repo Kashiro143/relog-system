@@ -897,6 +897,14 @@ describe("directives", () => {
     await assertFails(anon().ref("relog/directives/Reindal/inbox").get());
     await assertFails(as("s", STRANGER).ref("relog/directives/Reindal/settings").get());
   });
+  test("proposition EventSub : numéro de récompense, rangée sous l'id de la demande", async () => {
+    const r = as("r", REINDAL);
+    const rid = "17fa2df1-ad76-4804-bfa5-a40ef63efe63";
+    await assertSucceeds(r.ref(`relog/directives/Reindal/inbox/${rid}`).set({ ...prop, reward: "92af127c-7326-4483-a52b-b0da0be61c01" }));
+    await assertFails(r.ref("relog/directives/Reindal/inbox/abc-125").set({ ...prop, reward: "" }));
+    await assertFails(r.ref("relog/directives/Reindal/inbox/abc-126").set({ ...prop, reward: "x".repeat(65) }));
+    await assertFails(r.ref("relog/directives/Reindal/inbox/abc-127").set({ ...prop, reward: 5 }));
+  });
 });
 
 describe("Instances viewer", () => {

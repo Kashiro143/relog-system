@@ -51,6 +51,22 @@ export async function deleteReward(id: string): Promise<void> {
   await call(`${BASE}?broadcaster_id=${broadcaster()}&id=${encodeURIComponent(id)}`, { method: "DELETE" });
 }
 
+/**
+ * Valide (FULFILLED) ou rembourse (CANCELED) une demande en attente.
+ * Seulement pour une récompense créée par K-OS ; sinon Twitch répond 403.
+ */
+export async function resolveRedemption(rewardId: string, redemptionId: string, status: "FULFILLED" | "CANCELED"): Promise<void> {
+  const q = `broadcaster_id=${broadcaster()}&reward_id=${encodeURIComponent(rewardId)}&id=${encodeURIComponent(redemptionId)}`;
+  try {
+    await call(`${BASE}/redemptions?${q}`, { method: "PATCH", body: JSON.stringify({ status }) });
+  } catch (e) {
+    const m = (e as Error).message;
+    if (m.startsWith("Cette récompense n'a pas été créée par K-OS")) throw new Error("Récompense pas créée par K-OS : rembourse à la main sur Twitch (ou recrée-la dans Récompenses).");
+    if (m.startsWith("Récompense introuvable")) throw new Error("Demande déjà traitée sur Twitch (ou récompense supprimée).");
+    throw e;
+  }
+}
+
 // ---------- Recréer une ancienne récompense dans K-OS ----------
 // Les réglages de l'ancienne sont gardés sur l'appareil (rien de secret) le temps que
 // le streamer la supprime sur Twitch : le titre doit être libre pour la copie.

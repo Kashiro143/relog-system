@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DEFAULT_SETTINGS, activeRules, clean, clock, detectProposal, parseText } from "./model.ts";
+import { DEFAULT_SETTINGS, activeRules, clean, clock, detectProposal, parseText, proposalFromRedemption } from "./model.ts";
 
 const S = { ...DEFAULT_SETTINGS, defiReward: "d1", regleReward: "r1" };
 const msg = (o: object) => ({ user: "Bob", text: "", broadcaster: false, moderator: false, ...o });
@@ -36,4 +36,13 @@ test("clock et activeRules", () => {
   assert.equal(clock(-5), "0:00");
   assert.equal(clock(3723000), "1:02:03");
   assert.deepEqual(activeRules({ b: { text: "b", at: 2 }, a: { text: "a", at: 1 }, c: { text: "c", at: 0, endsAt: 5 } }, 10).map((e) => e[0]), ["a", "b"]);
+});
+
+test("demande EventSub : récompense liée, avec le numéro de la récompense", () => {
+  const r = { rewardId: "d1", user: "Bob", input: "sauter | 5" };
+  assert.deepEqual(proposalFromRedemption(r, S), { kind: "defi", text: "sauter", by: "Bob", minutes: 5, reward: "d1" });
+  assert.equal(proposalFromRedemption({ ...r, rewardId: "r1" }, S)?.kind, "regle");
+  assert.equal(proposalFromRedemption({ ...r, rewardId: "autre" }, S), null);
+  assert.equal(proposalFromRedemption({ ...r, input: "   " }, S), null);
+  assert.equal(proposalFromRedemption({ ...r, input: "!defi x" }, S)?.mod, undefined);
 });

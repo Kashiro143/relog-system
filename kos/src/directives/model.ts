@@ -30,6 +30,8 @@ export interface Proposal {
   mod?: boolean;
   /** Durée demandée par l'auteur. */
   minutes?: number;
+  /** Récompense Twitch de la demande (EventSub) : la proposition est rangée sous l'id de la demande, remboursable. */
+  reward?: string;
   at: number;
 }
 
@@ -121,6 +123,13 @@ export function detectProposal(m: Incoming, s: Settings): Omit<Proposal, "at"> |
   if (mod) p.mod = true;
   if (minutes) p.minutes = minutes;
   return p;
+}
+
+/** Proposition venue d'une demande EventSub (récompense liée), ou null. */
+export function proposalFromRedemption(r: { rewardId: string; user: string; input: string }, s: Settings): Omit<Proposal, "at"> | null {
+  if (!r.rewardId) return null;
+  const p = detectProposal({ user: r.user, text: r.input, broadcaster: false, moderator: false, rewardId: r.rewardId }, s);
+  return p ? { ...p, reward: r.rewardId } : null;
 }
 
 /** 605000 : « 10:05 » ; au-delà d'une heure « 1:02:03 ». */

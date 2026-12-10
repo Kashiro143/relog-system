@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { KILL_IMPACT_MS, KILL_MS, KILL_VOICE_MAX_MS, clampToHold, killAt, layerPlan, modeSurvives, previewEnd, normalizeTimeline, publicTimeline, sample, stepsToTimeline, upsertKey, type Layer } from "./timeline.ts";
+import { KILL_IMPACT_MS, KILL_MS, KILL_VOICE_MAX_MS, clampToHold, killAt, layerPlan, loopSpan, modeActions, modeClock, modeSurvives, outroActions, outroTime, previewEnd, setLoopMarks, normalizeTimeline, publicTimeline, sample, stepsToTimeline, upsertKey, type Layer } from "./timeline.ts";
 
 const layer = (keys: Layer["keys"]): Layer => ({ id: "a", name: "A", kind: "avatar", src: "cookie-sub", width: 100, keys });
 const k = (t: number, x: number, ease: Layer["keys"][number]["ease"] = "linear") => ({ t, x, y: 0, scale: 1, rot: 0, opacity: 1, ease });
@@ -235,4 +235,96 @@ test("previewEnd : en boucle, l'aperçu repart à 0 au lieu de s'arrêter", () =
   assert.deepEqual(previewEnd(500, 500, true), { t: 0, stop: false, wrapped: true });
   assert.deepEqual(previewEnd(500, 500, false), { t: 500, stop: true, wrapped: false });
   assert.deepEqual(previewEnd(200, 500, true), { t: 200, stop: false, wrapped: false });
+});
+
+// ----- Mode : intro, boucle, sortie -----
+const modeTl = (extra: Record<string, unknown> = {}) =>
+  normalizeTimeline({
+    length: 4000,
+    actions: [
+      { id: "i", type: "terminal", t: 0, text: "intro" },
+      { id: "b", type: "terminal", t: 1000, text: "boucle" },
+      { id: "m", type: "terminal", t: 2000, text: "milieu" },
+      { id: "s", type: "terminal", t: 3500, text: "sortie" },
+    ],
+    ...extra,
+  });
+const ids = (a: { id: string }[]) => a.map((x) => x.id);
+
+test("normalizeTimeline : repères de boucle gardés seulement s'ils sont valides", () => {
+  const tl = modeTl({ loopStart: 1000, loopEnd: 3000 });
+  assert.equal(tl.loopStart, 1000);
+  assert.equal(tl.loopEnd, 3000);
+  const bad = modeTl({ loopStart: 3000, loopEnd: 1000 });
+  assert.equal(bad.loopStart, undefined);
+  assert.equal(bad.loopEnd, undefined);
+  const out = modeTl({ loopStart: -5, loopEnd: 99999 });
+  assert.equal(out.loopStart, undefined);
+  assert.equal(out.loopEnd, undefined);
+});
+
+test("loopSpan : sans repère, tout boucle et pas de sortie", () => {
+  assert.deepEqual(loopSpan(modeTl()), { start: 0, end: 4000, period: 4000, outro: 0 });
+  assert.deepEqual(loopSpan(normalizeTimeline({ length: 500 })), { start: 0, end: 500, period: MIN_LOOP_MS, outro: 0 });
+});
+
+test("loopSpan : intro avant le début, sortie après la fin", () => {
+  assert.deepEqual(loopSpan(modeTl({ loopStart: 1000, loopEnd: 3000 })), { start: 1000, end: 3000, period: 2000, outro: 1000 });
+});
+
+test("modeClock : l'intro se joue une fois, puis la boucle repart au repère de début", () => {
+  const tl = modeTl({ loopStart: 1000, loopEnd: 3000 });
+  assert.deepEqual(modeClock(tl, 500), { t: 500, lap: -1 });
+  assert.deepEqual(modeClock(tl, 1500), { t: 1500, lap: 0 });
+  assert.deepEqual(modeClock(tl, 3500), { t: 1500, lap: 1 });
+  assert.deepEqual(modeClock(tl, 5000), { t: 1000, lap: 2 });
+});
+
+test("modeActions : actions de l'intro une seule fois, de la boucle à chaque tour, jamais celles de la sortie", () => {
+  const tl = modeTl({ loopStart: 1000, loopEnd: 3000 });
+  let prev = null as ReturnType<typeof modeClock> | null;
+  const seen: string[] = [];
+  for (let el = 0; el <= 7200; el += 100) {
+    const cur = modeClock(tl, el);
+    seen.push(...ids(modeActions(tl, prev, cur)));
+    prev = cur;
+  }
+  assert.deepEqual(seen, ["i", "b", "m", "b", "m", "b", "m", "b"]);
+});
+
+test("modeActions : sans repère, comme avant (tout rejoue à chaque tour)", () => {
+  const tl = modeTl();
+  let prev = null as ReturnType<typeof modeClock> | null;
+  const seen: string[] = [];
+  for (let el = 0; el <= 8000; el += 100) {
+    const cur = modeClock(tl, el);
+    seen.push(...ids(modeActions(tl, prev, cur)));
+    prev = cur;
+  }
+  assert.deepEqual(seen, ["i", "b", "m", "s", "i", "b", "m", "s", "i"]);
+});
+
+test("outroTime et outroActions : la sortie part du repère de fin et se termine à la fin de la scène", () => {
+  const tl = modeTl({ loopStart: 1000, loopEnd: 3000 });
+  assert.equal(outroTime(tl, 0), 3000);
+  assert.equal(outroTime(tl, 600), 3600);
+  assert.equal(outroTime(tl, 1000), null);
+  assert.deepEqual(ids(outroActions(tl, 3000, 3600)), ["s"]);
+  assert.equal(outroTime(modeTl(), 0), null);
+});
+
+test("previewEnd : en boucle avec une intro, l'aperçu repart au début de la boucle", () => {
+  assert.deepEqual(previewEnd(3000, 3000, true, 1000), { t: 1000, stop: false, wrapped: true });
+});
+
+test("setLoopMarks : repères bornés dans la scène, retirés au bord", () => {
+  const tl = normalizeTimeline({ length: 4000 });
+  setLoopMarks(tl, 1000, 3000);
+  assert.equal(tl.loopStart, 1000);
+  assert.equal(tl.loopEnd, 3000);
+  setLoopMarks(tl, 3500, 3000);
+  assert.equal(tl.loopStart, 2900);
+  setLoopMarks(tl, 0, 9999);
+  assert.equal(tl.loopStart, undefined);
+  assert.equal(tl.loopEnd, undefined);
 });

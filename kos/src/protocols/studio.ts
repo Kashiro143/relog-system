@@ -1,5 +1,5 @@
 import { AVATARS } from "./model";
-import { CLUB_SCENE, DEFAULT_BPM, EASES, KILL_IMPACT_MS, KILL_MS, killAt, normalizeTimeline, previewEnd, sample, smokeAt, upsertKey, type Ease, type Key, type Layer, type Pose, type Timeline, type TlAction } from "./timeline";
+import { CLUB_SCENE, DEFAULT_BPM, EASES, KILL_IMPACT_MS, KILL_MS, killAt, loopSpan, normalizeTimeline, previewEnd, sample, setLoopMarks, smokeAt, upsertKey, type Ease, type Key, type Layer, type Pose, type Timeline, type TlAction } from "./timeline";
 import { cameraToClubPose } from "./camera";
 import { clubProps } from "./studioClub";
 import { TimelineView, smokeBox } from "./timelineView";
@@ -87,6 +87,9 @@ const STYLE = `
 .studio .st-zone i { position: absolute; right: -10px; bottom: -10px; width: 20px; height: 20px; background: #c4cdf3; cursor: nwse-resize; }
 .studio .st-avs { display: grid; gap: 2px; max-height: 140px; overflow-y: auto; padding: 4px; background: var(--panel-bg-alt); }
 .studio [data-a="camview"].on { background: var(--accent-low); outline: 1px solid var(--accent-neon); }
+.studio .st-loopband { position: absolute; top: 0; bottom: 0; background: rgba(255, 179, 71, 0.18); border-left: 2px solid #ffb347; border-right: 2px solid #ffb347; pointer-events: none; }
+.studio .st-loopmark { position: absolute; top: 0; bottom: 0; width: 12px; margin-left: -6px; cursor: ew-resize; z-index: 6; }
+.studio .st-loopmark::after { content: attr(data-l); position: absolute; top: -2px; left: 8px; font-size: 10px; color: #ffb347; white-space: nowrap; pointer-events: none; }
 .studio .st-head-line { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: #ff5470; pointer-events: none; z-index: 5; }
 `;
 
@@ -154,7 +157,7 @@ export function openStudio(opts: StudioOptions) {
       <aside class="st-side st-props"></aside>
     </div>
     <div class="st-tl">
-      <div class="st-tlbar">Durée <input type="number" min="0.5" max="120" step="0.5" data-f="length" /> s · Tempo <input type="number" min="60" max="200" step="1" data-f="bpm" title="Battements par minute des mouvements en boucle" /> BPM · Rythme <select data-f="rhythm" title="Musique : les mouvements suivent le tempo de ta musique (carte Musique de la page Protocoles)"><option value="bpm">tempo fixe</option><option value="music">musique</option></select> · <label title="Une scène en boucle devient un mode : elle tourne en continu à côté de la file"><input type="checkbox" data-f="loop" /> Boucle (mode)</label> <span class="st-loopwarn" hidden>La parole est ignorée dans un mode.</span> <span class="hint">· glisse les losanges et les actions pour changer leur moment · clic sur la règle = déplacer la tête de lecture</span></div>
+      <div class="st-tlbar">Durée <input type="number" min="0.5" max="120" step="0.5" data-f="length" /> s · Tempo <input type="number" min="60" max="200" step="1" data-f="bpm" title="Battements par minute des mouvements en boucle" /> BPM · Rythme <select data-f="rhythm" title="Musique : les mouvements suivent le tempo de ta musique (carte Musique de la page Protocoles)"><option value="bpm">tempo fixe</option><option value="music">musique</option></select> · <label title="Une scène en boucle devient un mode : elle tourne en continu à côté de la file"><input type="checkbox" data-f="loop" /> Boucle (mode)</label> <span class="st-loopparts" hidden title="Entrée : jouée une fois quand le mode s'allume. Sortie : jouée une fois quand tu l'éteins. Glisse les repères orange sur la règle.">· <label><input type="checkbox" data-f="intro" /> Entrée</label> <label><input type="checkbox" data-f="outro" /> Sortie</label></span> <span class="st-loopwarn" hidden>La parole est ignorée dans un mode.</span> <span class="hint">· glisse les losanges et les actions pour changer leur moment · clic sur la règle = déplacer la tête de lecture</span></div>
       <div class="st-grid"></div>
     </div>`;
   document.body.appendChild(root);
@@ -343,6 +346,9 @@ export function openStudio(opts: StudioOptions) {
     bpmInp.value = String(tl.bpm ?? DEFAULT_BPM);
     rhythmSel.value = tl.rhythm ?? "bpm";
     loopWarn.hidden = !(loopInp.checked && tl.actions.some((a) => a.type === "speak"));
+    loopParts.hidden = !loopInp.checked;
+    introInp.checked = tl.loopStart !== undefined;
+    outroInp.checked = tl.loopEnd !== undefined;
     grid.replaceChildren();
     const addRow = (label: string, on: boolean, onName: (() => void) | null, cls = "") => {
       const name = document.createElement("div");
@@ -373,6 +379,38 @@ export function openStudio(opts: StudioOptions) {
       t = Math.min(ms, tl.length);
       renderScreen();
     });
+    // Mode : la partie qui boucle (orange), entre l'entrée et la sortie.
+    if (loopInp.checked && (tl.loopStart !== undefined || tl.loopEnd !== undefined)) {
+      const sp = loopSpan(tl);
+      const band = document.createElement("div");
+      band.className = "st-loopband";
+      band.style.left = timeToPct(sp.start);
+      band.style.width = `calc(${timeToPct(sp.end)} - ${timeToPct(sp.start)})`;
+      ruler.appendChild(band);
+      const mark = (which: "start" | "end", at: number, label: string) => {
+        const m = document.createElement("div");
+        m.className = "st-loopmark";
+        m.dataset.l = label;
+        m.style.left = timeToPct(at);
+        m.title = which === "start" ? "Début de la boucle : avant, l'entrée (jouée une fois)" : "Fin de la boucle : après, la sortie (jouée quand tu éteins)";
+        ruler.appendChild(m);
+        dragX(
+          m,
+          ruler,
+          (ms) => {
+            setLoopMarks(tl, which === "start" ? Math.max(1, ms) : tl.loopStart, which === "end" ? Math.min(tl.length - 1, ms) : tl.loopEnd);
+            dirty = true;
+            const sp2 = loopSpan(tl);
+            band.style.left = timeToPct(sp2.start);
+            band.style.width = `calc(${timeToPct(sp2.end)} - ${timeToPct(sp2.start)})`;
+            m.style.left = timeToPct(which === "start" ? sp2.start : sp2.end);
+          },
+          () => renderTimeline(),
+        );
+      };
+      if (tl.loopStart !== undefined) mark("start", sp.start, "boucle ▸");
+      if (tl.loopEnd !== undefined) mark("end", sp.end, "◂ sortie");
+    }
 
     for (const l of tl.layers) {
       const track = addRow(l.name, sel.layer === l.id, () => select({ layer: l.id }));
@@ -493,6 +531,20 @@ export function openStudio(opts: StudioOptions) {
   const loopInp = q<HTMLInputElement>('[data-f="loop"]');
   const loopWarn = q(".st-loopwarn");
   loopInp.checked = opts.loop === true;
+  const loopParts = q(".st-loopparts");
+  const introInp = q<HTMLInputElement>('[data-f="intro"]');
+  const outroInp = q<HTMLInputElement>('[data-f="outro"]');
+  // Par défaut : entrée sur le premier quart, sortie sur le dernier (à régler en glissant les repères).
+  introInp.addEventListener("change", () => {
+    setLoopMarks(tl, introInp.checked ? Math.round(tl.length / 4) : undefined, tl.loopEnd);
+    dirty = true;
+    renderTimeline();
+  });
+  outroInp.addEventListener("change", () => {
+    setLoopMarks(tl, tl.loopStart, outroInp.checked ? Math.round((tl.length * 3) / 4) : undefined);
+    dirty = true;
+    renderTimeline();
+  });
   rhythmSel.addEventListener("change", () => {
     if (rhythmSel.value === "music") tl.rhythm = "music";
     else delete tl.rhythm;
@@ -513,6 +565,7 @@ export function openStudio(opts: StudioOptions) {
     const v = Math.max(0.5, Math.min(120, Number(lengthInp.value) || 1));
     const end = Math.max(0, ...tl.actions.map((a) => a.t), ...tl.layers.flatMap((l) => l.keys.map((k) => k.t)));
     tl.length = Math.max(Math.round(v * 1000), end);
+    if (tl.loopStart !== undefined || tl.loopEnd !== undefined) setLoopMarks(tl, tl.loopStart, tl.loopEnd);
     dirty = true;
     t = Math.min(t, tl.length);
     renderTimeline();
@@ -951,8 +1004,10 @@ export function openStudio(opts: StudioOptions) {
 
   // ---------- Lecture d'aperçu ----------
   let raf = 0;
+  let playFrom = 0;
   function play() {
     if (t >= tl.length) t = 0;
+    playFrom = t;
     playing = true;
     q('[data-a="play"]').textContent = "⏸ Pause";
     let last = performance.now();
@@ -1000,7 +1055,10 @@ export function openStudio(opts: StudioOptions) {
         }
       }
       // Boucle (mode) cochée : l'aperçu tourne en continu, comme en vrai.
-      const end = previewEnd(stopAt, tl.length, loopInp.checked);
+      // Lancé dans la sortie : on la joue jusqu'au bout ; sinon on boucle entre les repères.
+      const sp = loopSpan(tl);
+      const looping = loopInp.checked && !(playFrom >= sp.end && sp.outro > 0);
+      const end = previewEnd(stopAt, looping ? sp.end : tl.length, looping, sp.start);
       if (end.wrapped) done.clear();
       if (loopInp.checked) loopReal = (loopReal ?? t) + (stopAt - t);
       t = end.t;

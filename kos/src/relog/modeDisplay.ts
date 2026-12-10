@@ -1,6 +1,6 @@
 import { ref, onValue } from "firebase/database";
 import { db } from "../firebase";
-import { DEFAULT_BPM, loopLength, normalizeTimeline, type StagePlan, type Timeline } from "../protocols/timeline";
+import { DEFAULT_BPM, modeClock, normalizeTimeline, outroTime, type StagePlan, type Timeline } from "../protocols/timeline";
 import { TimelineView } from "../protocols/timelineView";
 import { grooveClock, type Tempo } from "../protocols/beats";
 import { serverNow } from "./serverTime";
@@ -16,6 +16,8 @@ interface ModeState {
   name?: string;
   tl?: unknown;
   tempo?: Tempo;
+  /** Heure serveur de l'extinction : la sortie se joue, puis on:false arrive. */
+  stopAt?: number;
 }
 
 export function mountModeDisplay(root: HTMLElement, actorId: string, opts: { plan?: StagePlan } = {}): void {
@@ -33,7 +35,8 @@ export function mountModeDisplay(root: HTMLElement, actorId: string, opts: { pla
     const s = state;
     if (!s || !tl) return;
     const el = Math.max(0, serverNow() - s.ts);
-    const t = el % loopLength(tl);
+    // Intro une fois, boucle, puis sortie après l'extinction (pose finale en attendant on:false).
+    const t = typeof s.stopAt === "number" ? (outroTime(tl, serverNow() - s.stopAt) ?? tl.length) : modeClock(tl, el).t;
     const g = grooveClock(s.ts, tl.bpm ?? DEFAULT_BPM, tl.rhythm === "music" ? s.tempo : null, serverNow());
     view.render(t, { talking: false, caption: null, fx: screen, realMs: Math.max(0, g.realMs), bpm: g.bpm });
     raf = requestAnimationFrame(frame);

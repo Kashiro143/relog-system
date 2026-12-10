@@ -1104,6 +1104,9 @@ describe("mode, pluie et tempo (Protocoles tranche 4)", () => {
   test("le mode : écrit par le membre, lu par tous, tempo jamais dans le futur", async () => {
     const db = as("r", REINDAL);
     await assertSucceeds(db.ref("relog/mode/Reindal").set({ seq: 1, on: true, ts: TS, name: "Club", tl, tempo: { bpm: 124, anchor: TS } }));
+    await assertSucceeds(db.ref("relog/mode/Reindal/stopAt").set(TS));
+    await assertFails(db.ref("relog/mode/Reindal/stopAt").set(Date.now() + 60000));
+    await assertFails(db.ref("relog/mode/Reindal/stopAt").set("bientôt"));
     await assertSucceeds(db.ref("relog/mode/Reindal").set({ seq: 2, on: false, ts: TS }));
     await assertFails(db.ref("relog/mode/Reindal").set({ seq: 3, on: "oui", ts: TS }));
     await assertFails(db.ref("relog/mode/Reindal").set({ seq: 3, on: true, ts: TS, extra: 1 }));

@@ -177,6 +177,10 @@ export interface Timeline {
   bpm?: number;
   /** "music" : les mouvements suivent le tempo de la musique quand il est connu. */
   rhythm?: "bpm" | "music";
+  /** Mode : avant ce moment (ms), l'intro, jouée une fois à l'allumage. */
+  loopStart?: number;
+  /** Mode : après ce moment (ms), la sortie, jouée une fois à l'extinction. */
+  loopEnd?: number;
 }
 
 /** Un mode (scène en boucle) dure au moins 1 s par tour. */
@@ -334,6 +338,17 @@ export function normalizeTimeline(raw: unknown): Timeline {
   const tl: Timeline = { length: Math.max(500, num(r.length, 0), endOf(layers, actions)), layers, actions };
   if (r.bpm !== undefined) tl.bpm = Math.round(bound(r.bpm, 60, 200, DEFAULT_BPM));
   if (r.rhythm === "music") tl.rhythm = "music";
+  {
+    const ls = typeof r.loopStart === "number" && Number.isFinite(r.loopStart) ? Math.round(r.loopStart) : undefined;
+    const le = typeof r.loopEnd === "number" && Number.isFinite(r.loopEnd) ? Math.round(r.loopEnd) : undefined;
+    const start = ls ?? 0;
+    const end = le ?? tl.length;
+    // Repères dans la scène et dans le bon ordre, sinon on les oublie (tout boucle).
+    if (start >= 0 && end <= tl.length && start < end) {
+      if (ls !== undefined && ls > 0) tl.loopStart = ls;
+      if (le !== undefined && le < tl.length) tl.loopEnd = le;
+    }
+  }
   return tl;
 }
 
@@ -487,7 +502,74 @@ export function modeSurvives(mode: { sceneId: string; test?: boolean }, scenes: 
 }
 
 /** Fin d'un pas de l'aperçu du studio : en boucle, repart à 0 ; sinon s'arrête à la fin. */
-export function previewEnd(t: number, length: number, loop: boolean): { t: number; stop: boolean; wrapped: boolean } {
+export function previewEnd(t: number, length: number, loop: boolean, wrapTo = 0): { t: number; stop: boolean; wrapped: boolean } {
   if (t < length) return { t, stop: false, wrapped: false };
-  return loop ? { t: 0, stop: false, wrapped: true } : { t, stop: true, wrapped: false };
+  return loop ? { t: wrapTo, stop: false, wrapped: true } : { t, stop: true, wrapped: false };
+}
+
+/** Écart minimal entre les deux repères (ms). */
+const MIN_LOOP_PART = 100;
+
+/** Place les repères d'intro et de sortie (undefined = sans), bornés dans la scène ; au bord, le repère est retiré. */
+export function setLoopMarks(tl: Timeline, start: number | undefined, end: number | undefined): void {
+  let e = end === undefined ? tl.length : Math.round(Math.max(MIN_LOOP_PART, Math.min(tl.length, end)));
+  let st = start === undefined ? 0 : Math.round(Math.max(0, Math.min(e - MIN_LOOP_PART, start)));
+  if (st < 0) st = 0;
+  if (e - st < MIN_LOOP_PART) e = Math.min(tl.length, st + MIN_LOOP_PART);
+  if (st > 0) tl.loopStart = st;
+  else delete tl.loopStart;
+  if (e < tl.length) tl.loopEnd = e;
+  else delete tl.loopEnd;
+}
+
+
+// ----- Mode : intro (avant loopStart), boucle, sortie (après loopEnd) -----
+
+export interface LoopSpan {
+  start: number;
+  end: number;
+  /** Durée d'un tour (au moins MIN_LOOP_MS : la pose reste sur la fin si la boucle est plus courte). */
+  period: number;
+  /** Durée de la sortie (0 = pas de sortie). */
+  outro: number;
+}
+
+export function loopSpan(tl: Timeline): LoopSpan {
+  const start = tl.loopStart ?? 0;
+  const end = tl.loopEnd ?? tl.length;
+  return { start, end, period: Math.max(MIN_LOOP_MS, end - start), outro: tl.loopEnd !== undefined ? Math.max(0, tl.length - end) : 0 };
+}
+
+/** Moment de la scène, elapsed ms après l'allumage. lap -1 = intro. */
+export function modeClock(tl: Timeline, elapsed: number): { t: number; lap: number } {
+  const s = loopSpan(tl);
+  const el = Math.max(0, elapsed);
+  if (el < s.start) return { t: el, lap: -1 };
+  const k = el - s.start;
+  const lap = Math.floor(k / s.period);
+  return { t: Math.min(s.start + (k - lap * s.period), s.end), lap };
+}
+
+/** Actions à lancer entre deux moments du mode (prev null = allumage). Celles de la sortie n'y sont jamais. */
+export function modeActions(tl: Timeline, prev: { t: number; lap: number } | null, cur: { t: number; lap: number }): TlAction[] {
+  const s = loopSpan(tl);
+  const p = prev ?? { t: -1, lap: -1 };
+  const intro = (from: number, to: number) => tl.actions.filter((a) => a.t > from && a.t <= to && a.t < s.start);
+  const loop = (from: number, to: number, withFrom: boolean) => tl.actions.filter((a) => (withFrom ? a.t >= from : a.t > from) && a.t <= to && a.t >= s.start && a.t <= s.end);
+  if (cur.lap === p.lap) return cur.lap < 0 ? intro(p.t, cur.t) : loop(p.t, cur.t, false);
+  const out = p.lap < 0 ? intro(p.t, s.start) : loop(p.t, s.end, false);
+  if (cur.lap >= 0) out.push(...loop(s.start, cur.t, true));
+  return out;
+}
+
+/** Moment de la sortie, since ms après l'extinction ; null = sortie finie (ou pas de sortie). */
+export function outroTime(tl: Timeline, since: number): number | null {
+  const s = loopSpan(tl);
+  return since < s.outro ? s.end + Math.max(0, since) : null;
+}
+
+/** Actions de la sortie entre deux moments (fromT exclu). */
+export function outroActions(tl: Timeline, fromT: number, toT: number): TlAction[] {
+  const end = loopSpan(tl).end;
+  return tl.actions.filter((a) => a.t > Math.max(fromT, end) && a.t <= toT);
 }

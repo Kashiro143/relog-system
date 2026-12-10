@@ -2,7 +2,7 @@ import { ref, set, update, remove, serverTimestamp } from "firebase/database";
 import { db } from "../firebase";
 import type { ChatMessage } from "../twitch/chat";
 import type { Protocol, Who } from "./model";
-import { DEFAULT_BPM, KILL_IMPACT_MS, KILL_VOICE_MAX_MS, clampToHold, lapActions, loopLength, modeSurvives, normalizeTimeline, publicTimeline, type Timeline, type TlAction } from "./timeline";
+import { DEFAULT_BPM, KILL_IMPACT_MS, KILL_VOICE_MAX_MS, clampToHold, loopSpan, modeActions, modeClock, modeSurvives, outroActions, outroTime, normalizeTimeline, publicTimeline, type Timeline, type TlAction } from "./timeline";
 import { grooveClock, safeAnchor, shouldPublish, type Tempo } from "./beats";
 import { EmoteSpamCounter, normalizeSpamRule } from "./emoteSpam";
 import { normalizeRain, type RainFields } from "./rain";
@@ -70,6 +70,8 @@ interface ModeRun {
   /** Heure serveur (approchée) du départ. */
   t0: number;
   stopTick: () => void;
+  /** Heure serveur du début de la sortie (null = pas encore éteint). */
+  outroAt: number | null;
 }
 
 const canRun = (who: Who, m: ChatMessage) =>
@@ -708,7 +710,7 @@ export class ProtocolEngine {
     // Tout couper : tout revient à sa place, même les sources « garder ».
     this.animator.restore(true).catch(() => {});
     this.stageMusic = false;
-    this.stopMode();
+    this.stopMode(true);
     this.emitQueue();
     this.log("info", "■ Tout coupé : file vidée, avatar retiré.");
   }
@@ -733,7 +735,6 @@ export class ProtocolEngine {
     const job: Job = { protocol: { id: `mode-${s.id}`, name: s.name } as Protocol, user: "", message: "" };
     const tl = this.buildTimeline(s.timeline, job, Object.fromEntries(Object.entries(this.vars).map(([k, v]) => [k, v.value])));
     const music = tl.rhythm === "music";
-    const len = loopLength(tl);
     set(this.modeRef, {
       seq: ++this.seq,
       on: true,
@@ -744,45 +745,73 @@ export class ProtocolEngine {
     }).catch(() => this.log("error", "Mode : publication refusée."));
     const t0 = serverNow();
     const groove = () => grooveClock(t0, tl.bpm ?? DEFAULT_BPM, music ? this.pubTempo : null, serverNow());
+    const run: ModeRun = { sceneId: s.id, name: s.name, tl, t0, stopTick: () => {}, outroAt: null, ...(test ? { test: true } : {}) };
+    // Intro une fois, boucle, puis sortie après l'extinction (fin de la scène = pose finale).
+    const sceneT = () => (run.outroAt !== null ? (outroTime(tl, serverNow() - run.outroAt) ?? tl.length) : modeClock(tl, serverNow() - t0).t);
     this.modeAnimator
-      .start(tl, { t: () => (serverNow() - t0) % len, realMs: () => groove().realMs, now: () => performance.now(), bpm: () => groove().bpm })
+      .start(tl, { t: sceneT, realMs: () => groove().realMs, now: () => performance.now(), bpm: () => groove().bpm })
       .catch((e) => this.log("error", `Mode OBS : ${(e as Error).message}`));
-    // Actions : rejouées à chaque tour (sauf la parole, qui couvrirait celle de la file).
-    let lap = 0;
-    let prev = -1;
+    // Actions : intro une fois, boucle à chaque tour (sauf la parole, qui couvrirait celle de la file), sortie une fois.
+    let prev: { t: number; lap: number } | null = null;
+    let prevOut = -1;
     let toldSpeak = false;
     const step = () => {
       if (tok !== this.modeToken) return;
-      const el = Math.max(0, serverNow() - t0);
-      const l = Math.floor(el / len);
-      const t = el - l * len;
-      const due: TlAction[] = [];
-      if (l !== lap) {
-        due.push(...lapActions(tl, prev, len));
-        lap = l;
-        prev = -1;
-      }
-      due.push(...lapActions(tl, prev, t));
-      prev = t;
-      for (const a of due) {
-        if (a.type === "speak") {
-          if (!toldSpeak) this.log("info", `Mode « ${s.name} » : la parole est ignorée dans un mode.`);
-          toldSpeak = true;
-        } else if (a.type !== "smoke" && a.type !== "kill") {
-          const plain = a.type === "sound" ? { ...a, wait: false } : a;
-          void this.runPlainAction(plain, job, this.runToken).catch(() => {});
+      let due: TlAction[];
+      if (run.outroAt !== null) {
+        const ot = outroTime(tl, serverNow() - run.outroAt);
+        const to = ot ?? tl.length;
+        due = outroActions(tl, prevOut < 0 ? loopSpan(tl).end : prevOut, to);
+        prevOut = to;
+        if (ot === null) {
+          this.runModeActions(due, s.name, job, toldSpeak);
+          this.endMode();
+          return;
         }
+      } else {
+        const cur = modeClock(tl, serverNow() - t0);
+        due = modeActions(tl, prev, cur);
+        prev = cur;
       }
+      if (this.runModeActions(due, s.name, job, toldSpeak)) toldSpeak = true;
     };
-    const stopTick = workerTicker()(step, 50);
-    this.mode = { sceneId: s.id, name: s.name, tl, t0, stopTick, ...(test ? { test: true } : {}) };
+    run.stopTick = workerTicker()(step, 50);
+    this.mode = run;
     this.log("info", `◉ Mode « ${s.name} » allumé.`);
     this.onMode?.(s.id);
     return "ok";
   }
 
-  /** Éteint le mode : boucle arrêtée, sources OBS remises (même « garder »), overlay vidé. */
-  stopMode() {
+  /** Lance les actions dues d'un mode ; renvoie true si une parole a été ignorée. */
+  private runModeActions(due: TlAction[], name: string, job: Job, told: boolean): boolean {
+    let skipped = false;
+    for (const a of due) {
+      if (a.type === "speak") {
+        if (!told && !skipped) this.log("info", `Mode « ${name} » : la parole est ignorée dans un mode.`);
+        skipped = true;
+      } else if (a.type !== "smoke" && a.type !== "kill") {
+        const plain = a.type === "sound" ? { ...a, wait: false } : a;
+        void this.runPlainAction(plain, job, this.runToken).catch(() => {});
+      }
+    }
+    return skipped;
+  }
+
+  /** Éteint le mode : joue sa sortie s'il en a une (now = tout de suite, sans sortie). Pendant la sortie, éteindre coupe net. */
+  stopMode(now = false) {
+    const m = this.mode;
+    if (!m) return;
+    if (!now && m.outroAt === null && loopSpan(m.tl).outro > 0) {
+      m.outroAt = serverNow();
+      update(this.modeRef, { stopAt: serverTimestamp() }).catch(() => {});
+      this.log("info", `◌ Mode « ${m.name} » : sortie…`);
+      return;
+    }
+    this.endMode();
+  }
+
+  /** Fin du mode : boucle arrêtée, sources OBS remises (même « garder »), overlay vidé. */
+  private endMode() {
     const m = this.mode;
     if (!m) return;
     this.modeToken++;

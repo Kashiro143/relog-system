@@ -868,6 +868,9 @@
           "tl": {
             ".validate": "newData.hasChildren()"
           },
+          "stopAt": {
+            ".validate": "newData.isNumber() && newData.val() <= now"
+          },
           "tempo": {
             ".validate": "newData.hasChildren(['bpm', 'anchor'])",
             "bpm": {

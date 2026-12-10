@@ -1089,6 +1089,7 @@ describe("mode, pluie et tempo (Protocoles tranche 4)", () => {
     await assertFails(db.ref("relog/rain/Reindal").set({ ...rain, size: 4 }));
     await assertFails(db.ref("relog/rain/Reindal").set({ ...rain, durationMs: 500 }));
     await assertFails(db.ref("relog/rain/Reindal").set({ ...rain, emote: "" }));
+    await assertSucceeds(db.ref("relog/rain/Reindal").set({ ...rain, emote: "emotesv2_dc24652ada1e4c84a5e3ceebae4de709" }));
     await assertFails(db.ref("relog/rain/Reindal").set({ ...rain, autre: true }));
     await assertFails(as("t", STRANGER).ref("relog/rain/Reindal").set(rain));
   });

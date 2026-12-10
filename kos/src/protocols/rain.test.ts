@@ -32,3 +32,8 @@ test("normalizeRain : bornes", () => {
   assert.deepEqual(r, { emote: "", count: 150, durationMs: 15000, size: 0.5 });
   assert.deepEqual(normalizeRain(undefined), RAIN_DEFAULTS);
 });
+
+test("normalizeRain garde un identifiant emotesv2_ entier (41 caractères)", () => {
+  const id = "emotesv2_dc24652ada1e4c84a5e3ceebae4de709";
+  assert.equal(normalizeRain({ emote: id }).emote, id);
+});

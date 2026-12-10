@@ -708,7 +708,7 @@ export function openStudio(opts: StudioOptions) {
     }
     if (a.type === "emote-rain") {
       props.append(
-        field("Emote (nom ; vide = celle du spam)", a.emote, (v) => (a.emote = v.trim().slice(0, 40)), "text"),
+        field("Emote (nom ; vide = celle du spam)", a.emote, (v) => (a.emote = v.trim().slice(0, 64)), "text"),
         field("quantité", a.count, (v) => (a.count = Math.round(clampNum(String(v), 1, 150, 30))), "number", { min: "1", max: "150", step: "1" }),
         field("durée (s)", a.durationMs / 1000, (v) => (a.durationMs = Math.round(clampNum(String(v), 1, 15, 4) * 1000)), "number", { min: "1", max: "15", step: "0.5" }),
         field("taille", a.size, (v) => (a.size = clampNum(String(v), 0.5, 3, 1)), "number", { min: "0.5", max: "3", step: "0.1" }),

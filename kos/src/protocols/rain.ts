@@ -28,7 +28,7 @@ const num = (v: unknown, min: number, max: number, d: number) => {
 export function normalizeRain(raw: unknown): RainFields {
   const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   return {
-    emote: typeof r.emote === "string" ? r.emote.trim().slice(0, 40) : "",
+    emote: typeof r.emote === "string" ? r.emote.trim().slice(0, 64) : "",
     count: Math.round(num(r.count, 1, 150, RAIN_DEFAULTS.count)),
     durationMs: Math.round(num(r.durationMs, 1000, 15000, RAIN_DEFAULTS.durationMs)),
     size: num(r.size, 0.5, 3, RAIN_DEFAULTS.size),

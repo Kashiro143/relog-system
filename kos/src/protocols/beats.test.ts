@@ -122,3 +122,14 @@ test("levelOf : max des magnitudes", () => {
   assert.equal(levelOf([]), 0);
   assert.equal(levelOf(null as unknown as number[][]), 0);
 });
+
+test("tap : un tempo tapé reste entre 70 et 180 BPM (règle 40–240)", () => {
+  const fast = new TempoTracker();
+  let t = null;
+  for (const at of [0, 200, 400, 600]) t = fast.tap(at);
+  assert.ok(t && t.bpm >= 70 && t.bpm <= 180, `rapide : ${t?.bpm}`);
+  const slow = new TempoTracker();
+  t = null;
+  for (const at of [0, 1900, 3800, 5700]) t = slow.tap(at);
+  assert.ok(t && t.bpm >= 70 && t.bpm <= 180, `lent : ${t?.bpm}`);
+});

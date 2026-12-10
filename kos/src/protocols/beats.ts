@@ -121,7 +121,7 @@ export class TempoTracker {
     if (this.taps.length < 4) return null;
     const span = at - this.taps[0];
     if (span <= 0) return null;
-    this.tapped = { bpm: (60000 * (this.taps.length - 1)) / span, anchor: at };
+    this.tapped = { bpm: fold((60000 * (this.taps.length - 1)) / span), anchor: at };
     this.tapUntil = at + TAP_PRIORITY_MS;
     return this.tapped;
   }

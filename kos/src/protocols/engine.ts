@@ -165,7 +165,9 @@ export class ProtocolEngine {
 
   /** OBS (re)connecté : remet les sources restées déplacées (page fermée, OBS coupé…). */
   restorePendingObs() {
-    return Promise.all([this.animator.restorePending(), this.modeAnimator.restorePending()]).catch(() => {});
+    return Promise.all([this.animator.restorePending(), this.modeAnimator.restorePending()])
+      .then(() => this.modeAnimator.resume())
+      .catch(() => {});
   }
 
   /** Publie la reprise de la timeline (pause « parler » ou reprise). */
@@ -710,7 +712,8 @@ export class ProtocolEngine {
 
   /** Nouveau tempo (anchor en heure serveur) : publié s'il a assez changé, au plus une fois par seconde. */
   setTempo(t: Tempo | null) {
-    if (!t) return;
+    // Hors des bornes de la règle (40–240), la publication de la scène entière serait refusée.
+    if (!t || !(t.bpm >= 40 && t.bpm <= 240)) return;
     const now = serverNow();
     if (!shouldPublish(this.pubTempo, t, now, this.pubAt)) return;
     this.pubTempo = t;

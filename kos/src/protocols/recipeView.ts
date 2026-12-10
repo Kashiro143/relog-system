@@ -319,7 +319,7 @@ export function mountRecipe(box: HTMLElement, blocks: Block[], ctx: RecipeContex
           });
           return n;
         };
-        const [emote] = textInput(b.emote, "vide = l'emote spammée", (v) => ((b.emote = v.trim().slice(0, 40)), upd()));
+        const [emote] = textInput(b.emote, "vide = l'emote spammée", (v) => ((b.emote = v.trim().slice(0, 64)), upd()));
         fields.append(
           labelled("Emote", emote),
           labelled("Quantité", nums(b.count, 1, 150, "1", (v) => (b.count = Math.round(v)))),

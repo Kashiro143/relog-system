@@ -291,3 +291,26 @@ test("tempo de l'horloge : remplace le BPM de la scène pour les mouvements en b
   const y60 = sets(s.obs.reqs, 1).at(-1)!.data.sceneItemTransform.positionY;
   assert.ok(y120 < y60, `${y120} / ${y60}`);
 });
+
+test("resume : démarré sans OBS, la reconnexion anime les sources", async () => {
+  const s = setup();
+  let port: ObsPort | null = null;
+  const a = new ObsAnimator({ obs: () => port, store: s.store, key: "k", log: () => {}, ticker: () => () => {} });
+  await a.start(obsTl(), s.clock);
+  port = s.obs.port;
+  await a.resume();
+  s.set({ t: 500 });
+  await a.frame();
+  assert.equal(sets(s.obs.reqs, 1).at(-1)?.data.sceneItemTransform.positionX, 1000);
+});
+
+test("resume : sans scène en cours ou déjà animée, ne fait rien", async () => {
+  const s = setup();
+  const a = s.make();
+  await a.resume();
+  assert.equal(s.obs.reqs.length, 0);
+  await a.start(obsTl(), s.clock);
+  const n = s.obs.reqs.length;
+  await a.resume();
+  assert.equal(s.obs.reqs.length, n);
+});

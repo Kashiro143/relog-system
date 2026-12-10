@@ -894,7 +894,7 @@
             ".validate": "newData.isNumber() && newData.val() <= now"
           },
           "emote": {
-            ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40"
+            ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 64"
           },
           "count": {
             ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 150"

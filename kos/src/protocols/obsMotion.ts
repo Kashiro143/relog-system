@@ -67,6 +67,8 @@ export class ObsAnimator {
   private held = new Set<string>();
   private tl: Timeline | null = null;
   private clock: MotionClock | null = null;
+  /** Scène lancée sans OBS : reprise par resume() à la connexion. */
+  private waiting: { tl: Timeline; clock: MotionClock } | null = null;
   private canvas: Canvas = { cw: 1920, ch: 1080 };
   private stopTick: (() => void) | null = null;
   private token = 0;
@@ -90,6 +92,7 @@ export class ObsAnimator {
 
   start(tl: Timeline, clock: MotionClock): Promise<void> {
     this.stop();
+    this.waiting = null;
     const token = ++this.token;
     return this.serial(() => this.doStart(tl, clock, token));
   }
@@ -109,6 +112,7 @@ export class ObsAnimator {
     }
     if (!obs) {
       this.deps.log("info", "OBS non connecté : sources OBS ignorées.");
+      this.waiting = { tl, clock };
       return;
     }
     try {
@@ -208,6 +212,7 @@ export class ObsAnimator {
   /** Fin de scène : remet les cibles (sauf « garder »). all : « Tout couper », tout est remis. */
   restore(all = false): Promise<void> {
     this.stop();
+    this.waiting = null;
     const token = ++this.token;
     const targets = this.targets;
     this.targets = [];
@@ -241,6 +246,13 @@ export class ObsAnimator {
         [...this.pending.keys()].filter((k) => !this.targets.some((x) => x.key === k)),
       );
     });
+  }
+
+  /** OBS vient de se connecter : relance la scène qui avait démarré sans lui (un mode dure tout le live). */
+  resume(): Promise<void> {
+    const w = this.waiting;
+    if (!w || !this.deps.obs()) return Promise.resolve();
+    return this.start(w.tl, w.clock);
   }
 
   /** Arrête la cadence sans rien remettre. */

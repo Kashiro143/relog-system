@@ -169,9 +169,10 @@
           <section class="panel">
             <h4>Tir (timeout)</h4>
             <p class="feedback err" id="kill-scope" hidden>Reconnecte Twitch dans Mon compte pour autoriser les timeouts.</p>
+            <p><span class="pill" id="kill-es">demandes : lues dans le chat</span></p>
             <div class="field"><label for="kill-window">Cible : a parlé dans le chat depuis (min)</label><input id="kill-window" type="number" min="1" max="60" step="1" value="10" /></div>
             <div class="field"><label for="kill-protected">Pseudos jamais visés (un par ligne). Modos, VIP et toi le sont toujours.</label><textarea id="kill-protected" class="mono" rows="4"></textarea></div>
-            <p class="hint">Un tir refusé (cible absente, protégée…) est noté « à rembourser » dans le journal : rembourse à la main sur Twitch.</p>
+            <p class="hint">Un tir refusé (cible absente, protégée…) est remboursé tout seul si la récompense a été créée dans K-OS (outil Récompenses) et que les demandes arrivent en direct. Sinon, il est noté « à rembourser » dans le journal : rembourse à la main sur Twitch.</p>
             <div class="btn-row"><button class="btn-sm" id="kill-save">Enregistrer</button><span class="feedback" id="kill-fb"></span></div>
           </section>
         </div>

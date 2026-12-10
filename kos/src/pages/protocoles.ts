@@ -22,6 +22,7 @@ import { deleteMedia, mediaUrl, uploadMedia, watchMedia, type MediaMeta } from "
 import { DEFAULT_VOICE, cookieTtsProtocol, tirTemplate, ttsCommandProtocol, type Protocol, type Trigger } from "../protocols/model";
 import { BAN_SCOPE, killSettingsToDb, parseKillSettings } from "../protocols/kill";
 import { current, onTwitchChange } from "../twitch/auth";
+import { onEventSubStatus, onRedemption, type EventSubStatus } from "../twitch/eventsub";
 
 const member = await requireMember();
 const me = member.actorId as string;
@@ -203,6 +204,19 @@ const showKillScope = () => {
 };
 showKillScope();
 onTwitchChange(showKillScope);
+// Demandes de récompense en direct : le Tir les prend là (avec leur numéro, pour rembourser).
+const ES_TEXT: Record<EventSubStatus, [string, string]> = {
+  on: ["ok", "demandes : en direct (remboursables)"],
+  connecting: ["", "demandes : connexion à Twitch…"],
+  error: ["bad", "demandes : Twitch refuse, lues dans le chat"],
+  off: ["", "demandes : lues dans le chat (remboursement à la main)"],
+};
+onEventSubStatus((s) => {
+  engine.eventSubOn = s === "on";
+  $("kill-es").className = `pill ${ES_TEXT[s][0]}`.trim();
+  $("kill-es").textContent = ES_TEXT[s][1];
+});
+onRedemption((r) => engine.handleRedemption(r));
 $("new-tpl").addEventListener("change", () => ($("tir-help").hidden = !$<HTMLSelectElement>("new-tpl").value.startsWith("tir")));
 $("banned-save").addEventListener("click", () => {
   const words = $<HTMLTextAreaElement>("banned").value.split("\n").map((w) => w.trim()).filter(Boolean).slice(0, 200);

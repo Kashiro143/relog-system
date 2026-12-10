@@ -9,10 +9,12 @@ import { normalizeRain, type RainFields } from "./rain";
 import { ObsAnimator, type MotionClock } from "./obsMotion";
 import { workerTicker } from "./ticker";
 import { serverNow } from "../relog/serverTime";
-import { fillText, migrateProtocol, type Block, type Scene, type TextVars, type VarDef } from "./recipe";
-import { KILL_DEFAULTS, RecentChat, banOutcome, banPrecheck, banRequest, checkTarget, fillKill, parseShot, shotFromChat, type KillSettings } from "./kill";
+import { fillText, migrateProtocol, recipeHasTimeout, type Block, type Scene, type TextVars, type VarDef } from "./recipe";
+import { KILL_DEFAULTS, RecentChat, banOutcome, banPrecheck, banRequest, checkTarget, fillKill, parseShot, RedemptionMatcher, redemptionChat, shotFromChat, type KillSettings } from "./kill";
 import { playNukeBoom, stopNukeBoom } from "./boomSynth";
 import { current, helix } from "../twitch/auth";
+import type { Redemption } from "../twitch/eventsub";
+import { resolveRedemption } from "../twitch/rewards";
 import { runRecipe, type ActionBlock, type Runtime } from "./runner";
 import { setVarValue } from "./scenes";
 import type { ObsClient } from "../obs/obsClient";
@@ -52,6 +54,8 @@ interface Job {
   chat?: ChatMessage;
   /** Timeout en cours à ramener à `impact` s à l'impact (Tir surchargé). */
   shot?: { userId: string; impact: number; reason: string; done: boolean };
+  /** Demande Twitch (EventSub) : validée si le tir part, remboursée s'il est refusé. */
+  redemption?: { id: string; rewardId: string; resolved: boolean };
   /** Déclencheur « Emote spammée » : l'emote (nom pour {emote}, identifiant pour la pluie). */
   emote?: { id: string; name: string };
 }
@@ -97,6 +101,10 @@ export class ProtocolEngine {
   private recent = new RecentChat();
   /** Chaîne dont le chat est lu (la page la renseigne) : le Tir n'agit que si c'est le compte Twitch connecté. */
   channel = "";
+  /** Demandes de récompense reçues en direct (EventSub) : les protocoles « Tir » les prennent là, plus dans le chat. */
+  eventSubOn = false;
+  /** Messages du chat d'une récompense « Tir » en attente de leur demande en direct (repli si elle ne vient pas). */
+  private matcher = new RedemptionMatcher<{ ps: Protocol[]; m: ChatMessage }>(5000);
   private lastPrune = 0;
   private queue: Job[] = [];
   private running: Job | null = null;
@@ -204,6 +212,7 @@ export class ProtocolEngine {
       cb(m.rewardId, m);
       return;
     }
+    const waiting: Protocol[] = [];
     for (const p of this.protocols) {
       if (!p.enabled) continue;
       const t = p.trigger;
@@ -225,8 +234,50 @@ export class ProtocolEngine {
         }
       }
       if (message === null) continue;
+      // Tir avec EventSub : la demande arrive par handleRedemption (avec son numéro, pour rembourser).
+      if (t.kind === "reward" && this.viaRedemption(p)) {
+        waiting.push(p);
+        continue;
+      }
       this.trigger(p, m.user, message, undefined, m, emote);
     }
+    if (waiting.length && m.rewardId && this.matcher.chat(`${m.login}|${m.rewardId}`, Date.now(), { ps: waiting, m })) {
+      setTimeout(() => this.flushMatcher(), 5100);
+    }
+  }
+
+  /** Récompense vue dans le chat sans demande en direct (elle saute la file ?) : jouée quand même, remboursement à la main. */
+  private flushMatcher() {
+    for (const { ps, m } of this.matcher.due(Date.now())) {
+      this.log("info", `Demande de ${m.user} pas reçue en direct (récompense qui saute la file ?) : jouée depuis le chat.`);
+      for (const p of ps) this.trigger(p, m.user, m.text, undefined, m);
+    }
+  }
+
+  /** Protocole de récompense qui contient un Timeout, avec l'écoute EventSub active. */
+  private viaRedemption(p: Protocol) {
+    return this.eventSubOn && p.trigger.kind === "reward" && recipeHasTimeout(migrateProtocol(p).recipe);
+  }
+
+  /** Demande de récompense reçue en direct (EventSub). */
+  handleRedemption(r: Redemption) {
+    const ps = this.protocols.filter((p) => p.enabled && p.trigger.kind === "reward" && p.trigger.rewardId === r.rewardId && this.viaRedemption(p));
+    if (!ps.length) return;
+    this.matcher.redemption(`${r.login}|${r.rewardId}`, Date.now());
+    for (const p of ps) {
+      this.trigger(p, r.user, r.input, undefined, redemptionChat(r), undefined, { id: r.id, rewardId: r.rewardId });
+    }
+  }
+
+  /** Valide (FULFILLED) ou rembourse (CANCELED) la demande Twitch d'un job, une seule fois. */
+  private settle(job: { user: string; protocol: Protocol; redemption?: Job["redemption"] }, status: "FULFILLED" | "CANCELED") {
+    const r = job.redemption;
+    if (!r || r.resolved) return;
+    r.resolved = true;
+    resolveRedemption(r.rewardId, r.id, status).then(
+      () => status === "CANCELED" && this.log("info", `↩ ${job.user} : points remboursés (« ${job.protocol.name} »).`),
+      (e) => this.log("error", `${status === "CANCELED" ? "Remboursement" : "Validation"} de la demande de ${job.user} impossible : ${(e as Error).message}`),
+    );
   }
 
   /** Mémoire du chat récent, à part de la boucle des protocoles. */
@@ -240,15 +291,17 @@ export class ProtocolEngine {
   }
 
   /** Lance un protocole (depuis le chat ou un bouton de test). */
-  trigger(p: Protocol, user: string, message: string, extraScenes?: Record<string, Scene>, chat?: ChatMessage, emote?: { id: string; name: string }) {
+  trigger(p: Protocol, user: string, message: string, extraScenes?: Record<string, Scene>, chat?: ChatMessage, emote?: { id: string; name: string }, redemption?: { id: string; rewardId: string }) {
     const now = Date.now();
     const last = this.lastRun.get(p.id) ?? 0;
+    const red = redemption ? { ...redemption, resolved: false } : undefined;
     if (p.cooldown > 0 && now - last < p.cooldown * 1000) {
       this.log("skip", `« ${p.name} » ignoré (délai de ${p.cooldown} s pas écoulé) : ${user}`);
+      this.settle({ user, protocol: p, redemption: red }, "CANCELED");
       return;
     }
     this.lastRun.set(p.id, now);
-    this.queue.push({ protocol: p, user, message: this.clean(message, p.maxChars), extraScenes, ...(chat ? { chat } : {}), ...(emote ? { emote } : {}) });
+    this.queue.push({ protocol: p, user, message: this.clean(message, p.maxChars), extraScenes, ...(chat ? { chat } : {}), ...(emote ? { emote } : {}), ...(red ? { redemption: red } : {}) });
     this.log("trigger", `« ${p.name} » déclenché par ${user}`);
     this.emitQueue();
     this.pump();
@@ -343,7 +396,10 @@ export class ProtocolEngine {
       this.log("info", `(test) timeout simulé : ${cible} ${b.duration} s`);
       return { ok: true, shot: { cible, tireur: job.user, cri: shot.cry, duree: b.impact > 0 ? b.impact : b.duration } };
     }
-    const no = (text: string) => ({ ok: false as const, text: `✗ Tir de ${job.user} sur ${shot.target || "?"} refusé : ${text} · à rembourser` });
+    const no = (text: string) => {
+      if (job.redemption) this.settle(job, "CANCELED");
+      return { ok: false as const, text: `✗ Tir de ${job.user} sur ${shot.target || "?"} refusé : ${text}${job.redemption ? "" : " · à rembourser"}` };
+    };
     const ck = checkTarget(job.chat.login, shot, this.recent, Date.now(), this.settings.kill);
     if (!ck.ok) return no(ck.text);
     const pre = banPrecheck(current(), this.channel);
@@ -353,6 +409,7 @@ export class ProtocolEngine {
     const r = await this.ban(pre.id, ck.who.userId, b.duration, reason);
     if (!r.ok) return no(r.text);
     this.log("info", `🎯 ${job.user} → ${ck.who.user} : timeout ${b.duration} s`);
+    this.settle(job, "FULFILLED");
     if (b.impact > 0) job.shot = { userId: ck.who.userId, impact: b.impact, reason, done: false };
     return { ok: true, shot: { cible: ck.who.user, tireur: job.user, cri: shot.cry, duree: b.impact > 0 ? b.impact : b.duration } };
   }
@@ -607,6 +664,8 @@ export class ProtocolEngine {
   stopAll() {
     // Tir surchargé en cours : la cible ne reste pas muette 30 s.
     if (this.running?.shot && !this.running.shot.done) this.shotRelease(this.running, 1);
+    // Demandes Twitch pas encore jouées : points rendus.
+    for (const j of [...(this.running ? [this.running] : []), ...this.queue]) this.settle(j, "CANCELED");
     this.runToken++;
     this.sceneToken++;
     this.queue = [];

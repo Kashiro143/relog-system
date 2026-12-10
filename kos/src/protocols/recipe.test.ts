@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { BLOCK_LABELS, blockSummary, clampNum, newBlock, cleanVarName, evalCond, evalConds, fillText, migrateProtocol, normalizeRecipe, pickBranch, sceneIdsUsed, type Block } from "./recipe.ts";
+import { BLOCK_LABELS, recipeHasTimeout, blockSummary, clampNum, newBlock, cleanVarName, evalCond, evalConds, fillText, migrateProtocol, normalizeRecipe, pickBranch, sceneIdsUsed, type Block } from "./recipe.ts";
 import { cookieTtsProtocol, tirTemplate } from "./model.ts";
 import { normalizeTimeline, stepsToTimeline } from "./timeline.ts";
 
@@ -165,4 +165,13 @@ test("bloc pluie : borné, résumé", () => {
 test("{emote} rempli, laissé tel quel sans emote", () => {
   assert.equal(fillText("{emote} !", { user: "a", message: "", vars: {}, emote: "Kappa" }), "Kappa !");
   assert.equal(fillText("{emote} !", { user: "a", message: "", vars: {} }), "{emote} !");
+});
+
+test("recipeHasTimeout : cherche aussi dans les sous-listes", () => {
+  const t: Block = { type: "timeout", duration: 5, impact: 0, reason: "", onFail: [] };
+  assert.equal(recipeHasTimeout([{ type: "wait", ms: 1 }]), false);
+  assert.equal(recipeHasTimeout([t]), true);
+  assert.equal(recipeHasTimeout([{ type: "repeat", times: "1", blocks: [{ type: "if", match: "all", conds: [], then: [], else: [t] }] }]), true);
+  assert.equal(recipeHasTimeout([{ type: "random", branches: [{ weight: 1, blocks: [t] }] }]), true);
+  assert.equal(recipeHasTimeout(undefined), false);
 });

@@ -1,6 +1,8 @@
 // Tir (timeout par récompense) : logique pure, sans DOM ni Firebase.
 import { fillText, type TextVars } from "./recipe.ts";
 import type { TlAction } from "./timeline.ts";
+import type { ChatMessage } from "../twitch/chat.ts";
+import type { Redemption } from "../twitch/eventsubModel.ts";
 
 export interface Shot { target: string; cry: string }
 
@@ -163,4 +165,65 @@ export function fillKill(a: Extract<TlAction, { type: "kill" }>, v: TextVars): T
     cry: fillText(a.cry, v).slice(0, 80),
     duration: v.shot?.duree ?? a.duration,
   };
+}
+
+/** Demande de récompense reçue par EventSub → message du tireur (rôles inconnus : jamais protégé comme tireur, sans effet). */
+export function redemptionChat(r: Redemption): ChatMessage {
+  return { id: r.id, user: r.user, login: r.login, userId: r.userId, text: r.input, broadcaster: false, moderator: false, vip: false, subscriber: false, rewardId: r.rewardId, firstMessage: false };
+}
+
+/**
+ * Relie le message du chat d'une récompense à sa demande en direct (EventSub), par « login|récompense ».
+ * Un message resté sans demande après `windowMs` est rendu par due() : la récompense a sauté la file
+ * (pas de demande en attente envoyée), on le joue alors par le chat.
+ */
+export class RedemptionMatcher<T = unknown> {
+  private reds = new Map<string, number[]>();
+  private chats = new Map<string, { at: number; v: T }[]>();
+  private windowMs: number;
+  constructor(windowMs = 5000) { this.windowMs = windowMs; }
+
+  /** Demande reçue en direct. */
+  redemption(key: string, now: number): void {
+    const c = this.chats.get(key);
+    if (c?.length) {
+      c.shift();
+      if (!c.length) this.chats.delete(key);
+      return;
+    }
+    const r = (this.reds.get(key) ?? []).filter((t) => now - t <= this.windowMs);
+    r.push(now);
+    this.reds.set(key, r);
+  }
+
+  /** Message du chat reçu : false si sa demande est déjà arrivée, true s'il attend la sienne. */
+  chat(key: string, now: number, v: T): boolean {
+    const r = (this.reds.get(key) ?? []).filter((t) => now - t <= this.windowMs);
+    if (r.length) {
+      r.shift();
+      if (r.length) this.reds.set(key, r);
+      else this.reds.delete(key);
+      return false;
+    }
+    this.reds.delete(key);
+    const c = this.chats.get(key) ?? [];
+    c.push({ at: now, v });
+    this.chats.set(key, c);
+    return true;
+  }
+
+  /** Messages restés sans demande trop longtemps (rendus une seule fois). */
+  due(now: number): T[] {
+    const out: T[] = [];
+    for (const [k, list] of this.chats) {
+      const keep = list.filter((c) => {
+        if (now - c.at < this.windowMs) return true;
+        out.push(c.v);
+        return false;
+      });
+      if (keep.length) this.chats.set(k, keep);
+      else this.chats.delete(k);
+    }
+    return out;
+  }
 }

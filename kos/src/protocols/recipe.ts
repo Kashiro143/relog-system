@@ -337,6 +337,18 @@ export function sceneIdsUsed(blocks: Block[]): string[] {
   return [...out];
 }
 
+/** La recette contient-elle un bloc Timeout (sous-listes comprises) ? */
+export function recipeHasTimeout(blocks: Block[] | undefined): boolean {
+  const walk = (list: Block[]): boolean =>
+    list.some((b) =>
+      b.type === "timeout" ||
+      (b.type === "if" && (walk(b.then) || walk(b.else))) ||
+      (b.type === "random" && b.branches.some((br) => walk(br.blocks))) ||
+      (b.type === "repeat" && walk(b.blocks)),
+    );
+  return Array.isArray(blocks) && walk(blocks);
+}
+
 /** Ancien protocole (étapes ou timeline) → recette « jouer cette scène ». */
 export function migrateProtocol(p: Protocol): { recipe: Block[]; scene: Scene | null } {
   if (p.format === 2 || Array.isArray(p.recipe) || (p.recipe && typeof p.recipe === "object")) return { recipe: normalizeRecipe(p.recipe), scene: null };

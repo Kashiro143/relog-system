@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { killAt } from "./timeline.ts";
 import {
-  parseShot, shotFromChat, RecentChat, killSettingsToDb, parseKillSettings, fillKill, checkTarget, banPrecheck, banRequest, banOutcome,
+  parseShot, shotFromChat, RecentChat, killSettingsToDb, parseKillSettings, fillKill, redemptionChat, RedemptionMatcher, checkTarget, banPrecheck, banRequest, banOutcome,
   KILL_DEFAULTS, DEFAULT_PROTECTED, REFUSAL_TEXT,
 } from "./kill.ts";
 
@@ -169,4 +169,33 @@ test("fillKill : textes remplis et durée affichée = durée finale du timeout",
   assert.equal(f.duration, 10);
   const g = fillKill(a, { user: "T", message: "", vars: {} });
   assert.ok(g.type === "kill" && g.duration === 5);
+});
+
+test("redemptionChat : une demande Twitch devient le message du tireur", () => {
+  const m = redemptionChat({ id: "r1", rewardId: "rw", rewardTitle: "Tir", cost: 100, userId: "42", login: "pixel", user: "Pixel", input: "@Moustik42 adieu", at: 5 });
+  assert.equal(m.login, "pixel");
+  assert.equal(m.user, "Pixel");
+  assert.equal(m.userId, "42");
+  assert.equal(m.text, "@Moustik42 adieu");
+  assert.equal(m.rewardId, "rw");
+  assert.equal(m.broadcaster || m.moderator || m.vip, false);
+});
+
+test("RedemptionMatcher : message du chat sans demande en direct → repli après 5 s", () => {
+  const m = new RedemptionMatcher(5000);
+  // Demande puis chat : rien à rattraper.
+  m.redemption("pixel|rw", 0);
+  assert.equal(m.chat("pixel|rw", 100, "a"), false);
+  // Chat puis demande dans les 5 s : rien à rattraper.
+  assert.equal(m.chat("bob|rw", 0, "b"), true);
+  m.redemption("bob|rw", 2000);
+  assert.deepEqual(m.due(6000), []);
+  // Chat sans demande : rattrapé une seule fois, après 5 s.
+  m.chat("zoe|rw", 1000, "z");
+  assert.deepEqual(m.due(5999), []);
+  assert.deepEqual(m.due(6000), ["z"]);
+  assert.deepEqual(m.due(9000), []);
+  // Une vieille demande ne couvre pas un nouveau message.
+  m.redemption("ana|rw", 0);
+  assert.equal(m.chat("ana|rw", 60000, "x"), true);
 });

@@ -600,7 +600,10 @@ function openSceneStudio(id: string) {
     onSoundAdded: () => refreshSounds(),
     obs: () => obs,
     loop: scene.loop === true,
-    onTest: (t) => engine.testScene({ ...scene, timeline: t }, $<HTMLInputElement>("test-text").value),
+    onTest: (t, loop) => {
+      if (!loop) return engine.testScene({ ...scene, timeline: t }, $<HTMLInputElement>("test-text").value);
+      return engine.testMode({ ...scene, timeline: t }) === "on" ? "Mode allumé ◉ (reclique pour l'éteindre)" : "Mode éteint ○";
+    },
     onSave: async (t, loop) => {
       const { loop: _old, ...cur } = allScenes()[id] ?? scene;
       await saveScene(me, { ...cur, timeline: t, ...(loop ? { loop: true } : {}) });
@@ -638,6 +641,9 @@ watchScenes(me, (s) => {
 function renderModes() {
   const box = $("mode-list");
   const loops = Object.values(scenes).filter((s) => s.loop).sort((a, b) => a.name.localeCompare(b.name));
+  // Mode allumé par « Tester » (scène pas encore enregistrée en boucle) : affiché aussi, pour pouvoir l'éteindre.
+  const live = engine.modeScene;
+  if (live && !loops.some((s) => s.id === live)) loops.unshift({ ...(allScenes()[live] ?? { id: live, timeline: normalizeTimeline({}) }), name: `${engine.modeName ?? allScenes()[live]?.name ?? "Scène"} (test)` } as Scene);
   if (!loops.length) {
     box.innerHTML = `<span class="hint">Aucune scène en boucle.</span>`;
     return;
@@ -877,7 +883,7 @@ function renderScenes() {
       acts.appendChild(b);
       return b;
     };
-    mk("▶ Tester", "Jouer cette scène sur ton overlay").addEventListener("click", () => engine.testScene(sc, $<HTMLInputElement>("test-text").value));
+    mk("▶ Tester", sc.loop ? "Allumer ou éteindre ce mode (scène en boucle)" : "Jouer cette scène sur ton overlay").addEventListener("click", () => (sc.loop ? engine.testMode(sc) : engine.testScene(sc, $<HTMLInputElement>("test-text").value)));
     mk("✎ Studio", "Modifier dans le studio").addEventListener("click", () => openSceneStudio(sc.id));
     mk("⧉", "Dupliquer").addEventListener("click", () => saveScene(me, { ...structuredClone(sc), id: newSceneId(me), name: `${sc.name} (copie)`.slice(0, 60) }));
     const del = mk("✕", "Supprimer", "danger");

@@ -2,7 +2,7 @@ import { ref, set, update, remove, serverTimestamp } from "firebase/database";
 import { db } from "../firebase";
 import type { ChatMessage } from "../twitch/chat";
 import type { Protocol, Who } from "./model";
-import { DEFAULT_BPM, KILL_IMPACT_MS, KILL_VOICE_MAX_MS, clampToHold, lapActions, loopLength, normalizeTimeline, publicTimeline, type Timeline, type TlAction } from "./timeline";
+import { DEFAULT_BPM, KILL_IMPACT_MS, KILL_VOICE_MAX_MS, clampToHold, lapActions, loopLength, modeSurvives, normalizeTimeline, publicTimeline, type Timeline, type TlAction } from "./timeline";
 import { grooveClock, safeAnchor, shouldPublish, type Tempo } from "./beats";
 import { EmoteSpamCounter, normalizeSpamRule } from "./emoteSpam";
 import { normalizeRain, type RainFields } from "./rain";
@@ -63,6 +63,8 @@ interface Job {
 /** Mode en cours : une scène en boucle, hors de la file. */
 interface ModeRun {
   sceneId: string;
+  /** Allumé par « Tester » : tient même si la scène n'est pas enregistrée en boucle. */
+  test?: boolean;
   name: string;
   tl: Timeline;
   /** Heure serveur (approchée) du départ. */
@@ -88,7 +90,7 @@ export class ProtocolEngine {
   set scenes(v: Record<string, Scene>) {
     this._scenes = v;
     const m = this.mode;
-    if (m && !v[m.sceneId]?.loop) {
+    if (m && !modeSurvives(m, v)) {
       this.stopMode();
       this.log("info", "Mode arrêté : scène introuvable ou plus en boucle.");
     }
@@ -717,8 +719,12 @@ export class ProtocolEngine {
     return this.mode?.sceneId ?? null;
   }
 
+  get modeName(): string | null {
+    return this.mode?.name ?? null;
+  }
+
   /** Allume une scène en boucle (le mode en cours s'éteint). scenes : bibliothèque (+ scènes de test). */
-  startMode(sceneId: string, scenes: Record<string, Scene> = this.scenes): "ok" | "missing" | "not-loop" {
+  startMode(sceneId: string, scenes: Record<string, Scene> = this.scenes, test = false): "ok" | "missing" | "not-loop" {
     const s = scenes[sceneId];
     if (!s) return "missing";
     if (!s.loop) return "not-loop";
@@ -769,7 +775,7 @@ export class ProtocolEngine {
       }
     };
     const stopTick = workerTicker()(step, 50);
-    this.mode = { sceneId: s.id, name: s.name, tl, t0, stopTick };
+    this.mode = { sceneId: s.id, name: s.name, tl, t0, stopTick, ...(test ? { test: true } : {}) };
     this.log("info", `◉ Mode « ${s.name} » allumé.`);
     this.onMode?.(s.id);
     return "ok";
@@ -820,6 +826,16 @@ export class ProtocolEngine {
       return;
     }
     await set(this.rainRef, { seq: ++this.seq, ts: serverTimestamp(), emote: id, count: r.count, durationMs: r.durationMs, size: r.size }).catch(() => this.log("error", "Pluie d'emotes : publication refusée."));
+  }
+
+  /** Teste une scène en boucle : allume son mode (même pas enregistré), ou l'éteint s'il tourne déjà. */
+  testMode(scene: Scene): "on" | "off" {
+    if (this.mode?.sceneId === scene.id) {
+      this.stopMode();
+      return "off";
+    }
+    this.startMode(scene.id, { ...this.scenes, [scene.id]: { ...scene, loop: true } }, true);
+    return "on";
   }
 
   /** Teste une scène (même pas encore enregistrée). */

@@ -25,7 +25,8 @@ export interface StudioOptions {
   onSave: (tl: Timeline, loop: boolean) => Promise<void>;
   /** Scène en boucle (mode) au moment d'ouvrir le studio. */
   loop?: boolean;
-  onTest: (tl: Timeline) => void;
+  /** loop : case « Boucle » cochée. Renvoie le message à afficher (sinon « Envoyé sur l'overlay »). */
+  onTest: (tl: Timeline, loop: boolean) => string | void;
   /** Membre (pour ses images en ligne). */
   actor: string;
   media: () => MediaMeta[];
@@ -1057,8 +1058,7 @@ export function openStudio(opts: StudioOptions) {
     }
   });
   on("test", () => {
-    opts.onTest(structuredClone(tl));
-    feedback("Envoyé sur l'overlay ▶");
+    feedback(opts.onTest(structuredClone(tl), loopInp.checked) || "Envoyé sur l'overlay ▶");
   });
   function close() {
     if (dirty && !confirm("Fermer sans enregistrer les changements ?")) return;

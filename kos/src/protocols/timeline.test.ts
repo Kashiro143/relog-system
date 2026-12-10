@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { KILL_IMPACT_MS, KILL_MS, KILL_VOICE_MAX_MS, clampToHold, killAt, layerPlan, normalizeTimeline, publicTimeline, sample, stepsToTimeline, upsertKey, type Layer } from "./timeline.ts";
+import { KILL_IMPACT_MS, KILL_MS, KILL_VOICE_MAX_MS, clampToHold, killAt, layerPlan, modeSurvives, normalizeTimeline, publicTimeline, sample, stepsToTimeline, upsertKey, type Layer } from "./timeline.ts";
 
 const layer = (keys: Layer["keys"]): Layer => ({ id: "a", name: "A", kind: "avatar", src: "cookie-sub", width: 100, keys });
 const k = (t: number, x: number, ease: Layer["keys"][number]["ease"] = "linear") => ({ t, x, y: 0, scale: 1, rot: 0, opacity: 1, ease });
@@ -218,4 +218,15 @@ test("lapActions : action en fin de tour jouée une fois, action à 0 au début 
   assert.deepEqual(lapActions(tl, 1990, 2000).map((a) => a.id), ["b"]);
   assert.deepEqual(lapActions(tl, -1, 10).map((a) => a.id), ["a"]);
   assert.deepEqual(lapActions(tl, 10, 1999).map((a) => a.id), []);
+});
+
+test("modeSurvives : un mode de test survit à la mise à jour de la bibliothèque", () => {
+  assert.equal(modeSurvives({ sceneId: "a", test: true }, {}), true);
+  assert.equal(modeSurvives({ sceneId: "a", test: true }, { a: { loop: false } }), true);
+});
+
+test("modeSurvives : un mode de la bibliothèque s'arrête si sa scène disparaît ou n'est plus en boucle", () => {
+  assert.equal(modeSurvives({ sceneId: "a" }, { a: { loop: true } }), true);
+  assert.equal(modeSurvives({ sceneId: "a" }, { a: { loop: false } }), false);
+  assert.equal(modeSurvives({ sceneId: "a" }, {}), false);
 });

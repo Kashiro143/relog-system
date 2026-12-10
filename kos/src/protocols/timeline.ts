@@ -480,3 +480,8 @@ export function upsertKey(layer: Layer, t: number, patch: Partial<Pose>): Key {
   layer.keys.sort((a, b) => a.t - b.t);
   return key;
 }
+
+/** Un mode tient-il après une mise à jour de la bibliothèque ? Un mode de test (scène pas forcément enregistrée) tient toujours. */
+export function modeSurvives(mode: { sceneId: string; test?: boolean }, scenes: Record<string, { loop?: boolean }>): boolean {
+  return mode.test === true || scenes[mode.sceneId]?.loop === true;
+}

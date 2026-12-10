@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { killAt } from "./timeline.ts";
 import {
-  parseShot, shotFromChat, RecentChat, checkTarget, banPrecheck, banRequest, banOutcome,
+  parseShot, shotFromChat, RecentChat, killSettingsToDb, parseKillSettings, fillKill, checkTarget, banPrecheck, banRequest, banOutcome,
   KILL_DEFAULTS, DEFAULT_PROTECTED, REFUSAL_TEXT,
 } from "./kill.ts";
 
@@ -142,4 +143,30 @@ test("banPrecheck : le chat lu doit être la chaîne connectée", () => {
   assert.ok(banPrecheck(sess, "KASHIRO143").ok);
   const r = banPrecheck({ ...sess, login: "compte_test" }, "kashiro143");
   assert.ok(!r.ok && r.reason === "chaine" && r.text === REFUSAL_TEXT.chaine);
+});
+
+test("réglages du tir : une liste protégée vidée reste vide", () => {
+  const db = killSettingsToDb("15", "nightbot\n@Copain_Test\n\n");
+  assert.deepEqual(db, { windowMin: 15, protected: ["nightbot", "copain_test"], custom: true });
+  // Firebase supprime les tableaux vides : « custom » garde le choix.
+  const empty = killSettingsToDb("10", "  \n");
+  assert.deepEqual(empty, { windowMin: 10, protected: [], custom: true });
+  assert.deepEqual(parseKillSettings({ windowMin: 10, custom: true }), { windowMin: 10, protected: [] });
+  assert.deepEqual(parseKillSettings(undefined), KILL_DEFAULTS);
+  assert.deepEqual(parseKillSettings({ windowMin: 99, protected: ["a", 3] }), { windowMin: 10, protected: ["a"] });
+  assert.equal(killSettingsToDb("abc", "").windowMin, 10);
+  assert.equal(killSettingsToDb("0", "").windowMin, 1);
+});
+
+test("fillKill : textes remplis et durée affichée = durée finale du timeout", () => {
+  const a = killAt("k", 0, "feed");
+  const shot = { cible: "Moustik42", tireur: "Pixel", cri: "{message}", duree: 10 };
+  const f = fillKill(a, { user: "Pixel", message: "x", vars: {}, shot });
+  assert.ok(f.type === "kill");
+  assert.equal(f.shooter, "Pixel");
+  assert.equal(f.target, "Moustik42");
+  assert.equal(f.cry, "{message}");
+  assert.equal(f.duration, 10);
+  const g = fillKill(a, { user: "T", message: "", vars: {} });
+  assert.ok(g.type === "kill" && g.duration === 5);
 });

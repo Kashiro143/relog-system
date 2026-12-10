@@ -10,7 +10,7 @@ import { ObsAnimator, type MotionClock } from "./obsMotion";
 import { workerTicker } from "./ticker";
 import { serverNow } from "../relog/serverTime";
 import { fillText, migrateProtocol, type Block, type Scene, type TextVars, type VarDef } from "./recipe";
-import { KILL_DEFAULTS, RecentChat, banOutcome, banPrecheck, banRequest, checkTarget, parseShot, shotFromChat, type KillSettings } from "./kill";
+import { KILL_DEFAULTS, RecentChat, banOutcome, banPrecheck, banRequest, checkTarget, fillKill, parseShot, shotFromChat, type KillSettings } from "./kill";
 import { playNukeBoom, stopNukeBoom } from "./boomSynth";
 import { current, helix } from "../twitch/auth";
 import { runRecipe, type ActionBlock, type Runtime } from "./runner";
@@ -341,7 +341,7 @@ export class ProtocolEngine {
     if (!job.chat) {
       const cible = shot.target || "Cible";
       this.log("info", `(test) timeout simulé : ${cible} ${b.duration} s`);
-      return { ok: true, shot: { cible, tireur: job.user, cri: shot.cry } };
+      return { ok: true, shot: { cible, tireur: job.user, cri: shot.cry, duree: b.impact > 0 ? b.impact : b.duration } };
     }
     const no = (text: string) => ({ ok: false as const, text: `✗ Tir de ${job.user} sur ${shot.target || "?"} refusé : ${text} · à rembourser` });
     const ck = checkTarget(job.chat.login, shot, this.recent, Date.now(), this.settings.kill);
@@ -354,7 +354,7 @@ export class ProtocolEngine {
     if (!r.ok) return no(r.text);
     this.log("info", `🎯 ${job.user} → ${ck.who.user} : timeout ${b.duration} s`);
     if (b.impact > 0) job.shot = { userId: ck.who.userId, impact: b.impact, reason, done: false };
-    return { ok: true, shot: { cible: ck.who.user, tireur: job.user, cri: shot.cry } };
+    return { ok: true, shot: { cible: ck.who.user, tireur: job.user, cri: shot.cry, duree: b.impact > 0 ? b.impact : b.duration } };
   }
 
   /** Appel Twitch Ban User (timeout) ; 409 = un seul nouvel essai après 1 s. */
@@ -420,11 +420,7 @@ export class ProtocolEngine {
     for (const l of tl.layers) if (l.text) l.text = fillText(l.text, v).slice(0, 500);
     for (const a of tl.actions) {
       if (a.type === "speak" || a.type === "terminal") a.text = fillText(a.text, v);
-      else if (a.type === "kill") {
-        a.shooter = fillText(a.shooter, v).slice(0, 120);
-        a.target = fillText(a.target, v).slice(0, 120);
-        a.cry = fillText(a.cry, v).slice(0, 80);
-      }
+      else if (a.type === "kill") Object.assign(a, fillKill(a, v));
     }
     return tl;
   }

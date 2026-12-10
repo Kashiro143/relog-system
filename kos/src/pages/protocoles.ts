@@ -20,7 +20,7 @@ import type { FieldContext } from "../protocols/actionFields";
 import { addSound, deleteSound, listSounds, playSound, type SoundMeta } from "../protocols/sounds";
 import { deleteMedia, mediaUrl, uploadMedia, watchMedia, type MediaMeta } from "../protocols/media";
 import { DEFAULT_VOICE, cookieTtsProtocol, tirTemplate, ttsCommandProtocol, type Protocol, type Trigger } from "../protocols/model";
-import { BAN_SCOPE, KILL_DEFAULTS } from "../protocols/kill";
+import { BAN_SCOPE, killSettingsToDb, parseKillSettings } from "../protocols/kill";
 import { current, onTwitchChange } from "../twitch/auth";
 
 const member = await requireMember();
@@ -187,19 +187,15 @@ onValue(settingsRef, (snap) => {
   vol.value = String(v);
   $("vol-out").textContent = `${v} %`;
   engine.settings.volume = v / 100;
-  const k = (s.kill ?? {}) as { windowMin?: unknown; protected?: unknown };
-  const windowMin = typeof k.windowMin === "number" && k.windowMin >= 1 && k.windowMin <= 60 ? Math.round(k.windowMin) : KILL_DEFAULTS.windowMin;
-  const prot = Array.isArray(k.protected) ? k.protected.filter((x): x is string => typeof x === "string") : KILL_DEFAULTS.protected;
-  engine.settings.kill = { windowMin, protected: prot };
-  if (document.activeElement !== $("kill-window")) $<HTMLInputElement>("kill-window").value = String(windowMin);
-  if (document.activeElement !== $("kill-protected")) $<HTMLTextAreaElement>("kill-protected").value = prot.join("\n");
+  const kill = parseKillSettings(s.kill);
+  engine.settings.kill = kill;
+  if (document.activeElement !== $("kill-window")) $<HTMLInputElement>("kill-window").value = String(kill.windowMin);
+  if (document.activeElement !== $("kill-protected")) $<HTMLTextAreaElement>("kill-protected").value = kill.protected.join("\n");
   applyMusicSettings(s.music);
 });
 $("kill-save").addEventListener("click", () => {
-  const w = Math.round(Number($<HTMLInputElement>("kill-window").value));
-  const windowMin = Number.isFinite(w) ? Math.max(1, Math.min(60, w)) : KILL_DEFAULTS.windowMin;
-  const prot = $<HTMLTextAreaElement>("kill-protected").value.split("\n").map((x) => x.trim().replace(/^@/, "").toLowerCase()).filter(Boolean).slice(0, 200);
-  update(settingsRef, { kill: { windowMin, protected: prot } }).then(() => fb("kill-fb", "ok", "Réglages du tir enregistrés ✓")).catch(() => fb("kill-fb", "err", "Réglages non enregistrés."));
+  const kill = killSettingsToDb($<HTMLInputElement>("kill-window").value, $<HTMLTextAreaElement>("kill-protected").value);
+  update(settingsRef, { kill }).then(() => fb("kill-fb", "ok", "Réglages du tir enregistrés ✓")).catch(() => fb("kill-fb", "err", "Réglages non enregistrés."));
 });
 const showKillScope = () => {
   const s = current();

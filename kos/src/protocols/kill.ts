@@ -1,4 +1,6 @@
 // Tir (timeout par récompense) : logique pure, sans DOM ni Firebase.
+import { fillText, type TextVars } from "./recipe.ts";
+import type { TlAction } from "./timeline.ts";
 
 export interface Shot { target: string; cry: string }
 
@@ -134,4 +136,31 @@ export function banOutcome(status: number): "ok" | "retry" | "refused" {
   if (status === 200) return "ok";
   if (status === 409) return "retry";
   return "refused";
+}
+
+/** Réglages du tir lus dans Firebase. `custom` = liste choisie (même vide : Firebase supprime les tableaux vides). */
+export function parseKillSettings(raw: unknown): KillSettings {
+  const k = (raw && typeof raw === "object" ? raw : {}) as { windowMin?: unknown; protected?: unknown; custom?: unknown };
+  const windowMin = typeof k.windowMin === "number" && k.windowMin >= 1 && k.windowMin <= 60 ? Math.round(k.windowMin) : KILL_DEFAULTS.windowMin;
+  const list = Array.isArray(k.protected) ? k.protected.filter((x): x is string => typeof x === "string") : null;
+  return { windowMin, protected: list ?? (k.custom === true ? [] : KILL_DEFAULTS.protected) };
+}
+
+/** Champs du formulaire → valeur enregistrée dans Firebase. */
+export function killSettingsToDb(windowText: string, protectedText: string): { windowMin: number; protected: string[]; custom: true } {
+  const w = Math.round(Number(windowText));
+  const windowMin = windowText.trim() !== "" && Number.isFinite(w) ? Math.max(1, Math.min(60, w)) : KILL_DEFAULTS.windowMin;
+  const list = protectedText.split("\n").map((x) => x.trim().replace(/^@/, "").toLowerCase()).filter(Boolean).slice(0, 200);
+  return { windowMin, protected: list, custom: true };
+}
+
+/** Action kill d'une scène, remplie au lancement : textes ({tireur}, {cible}, {cri}) et durée réelle du timeout. */
+export function fillKill(a: Extract<TlAction, { type: "kill" }>, v: TextVars): TlAction {
+  return {
+    ...a,
+    shooter: fillText(a.shooter, v).slice(0, 120),
+    target: fillText(a.target, v).slice(0, 120),
+    cry: fillText(a.cry, v).slice(0, 80),
+    duration: v.shot?.duree ?? a.duration,
+  };
 }

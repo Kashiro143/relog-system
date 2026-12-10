@@ -59,7 +59,7 @@ export interface TextVars {
   vars: Record<string, number | string>;
   rng?: () => number;
   /** Renseigné après un bloc Timeout réussi : {cible}, {tireur}, {cri}. */
-  shot?: { cible: string; tireur: string; cri: string };
+  shot?: { cible: string; tireur: string; cri: string; /** Durée finale du timeout (s), affichée par le kill feed. */ duree?: number };
   /** Déclencheur « Emote spammée » : nom de l'emote ({emote}). */
   emote?: string;
 }

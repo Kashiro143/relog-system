@@ -15,7 +15,8 @@ export type ToolId =
   | "recompenses"
   | "bureau"
   | "terminal"
-  | "startingsoon";
+  | "startingsoon"
+  | "barre";
 
 export type ToolGroup = "groupe" | "chat" | "ecran";
 
@@ -60,6 +61,7 @@ export const CATALOG: ToolDef[] = [
   { id: "bureau", icon: "🖥", label: "Bureau", line: "Fenêtres autour du jeu", group: "ecran", defaultOn: false, href: "bureau.html", pages: ["bureau"], cockpit: { href: "bureau.html", engine: true } },
   { id: "terminal", icon: "💻", label: "Terminal", line: "Messages du virus", group: "ecran", defaultOn: false, href: "kashiro-terminal.html", pages: ["kashiro-terminal"], cockpit: { href: "kashiro-terminal.html" }, layers: ["signal-layer"], blocks: ["signal"] },
   { id: "startingsoon", icon: "⏳", label: "Starting soon", line: "Écran d'attente", group: "ecran", defaultOn: false, href: "starting-soon/controller.html", pages: [], cockpit: { href: "starting-soon/controller.html" } },
+  { id: "barre", icon: "▭", label: "Barre", line: "Le programme du stream et les notifications", group: "ecran", defaultOn: false, href: "barre-dock.html", pages: ["barre-dock", "notifs"], cockpit: { href: "barre-dock.html", engine: true } },
 ];
 
 /** null = aucun choix enregistré (ancien compte, ou overlay qui lit avant la première connexion). */
@@ -98,7 +100,7 @@ export function toolOfBlock(block: string): ToolDef | undefined {
   return CATALOG.find((t) => t.blocks?.includes(block));
 }
 
-export type ObsItemId = "overlay" | "module" | "bureau" | "startingsoon";
+export type ObsItemId = "overlay" | "module" | "bureau" | "startingsoon" | "barre";
 export interface ObsItem {
   id: ObsItemId;
   wanted: boolean;
@@ -113,5 +115,6 @@ export function obsItems(active: (id: ToolId) => boolean, hasModule: boolean): O
     item("module", hasModule, "aucun module choisi"),
     item("bureau", active("bureau"), "outil éteint"),
     item("startingsoon", active("startingsoon"), "outil éteint"),
+    item("barre", active("barre"), "outil éteint"),
   ];
 }

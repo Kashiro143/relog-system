@@ -15,7 +15,7 @@ test("choix enregistré, clé absente = valeur de départ", () => {
 
 test("graine : propriétaire tout allumé, membre GIF + Salons", () => {
   assert.ok(Object.values(seedChoice(true)).every(Boolean));
-  assert.equal(Object.keys(seedChoice(true)).length, 13);
+  assert.equal(Object.keys(seedChoice(true)).length, 14);
   assert.equal(toolOfPage("recompenses")?.id, "recompenses");
   const m = seedChoice(false);
   assert.deepEqual(CATALOG.filter((t) => m[t.id]).map((t) => t.id), ["gif", "room"]);
@@ -45,14 +45,18 @@ test("OBS : seulement ce qui sert", () => {
       ["module", false, "aucun module choisi"],
       ["bureau", true, ""],
       ["startingsoon", false, "outil éteint"],
+      ["barre", false, "outil éteint"],
     ],
   );
+  assert.deepEqual(obsItems(only(["barre"]), false).find((i) => i.id === "barre"), { id: "barre", wanted: true, reason: "" });
+  assert.equal(toolOfPage("barre-dock")?.id, "barre");
+  assert.equal(toolOfPage("notifs")?.id, "barre");
   assert.equal(obsItems(only(["gif"]), true).find((i) => i.id === "overlay")!.wanted, true);
   assert.equal(obsItems(only(["gif"]), true).find((i) => i.id === "module")!.wanted, true);
 });
 
-test("13 outils, ids uniques, chaque groupe non vide", () => {
-  assert.equal(new Set(CATALOG.map((t) => t.id)).size, 13);
+test("14 outils, ids uniques, chaque groupe non vide", () => {
+  assert.equal(new Set(CATALOG.map((t) => t.id)).size, 14);
   for (const g of TOOL_GROUPS) assert.ok(CATALOG.some((t) => t.group === g.id));
 });
 

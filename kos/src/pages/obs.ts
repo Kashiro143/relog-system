@@ -32,6 +32,7 @@ const ITEM_INFO: Record<ObsItemId, { icon: string; label: string; url: string }>
   module: { icon: "🎮", label: "Module", url: `${appUrl("module.html")}?u=${u}` },
   bureau: { icon: "🖥", label: "Bureau", url: deskUrl(me) },
   startingsoon: { icon: "⏳", label: "Starting soon", url: appUrl("starting-soon/display.html") },
+  barre: { icon: "▭", label: "Barre K-OS", url: `${appUrl("barre.html")}?u=${u}` },
 };
 const COCKPIT_URL = appUrl("cockpit.html");
 
@@ -75,8 +76,9 @@ function renderSummary() {
     row.innerHTML = `<span aria-hidden="true"></span> <b></b> <small></small>`;
     row.querySelector("span")!.textContent = info.icon;
     row.querySelector("b")!.textContent = info.label;
-    row.querySelector("small")!.textContent = it.wanted ? (it.id === "startingsoon" ? "sa propre scène" : "") : it.reason;
+    row.querySelector("small")!.textContent = it.wanted ? (it.id === "startingsoon" ? "sa propre scène" : it.id === "barre" ? "à ajouter en haut de tes scènes (lien ci-dessous)" : "") : it.reason;
     // La scène Bureau a besoin du jeu et de la cam : elle se crée depuis la page Bureau.
+    if (it.wanted && it.id === "barre") row.insertAdjacentHTML("beforeend", `<a href="${appUrl("barre-dock.html")}">Régler dans Barre →</a>`);
     if (it.wanted && it.id === "bureau") row.insertAdjacentHTML("beforeend", `<a href="${appUrl("bureau.html")}">Régler dans Bureau →</a>`);
     box.appendChild(row);
   }

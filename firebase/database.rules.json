@@ -1039,6 +1039,46 @@
           }
         }
       },
+      "barre": {
+        "$actor": {
+          ".read": true,
+          ".write": "(auth != null && auth.token.email_verified == true && root.child('auth/invites').child(auth.token.email.toLowerCase().replace('.', ',')).child('actorId').val() == $actor)",
+          "current": {
+            ".validate": "newData.hasChildren(['name', 'from'])",
+            "name": { ".validate": "newData.isString() && newData.val().length <= 40" },
+            "from": { ".validate": "newData.val() == 'twitch' || newData.val() == 'dock'" },
+            "$other": { ".validate": false }
+          },
+          "next": {
+            "$id": {
+              ".validate": "newData.hasChildren(['name'])",
+              "name": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40" },
+              "$other": { ".validate": false }
+            }
+          },
+          "intensity": {
+            ".validate": "newData.val() == 'normal' || newData.val() == 'reduced'"
+          },
+          "rewards": {
+            "fakead": { ".validate": "newData.isString() && newData.val().length <= 64" },
+            "popups": { ".validate": "newData.isString() && newData.val().length <= 64" },
+            "crash": { ".validate": "newData.isString() && newData.val().length <= 64" },
+            "$other": { ".validate": false }
+          },
+          "event": {
+            ".validate": "newData.hasChildren(['seq', 'kind', 'text', 'at'])",
+            "seq": { ".validate": "newData.isNumber()" },
+            "kind": { ".validate": "newData.val() == 'bug' || newData.val() == 'test'" },
+            "text": { ".validate": "newData.isString() && newData.val().length <= 40" },
+            "user": { ".validate": "newData.isString() && newData.val().length <= 40" },
+            "at": { ".validate": "newData.isNumber() && newData.val() <= now" },
+            "$other": { ".validate": false }
+          },
+          "$other": {
+            ".validate": false
+          }
+        }
+      },
       "knet": {
         ".read": true,
         "seq": {

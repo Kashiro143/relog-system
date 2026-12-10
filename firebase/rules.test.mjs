@@ -572,6 +572,41 @@ describe("Bureau K-OS", () => {
   });
 });
 
+describe("Barre K-OS", () => {
+  const TS = { ".sv": "timestamp" };
+  test("le membre règle sa barre ; sa source OBS la lit sans compte", async () => {
+    const db = as("r", REINDAL);
+    await assertSucceeds(
+      db.ref("relog/barre/Reindal").set({
+        current: { name: "Just Chatting", from: "twitch" },
+        next: { n00: { name: "Lost Ark" }, n01: { name: "Game" } },
+        intensity: "normal",
+        rewards: { fakead: "abc" },
+      }),
+    );
+    await assertSucceeds(db.ref("relog/barre/Reindal/event").set({ seq: 1, kind: "bug", text: "popups", user: "Agent", at: TS }));
+    await assertSucceeds(db.ref("relog/barre/Reindal/event").set({ seq: 2, kind: "test", text: "raid", at: TS }));
+    await assertSucceeds(db.ref("relog/barre/Reindal").update({ next: null, "current/from": "dock" }));
+    await assertSucceeds(anon().ref("relog/barre/Reindal").get());
+  });
+  test("refuse les valeurs inconnues, les champs en trop et la barre des autres", async () => {
+    const db = as("r", REINDAL);
+    await assertFails(db.ref("relog/barre/Reindal/current").set({ name: "x", from: "chat" }));
+    await assertFails(db.ref("relog/barre/Reindal/current").set({ name: "x".repeat(41), from: "dock" }));
+    await assertFails(db.ref("relog/barre/Reindal/next/n00/name").set(""));
+    await assertFails(db.ref("relog/barre/Reindal/next/n00").set({ name: "ok", pirate: 1 }));
+    await assertFails(db.ref("relog/barre/Reindal/intensity").set("max"));
+    await assertFails(db.ref("relog/barre/Reindal/rewards/virus").set("abc"));
+    await assertFails(db.ref("relog/barre/Reindal/event").set({ seq: 3, kind: "bug", text: "popups" }));
+    await assertFails(db.ref("relog/barre/Reindal/event").set({ seq: 3, kind: "format", text: "x", at: TS }));
+    await assertFails(db.ref("relog/barre/Reindal/event").set({ seq: 3, kind: "bug", text: "x", at: Date.now() + 3600000 }));
+    await assertFails(db.ref("relog/barre/Reindal/pirate").set(true));
+    await assertFails(db.ref("relog/barre/Titou/intensity").set("normal"));
+    await assertFails(anon().ref("relog/barre/Reindal/intensity").set("normal"));
+    await assertFails(as("x", STRANGER).ref("relog/barre/Reindal/event").set({ seq: 9, kind: "bug", text: "crash", at: TS }));
+  });
+});
+
 describe("lien d'invitation (nouveau streamer)", () => {
   const FRIEND = { email: "Nouvel.Ami@gmail.com", email_verified: true };
   const FKEY = "nouvel,ami@gmail,com";

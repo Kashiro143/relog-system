@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>K-OS // NOTIFICATIONS</title>
+    <link rel="stylesheet" href="/src/theme.css" />
+    <style>
+      body { margin: 0; min-height: 100vh; }
+      .nf { display: grid; grid-template-rows: auto 1fr; height: 100vh; }
+      .nf header { display: flex; align-items: center; gap: 10px; padding: 10px 14px; background: #000; border-bottom: 1px solid var(--accent-neon); font: 400 12px var(--font-display); letter-spacing: 3px; text-transform: uppercase; }
+      .nf header .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text-dim); }
+      .nf header .dot.on { background: var(--status-online); box-shadow: 0 0 6px var(--status-online); }
+      .nf header small { margin-left: auto; font: 11px var(--font-mono); letter-spacing: 0; text-transform: none; color: var(--text-dim); }
+      .nf ul { margin: 0; padding: 8px; list-style: none; overflow: auto; display: grid; align-content: start; gap: 6px; }
+      .nf li { display: grid; grid-template-columns: 4px 1fr auto; gap: 10px; align-items: center; padding: 8px 10px 8px 0; background: var(--panel-bg-alt); border: 1px solid var(--border); animation: nf-in .35s ease-out; }
+      .nf li i { align-self: stretch; background: var(--nc); }
+      .nf li b { display: block; font: 400 10.5px var(--font-display); letter-spacing: 2px; color: var(--nc); text-transform: uppercase; }
+      .nf li span { font-size: 13.5px; overflow-wrap: anywhere; }
+      .nf li span strong { color: var(--text-strong); }
+      .nf li time { font: 11px var(--font-mono); color: var(--text-dim); }
+      .nf .empty { padding: 30px 16px; text-align: center; color: var(--text-dim); font-size: 13px; background: transparent; border-style: dashed; display: block; }
+      @keyframes nf-in { from { transform: translateY(-6px); } }
+    </style>
+  </head>
+  <body>
+    <div class="nf">
+      <header><span class="dot" id="dot"></span>Notifications <small id="status">…</small></header>
+      <ul id="list"><li class="empty">Les notifications du stream s'afficheront ici.</li></ul>
+    </div>
+    <script type="module" src="/src/pages/notifs.ts"></script>
+  </body>
+</html>

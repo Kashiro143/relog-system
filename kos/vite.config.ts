@@ -39,6 +39,7 @@ export default defineConfig({
         bureau: resolve(root, "bureau.html"),
         barre: resolve(root, "barre.html"),
         barreDock: resolve(root, "barre-dock.html"),
+        notifs: resolve(root, "notifs.html"),
         kashiroTerminal: resolve(root, "kashiro-terminal.html"),
         terminalOverlay: resolve(root, "modules/terminal/overlay.html"),
         pokemmoOverlay: resolve(root, "modules/pokemmo/overlay.html"),

@@ -30,7 +30,7 @@ const TAP_RESET_MS = 2000;
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 
-/** Niveau d'une entrée OBS : max sur les canaux de magnitude × volume (après le curseur). */
+/** Niveau d'une entrée OBS : max sur les canaux de la crête avant le volume d'OBS. */
 export function levelOf(inputLevelsMul: number[][]): number {
   if (!Array.isArray(inputLevelsMul)) return 0;
   let m = 0;
@@ -98,11 +98,15 @@ export class TempoTracker {
   push(level: number, at: number): { beat: boolean; tempo: Tempo | null } {
     const lv = Number.isFinite(level) ? Math.max(0, level) : 0;
     while (this.levels.length && this.levels[0].at < at - AVG_MS) this.levels.shift();
-    const avg = this.levels.length ? this.levels.reduce((s, x) => s + x.level, 0) / this.levels.length : 0;
+    const n = this.levels.length;
+    const avg = n ? this.levels.reduce((s, x) => s + x.level, 0) / n : 0;
+    const sd = n ? Math.sqrt(this.levels.reduce((s, x) => s + (x.level - avg) ** 2, 0) / n) : 0;
     this.levels.push({ level: lv, at });
-    const factor = 1.3 + (1 - this.opts.sensitivity) * 1.2;
+    // Un coup dépasse la moyenne de k écarts-types (et d'au moins 8 %) : marche
+    // aussi sur une musique mixée fort, où les coups ne dépassent le fond que de 20–50 %.
+    const k = 0.8 + (1 - this.opts.sensitivity) * 1.6;
     // Il faut un peu d'écoute avant de juger (sinon la première trame est un « coup »).
-    const beat = this.levels.length > 5 && lv > FLOOR && lv > avg * factor && at - this.lastBeat >= this.opts.minGapMs;
+    const beat = this.levels.length > 5 && lv > FLOOR && lv > avg + k * sd && lv > avg * 1.08 && at - this.lastBeat >= this.opts.minGapMs;
     if (beat) {
       this.lastBeat = at;
       this.beats.push(at);

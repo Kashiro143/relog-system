@@ -140,3 +140,26 @@ test("levelOf lit le niveau avant le volume d'OBS (source coupée ou très basse
   // Ancien format sans 3e valeur : la magnitude.
   assert.equal(levelOf([[0.3, 0.5]]), 0.3);
 });
+
+test("musique mixée : coups 30 % au-dessus d'un fond fort → 120 BPM", () => {
+  const tr = new TempoTracker();
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  let tempo = null;
+  for (let at = 0; at <= 10000; at += 50) {
+    const kick = at % 500 === 0;
+    const level = kick ? 0.65 : 0.5 + (rnd() - 0.5) * 0.06;
+    tempo = tr.push(level, at).tempo ?? tempo;
+  }
+  assert.ok(tempo, "aucun tempo");
+  assert.ok(Math.abs(tempo.bpm - 120) < 2, `bpm ${tempo.bpm}`);
+});
+
+test("fond régulier sans coups : aucun tempo inventé", () => {
+  const tr = new TempoTracker();
+  let seed = 11;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  let tempo = null;
+  for (let at = 0; at <= 10000; at += 50) tempo = tr.push(0.5 + (rnd() - 0.5) * 0.06, at).tempo ?? tempo;
+  assert.equal(tempo, null);
+});

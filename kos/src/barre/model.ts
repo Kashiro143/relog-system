@@ -15,6 +15,8 @@ export interface Notif {
   color: string;
   /** true : la notification « s'ouvre » en pop-up sur l'écran. */
   popup: boolean;
+  /** 1 = normal, 2 = plus marqué, 3 = gros moment (coin qui pulse, plus de fenêtres). */
+  level: 1 | 2 | 3;
   count?: number;
 }
 
@@ -62,13 +64,6 @@ export const NOTIF_COLORS: Record<NotifKind, string> = {
 
 /** Titres par défaut, façon système. Dans l'histoire, Kashiro est le virus et les viewers sont les programmes du système. */
 export const NOTIF_LABELS: Record<NotifKind, string> = { sub: "INSTALLATION", gift: "PAQUET REÇU", bits: "TRANSFERT", lurk: "VEILLE", raid: "CONNEXION ENTRANTE", bug: "ERREUR CRITIQUE" };
-
-/** Ce que le coin affiche quand un bug est acheté : une notification qui a l'air normale. */
-const BUG_NOTIFS: Record<BugId, { title: string; exe: boolean; text: string }> = {
-  fakead: { title: "OFFRE SPÉCIALE", exe: false, text: "vous a envoyé un cadeau" },
-  popups: { title: "MISE À JOUR", exe: false, text: "installe 14 fichiers…" },
-  crash: { title: "AVERTISSEMENT", exe: true, text: "ne répond pas" },
-};
 
 export const BUGS: { id: BugId; title: string; prompt: string; cost: number }[] = [
   { id: "fakead", title: "Fausse pub", prompt: "Le K-OS affiche une fausse pub impossible à fermer.", cost: 500 },
@@ -160,39 +155,209 @@ export function categoryChange(s: Program, prevCategory: string | null, category
 }
 
 // ---------- Notifications ----------
+// Dans l'histoire, Kashiro est le virus et les viewers sont les programmes du
+// système : chaque notification ressemble à un message d'ordinateur, jamais à Twitch.
+// {u} pseudo, {r} destinataire, {n} nombre, {s} pluriel (« s » si n > 1).
 
-const mk = (kind: NotifKind, who: string, text: string, popup: boolean, count?: number, title = NOTIF_LABELS[kind]): Notif => ({ kind, title, who, text, color: NOTIF_COLORS[kind], popup, ...(count !== undefined ? { count } : {}) });
-const exe = (user: string) => `${user}.exe`;
+export interface Phrase {
+  title: string;
+  who: string;
+  text: string;
+}
+const P = (title: string, who: string, text: string): Phrase => ({ title, who, text });
 
-export function notifFromEvent(e: ChatEvent): Notif {
-  if (e.kind === "sub") return e.months > 1 ? mk("sub", exe(e.user), `version ${e.months}`, false, e.months, "MISE À JOUR") : mk("sub", exe(e.user), "installé", false, e.months);
-  if (e.kind === "gift") return e.recipient ? mk("gift", e.user, `installe ${exe(e.recipient)}`, false, 1) : mk("gift", e.user, `installe ${e.count} copie${e.count > 1 ? "s" : ""}`, false, e.count);
-  return mk("raid", e.user, `${e.viewers} utilisateur${e.viewers > 1 ? "s" : ""} connecté${e.viewers > 1 ? "s" : ""}`, true, e.viewers);
+export const PHRASES = {
+  sub: [
+    P("INSTALLATION", "{u}.exe", "installé"),
+    P("NOUVEAU PROGRAMME", "{u}.exe", "ajouté au démarrage"),
+    P("PILOTE DÉTECTÉ", "{u}.sys", "prêt à l'emploi"),
+    P("ANTIVIRUS", "{u}", "rejoint la défense du système"),
+    P("PARE-FEU", "{u}.exe", "autorisé sur le réseau"),
+  ],
+  subPrime: [
+    P("LICENCE OFFERTE", "{u}.exe", "activé sans frais"),
+    P("VERSION D'ESSAI", "{u}.exe", "installé gratuitement"),
+    P("PROGRAMME GRATUIT", "{u}.exe", "ajouté à la bibliothèque"),
+  ],
+  subTier2: [
+    P("ÉDITION PRO", "{u}.exe", "version Pro installée"),
+    P("MODULE AVANCÉ", "{u}.dll", "chargé en mémoire"),
+    P("COMPOSANT PREMIUM", "{u}.sys", "performances améliorées"),
+  ],
+  subTier3: [
+    P("ÉDITION ULTIME", "{u}.exe", "version Ultime installée"),
+    P("ACCÈS ADMINISTRATEUR", "{u}", "droits complets accordés"),
+    P("NOYAU RENFORCÉ", "{u}.sys", "intégré au cœur du système"),
+  ],
+  resub: [
+    P("MISE À JOUR", "{u}.exe", "version {n}"),
+    P("CORRECTIF", "{u}.exe", "patch {n}.0 appliqué"),
+    P("REDÉMARRAGE", "{u}.exe", "toujours là après {n} mois"),
+    P("SAUVEGARDE", "{u}", "{n} mois de données conservées"),
+  ],
+  resubMilestone: [
+    P("MISE À JOUR MAJEURE", "{u}.exe", "version {n}.0 stable"),
+    P("ANNIVERSAIRE SYSTÈME", "{u}.exe", "{n} mois sans plantage"),
+    P("CERTIFICAT RENOUVELÉ", "{u}", "fidèle depuis {n} mois"),
+  ],
+  giftOne: [
+    P("PAQUET REÇU", "{u}", "installe {r}.exe"),
+    P("PARTAGE RÉSEAU", "{u}", "envoie {r}.exe sur le réseau"),
+    P("COPIE TERMINÉE", "{u}", "a dupliqué {r}.exe"),
+    P("DON DE LICENCE", "{u}", "offre une licence à {r}"),
+  ],
+  giftFew: [
+    P("PAQUET REÇU", "{u}", "installe {n} copie{s}"),
+    P("INSTALLATION GROUPÉE", "{u}", "déploie {n} programme{s}"),
+    P("TÉLÉCHARGEMENT", "{u}", "{n} fichier{s} reçu{s}"),
+  ],
+  giftMany: [
+    P("DÉPLOIEMENT", "{u}", "{n} machines équipées"),
+    P("MISE À JOUR RÉSEAU", "{u}", "{n} postes installés d'un coup"),
+    P("DISTRIBUTION", "{u}", "{n} licences envoyées"),
+  ],
+  giftHuge: [
+    P("DÉPLOIEMENT MASSIF", "{u}", "{n} licences distribuées"),
+    P("SURCHARGE RÉSEAU", "{u}", "{n} programmes installés en même temps"),
+    P("INSTALLATION GÉNÉRALE", "{u}", "équipe {n} machines d'un coup"),
+  ],
+  bitsSmall: [
+    P("TRANSFERT", "{u}", "envoie {n} Ko"),
+    P("PAQUET DE DONNÉES", "{u}", "{n} Ko reçus"),
+    P("SYNCHRO", "{u}", "{n} Ko synchronisés"),
+  ],
+  bitsMid: [
+    P("TÉLÉVERSEMENT", "{u}", "{n} Ko en route"),
+    P("CACHE REMPLI", "{u}", "{n} Ko stockés"),
+    P("FLUX ENTRANT", "{u}", "transfère {n} Ko"),
+  ],
+  bitsBig: [
+    P("TRANSFERT MASSIF", "{u}", "{n} Ko d'un coup"),
+    P("DISQUE SATURÉ", "{u}", "{n} Ko écrits en une fois"),
+    P("BANDE PASSANTE MAX", "{u}", "pousse {n} Ko dans le système"),
+  ],
+  lurk: [
+    P("VEILLE", "{u}.exe", "tourne en arrière-plan"),
+    P("MISE EN VEILLE", "{u}.exe", "écran éteint, processus actif"),
+    P("TÂCHE DE FOND", "{u}.exe", "réduit dans la barre"),
+    P("ÉCONOMIE D'ÉNERGIE", "{u}.exe", "passe en mode silencieux"),
+  ],
+  raid: [
+    P("CONNEXION ENTRANTE", "{u}", "{n} utilisateur{s} connecté{s}"),
+    P("NOUVEAU RÉSEAU", "{u}", "relie {n} machine{s} au système"),
+    P("ACCÈS DISTANT", "{u}", "arrive avec {n} utilisateur{s}"),
+  ],
+  raidHuge: [
+    P("AFFLUX MASSIF", "{u}", "{n} connexions simultanées"),
+    P("RÉSEAU SATURÉ", "{u}", "{n} utilisateurs débarquent"),
+    P("SERVEUR SURCHARGÉ", "{u}", "ouvre {n} sessions d'un coup"),
+  ],
+  fakead: [
+    P("OFFRE SPÉCIALE", "{u}", "vous a envoyé un cadeau"),
+    P("FÉLICITATIONS", "{u}", "vous a désigné gagnant"),
+    P("MESSAGE PROMOTIONNEL", "{u}", "partage une offre exclusive"),
+  ],
+  popups: [
+    P("MISE À JOUR", "{u}", "installe 14 fichiers…"),
+    P("NETTOYAGE DISQUE", "{u}", "lance une analyse rapide"),
+    P("OPTIMISATION", "{u}", "accélère votre système"),
+  ],
+  crash: [
+    P("AVERTISSEMENT", "{u}.exe", "ne répond pas"),
+    P("PROCESSUS BLOQUÉ", "{u}.exe", "attend une réponse"),
+    P("MÉMOIRE FAIBLE", "{u}.exe", "consomme trop de ressources"),
+  ],
+} satisfies Record<string, Phrase[]>;
+export type PhraseKey = keyof typeof PHRASES;
+
+/** Tire un texte au hasard dans une liste, jamais le même deux fois de suite. */
+export class Phrases {
+  private last = new Map<string, number>();
+  private rng: () => number;
+  constructor(rng: () => number = Math.random) {
+    this.rng = rng;
+  }
+  pick(key: PhraseKey): Phrase {
+    const list = PHRASES[key];
+    let i = Math.min(list.length - 1, Math.floor(this.rng() * list.length));
+    if (list.length > 1 && i === this.last.get(key)) i = (i + 1) % list.length;
+    this.last.set(key, i);
+    return list[i];
+  }
+}
+export const phrases = new Phrases();
+
+const fill = (t: string, u: string, n = 0, r = "") => t.replaceAll("{u}", u).replaceAll("{r}", r).replaceAll("{n}", n.toLocaleString("fr-FR")).replaceAll("{s}", n > 1 ? "s" : "");
+
+function mk(kind: NotifKind, key: PhraseKey, p: Phrases, o: { user: string; n?: number; r?: string; level?: 1 | 2 | 3; popup: boolean; count?: number }): Notif {
+  const ph = p.pick(key);
+  return {
+    kind,
+    title: ph.title,
+    who: fill(ph.who, o.user, o.n, o.r),
+    text: fill(ph.text, o.user, o.n, o.r),
+    color: NOTIF_COLORS[kind],
+    popup: o.popup,
+    level: o.level ?? 1,
+    ...(o.count !== undefined ? { count: o.count } : {}),
+  };
 }
 
-export function notifFromMessage(m: ChatMessage): Notif | null {
+const tierLevel = (tier: string): 1 | 2 | 3 => (tier === "3000" ? 3 : tier === "2000" ? 2 : 1);
+
+export function notifFromEvent(e: ChatEvent, p: Phrases = phrases): Notif {
+  if (e.kind === "sub") {
+    const lv = tierLevel(e.tier);
+    if (e.months >= 6 && e.months % 6 === 0) return mk("sub", "resubMilestone", p, { user: e.user, n: e.months, level: 3, popup: false, count: e.months });
+    if (e.months > 1) return mk("sub", "resub", p, { user: e.user, n: e.months, level: lv, popup: false, count: e.months });
+    const key: PhraseKey = e.tier === "Prime" ? "subPrime" : lv === 3 ? "subTier3" : lv === 2 ? "subTier2" : "sub";
+    return mk("sub", key, p, { user: e.user, level: lv, popup: false, count: 1 });
+  }
+  if (e.kind === "gift") {
+    if (e.recipient) return mk("gift", "giftOne", p, { user: e.user, r: e.recipient, popup: false, count: 1 });
+    const n = e.count;
+    if (n >= 50) return mk("gift", "giftHuge", p, { user: e.user, n, level: 3, popup: true, count: n });
+    if (n >= 10) return mk("gift", "giftMany", p, { user: e.user, n, level: 2, popup: false, count: n });
+    return mk("gift", "giftFew", p, { user: e.user, n, popup: false, count: n });
+  }
+  const v = e.viewers;
+  return mk("raid", v >= 100 ? "raidHuge" : "raid", p, { user: e.user, n: v, level: v >= 100 ? 3 : v >= 10 ? 2 : 1, popup: true, count: v });
+}
+
+export function notifFromMessage(m: ChatMessage, p: Phrases = phrases): Notif | null {
   if (!m.bits || m.bits <= 0) return null;
-  return mk("bits", m.user, `envoie ${m.bits} Ko`, false, m.bits);
+  const n = m.bits;
+  if (n >= 1000) return mk("bits", "bitsBig", p, { user: m.user, n, level: 3, popup: true, count: n });
+  if (n >= 100) return mk("bits", "bitsMid", p, { user: m.user, n, level: 2, popup: false, count: n });
+  return mk("bits", "bitsSmall", p, { user: m.user, n, popup: false, count: n });
 }
 
-export const lurkNotif = (user: string) => mk("lurk", exe(user), "tourne en arrière-plan", true);
+export const lurkNotif = (user: string, p: Phrases = phrases) => mk("lurk", "lurk", p, { user, popup: true });
 
-export function bugNotif(bug: BugId, user: string): Notif {
-  const b = BUG_NOTIFS[bug];
-  return mk("bug", b.exe ? exe(user) : user, b.text, true, undefined, b.title);
+export function bugNotif(bug: BugId, user: string, p: Phrases = phrases): Notif {
+  return mk("bug", bug, p, { user, level: 2, popup: true });
 }
 
 /** Notification de démonstration pour le bouton « Tester » du dock. */
 export function testNotif(kind: string): Notif {
+  const base = { id: "t", user: "Agent_Test", login: "agent_test", userId: "0", text: "", broadcaster: false, moderator: false, vip: false, subscriber: false, firstMessage: false };
   switch (kind) {
     case "gift":
       return notifFromEvent({ kind: "gift", user: "Agent_Test", recipient: "", count: 5 });
+    case "giftHuge":
+      return notifFromEvent({ kind: "gift", user: "Agent_Test", recipient: "", count: 50 });
     case "bits":
-      return mk("bits", "Agent_Test", "envoie 500 Ko", false, 500);
+      return notifFromMessage({ ...base, bits: 500 })!;
+    case "bitsBig":
+      return notifFromMessage({ ...base, bits: 5000 })!;
     case "lurk":
       return lurkNotif("Agent_Test");
     case "raid":
       return notifFromEvent({ kind: "raid", user: "Agent_Test", viewers: 42 });
+    case "raidHuge":
+      return notifFromEvent({ kind: "raid", user: "Agent_Test", viewers: 150 });
+    case "subMilestone":
+      return notifFromEvent({ kind: "sub", user: "Agent_Test", months: 12, tier: "1000", text: "" });
     default:
       return notifFromEvent({ kind: "sub", user: "Agent_Test", months: 3, tier: "1000", text: "" });
   }
@@ -200,10 +365,14 @@ export function testNotif(kind: string): Notif {
 
 export const TEST_KINDS: { id: string; label: string }[] = [
   { id: "sub", label: "Sub" },
-  { id: "gift", label: "Sub offert" },
-  { id: "bits", label: "Bits" },
+  { id: "subMilestone", label: "Sub 12 mois" },
+  { id: "gift", label: "5 subs offerts" },
+  { id: "giftHuge", label: "50 subs offerts" },
+  { id: "bits", label: "500 bits" },
+  { id: "bitsBig", label: "5 000 bits" },
   { id: "lurk", label: "!lurk" },
-  { id: "raid", label: "Raid" },
+  { id: "raid", label: "Raid 42" },
+  { id: "raidHuge", label: "Raid 150" },
 ];
 
 export class NotifQueue {

@@ -53,6 +53,8 @@ const STYLE = `
 .kb .corner .msg b { font: 400 13px "MADE Outer Sans Alt", "MADE Outer Sans", "Michroma", sans-serif; letter-spacing: 2px; padding: 3px 8px; background: #000; color: var(--nc); }
 .kb .corner .msg span { font: 700 18px "Inter", "Segoe UI", sans-serif; overflow: hidden; text-overflow: ellipsis; }
 .kb .corner.glitch { animation: kb-glitch .9s steps(1, end); }
+.kb .corner.big .fill { animation: kb-pulse .7s ease-in-out infinite alternate; }
+@keyframes kb-pulse { from { filter: brightness(1); } to { filter: brightness(1.45) saturate(1.3); } }
 .kb .bar.glitch { animation: kb-glitch 1.1s steps(1, end) 2; }
 @keyframes kb-glitch {
   0%,100% { translate: 0 0; clip-path: none; }
@@ -265,20 +267,22 @@ export function mountBarre(root: HTMLElement, actorId: string, opts: { live?: bo
     corner.style.setProperty("--nc", n.color);
     msgEl.innerHTML = `<b>${esc(n.title)}</b><span>${esc(n.who)} · ${esc(n.text)}</span>`;
     corner.classList.add("on");
+    corner.classList.toggle("big", n.level === 3 && !reduced());
   };
-  const emptyCorner = () => corner.classList.remove("on", "glitch");
+  const emptyCorner = () => corner.classList.remove("on", "glitch", "big");
 
   const raidChaos = async (n: Notif) => {
     if (!reduced()) corner.classList.add("glitch");
     await wait(900);
     flashVeil();
-    const count = 6 + Math.min(4, Math.floor((n.count ?? 0) / 20));
+    const count = n.level === 3 ? 16 : n.level === 2 ? 6 + Math.min(4, Math.floor((n.count ?? 0) / 20)) : 3;
+    const lines = ["a rejoint le système", "connexion établie", "nouvel utilisateur actif", "synchronisation en cours", "session ouverte"];
     const titles = ["CONNEXION ENTRANTE", "NOUVEL UTILISATEUR", "ACCÈS AUTORISÉ", "SYNCHRONISATION", "RÉSEAU SATURÉ"];
     const closers: (() => void)[] = [];
     for (let i = 0; i < count; i++) {
       const x = Math.round(60 + Math.random() * (W - 640));
       const y = Math.round(60 + Math.random() * (H - BAR_H - 320));
-      closers.push(popup({ ...n, text: i === 0 ? n.text : "a rejoint le système" }, x, y, titles[i % titles.length]));
+      closers.push(popup({ ...n, text: i === 0 ? n.text : lines[Math.floor(Math.random() * lines.length)] }, x, y, titles[i % titles.length]));
       await wait(reduced() ? 260 : 170);
     }
     await wait(2600);
@@ -303,7 +307,7 @@ export function mountBarre(root: HTMLElement, actorId: string, opts: { live?: bo
       const close = popup(n, Math.round((W - 520) / 2), 330);
       await wait(4200);
       close();
-    } else await wait(4500);
+    } else await wait(n.level === 3 ? 6500 : 4500);
     emptyCorner();
     await wait(650);
     nextNotif();
@@ -345,7 +349,7 @@ export function mountBarre(root: HTMLElement, actorId: string, opts: { live?: bo
   };
 
   const popupRain = async (user: string) => {
-    const base: Notif = { kind: "bug", title: "ERREUR SYSTÈME", who: user, text: "", color: "#ff4757", popup: true };
+    const base: Notif = { kind: "bug", title: "ERREUR SYSTÈME", who: user, text: "", color: "#ff4757", popup: true, level: 2 };
     const lines = ["Erreur 0x0042 : bonne humeur introuvable", "Le pilote « sérieux.sys » a cessé de fonctionner", "Mémoire pleine de memes", "Mise à jour obligatoire (98 Go)", "Impossible de fermer cette fenêtre", "Le virus vous salue"];
     const closers: (() => void)[] = [];
     for (let i = 0; i < 14; i++) {

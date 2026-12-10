@@ -4,6 +4,8 @@ import {
   BitsLimiter,
   DEFAULT_BARRE,
   GiftBombFilter,
+  PHRASES,
+  Phrases,
   bugNotif,
   LurkTracker,
   NotifQueue,
@@ -76,7 +78,7 @@ test("notifications du chat : sub et offert dans le coin, raid en pop-ups", () =
   assert.equal(sub.kind, "sub");
   assert.equal(sub.popup, false);
   assert.equal(sub.color, "#ff5fa2");
-  assert.match(sub.text, /version 3/);
+  assert.match(sub.text, /3/);
   const gift = notifFromEvent({ kind: "gift", user: "Agent", recipient: "", count: 5 });
   assert.equal(gift.count, 5);
   assert.equal(gift.popup, false);
@@ -146,19 +148,53 @@ test("rafale de subs offerts : une seule notification, un raid en file survit", 
   assert.equal(q.shift()?.kind, "raid");
 });
 
-test("textes façon système : aucun mot de Twitch à l'écran", () => {
+test("textes façon système : premier texte de chaque liste", () => {
+  const p = () => new Phrases(() => 0);
   const show = (n: { title: string; who: string; text: string }) => `${n.title} | ${n.who} ${n.text}`;
-  assert.equal(show(notifFromEvent({ kind: "sub", user: "Bob", months: 1, tier: "1000", text: "" })), "INSTALLATION | Bob.exe installé");
-  assert.equal(show(notifFromEvent({ kind: "sub", user: "Bob", months: 3, tier: "1000", text: "" })), "MISE À JOUR | Bob.exe version 3");
-  assert.equal(show(notifFromEvent({ kind: "gift", user: "Bob", recipient: "", count: 5 })), "PAQUET REÇU | Bob installe 5 copies");
-  assert.equal(show(notifFromEvent({ kind: "gift", user: "Bob", recipient: "Zoé", count: 1 })), "PAQUET REÇU | Bob installe Zoé.exe");
+  assert.equal(show(notifFromEvent({ kind: "sub", user: "Bob", months: 1, tier: "1000", text: "" }, p())), "INSTALLATION | Bob.exe installé");
+  assert.equal(show(notifFromEvent({ kind: "sub", user: "Bob", months: 3, tier: "1000", text: "" }, p())), "MISE À JOUR | Bob.exe version 3");
+  assert.equal(show(notifFromEvent({ kind: "gift", user: "Bob", recipient: "", count: 5 }, p())), "PAQUET REÇU | Bob installe 5 copies");
+  assert.equal(show(notifFromEvent({ kind: "gift", user: "Bob", recipient: "Zoé", count: 1 }, p())), "PAQUET REÇU | Bob installe Zoé.exe");
   const base = { id: "m1", user: "Bob", login: "bob", userId: "1", text: "cheer500", broadcaster: false, moderator: false, vip: false, subscriber: false, firstMessage: false };
-  assert.equal(show(notifFromMessage({ ...base, bits: 500 })!), "TRANSFERT | Bob envoie 500 Ko");
-  assert.equal(show(lurkNotif("Bob")), "VEILLE | Bob.exe tourne en arrière-plan");
-  assert.equal(show(notifFromEvent({ kind: "raid", user: "Bob", viewers: 42 })), "CONNEXION ENTRANTE | Bob 42 utilisateurs connectés");
-  assert.equal(show(bugNotif("fakead", "Bob")), "OFFRE SPÉCIALE | Bob vous a envoyé un cadeau");
-  assert.equal(show(bugNotif("popups", "Bob")), "MISE À JOUR | Bob installe 14 fichiers…");
-  assert.equal(show(bugNotif("crash", "Bob")), "AVERTISSEMENT | Bob.exe ne répond pas");
-  const all = [notifFromEvent({ kind: "gift", user: "x", recipient: "", count: 2 }), bugNotif("fakead", "x"), notifFromMessage({ ...base, bits: 1 })!];
-  for (const n of all) assert.doesNotMatch(show(n), /sub|bits|raid|lurk|fausse pub/i);
+  assert.equal(show(notifFromMessage({ ...base, bits: 50 }, p())!), "TRANSFERT | Bob envoie 50 Ko");
+  assert.equal(show(lurkNotif("Bob", p())), "VEILLE | Bob.exe tourne en arrière-plan");
+  assert.equal(show(notifFromEvent({ kind: "raid", user: "Bob", viewers: 42 }, p())), "CONNEXION ENTRANTE | Bob 42 utilisateurs connectés");
+  assert.equal(show(bugNotif("fakead", "Bob", p())), "OFFRE SPÉCIALE | Bob vous a envoyé un cadeau");
+  assert.equal(show(bugNotif("popups", "Bob", p())), "MISE À JOUR | Bob installe 14 fichiers…");
+  assert.equal(show(bugNotif("crash", "Bob", p())), "AVERTISSEMENT | Bob.exe ne répond pas");
+});
+
+test("textes : aucun mot de Twitch dans aucune variante", () => {
+  const all = Object.values(PHRASES).flat();
+  assert.ok(all.length >= 50);
+  for (const v of all) assert.doesNotMatch(`${v.title} ${v.who} ${v.text}`, /\b(sub|subs|bits?|raid|lurk|prime|twitch|cheer|follow)\b|fausse pub/i);
+});
+
+test("Phrases : jamais deux fois le même texte de suite", () => {
+  const p = new Phrases(() => 0);
+  const seen = [0, 1, 2, 3].map(() => notifFromEvent({ kind: "sub", user: "Bob", months: 1, tier: "1000", text: "" }, p).title);
+  for (let i = 1; i < seen.length; i++) assert.notEqual(seen[i], seen[i - 1]);
+});
+
+test("niveaux : les gros moments sont plus forts", () => {
+  const p = new Phrases(() => 0);
+  const sub = (months: number, tier: string) => notifFromEvent({ kind: "sub", user: "B", months, tier, text: "" }, p);
+  assert.equal(sub(1, "1000").level, 1);
+  assert.equal(sub(1, "2000").level, 2);
+  assert.equal(sub(1, "3000").level, 3);
+  assert.equal(sub(12, "1000").level, 3);
+  assert.match(sub(12, "1000").text, /12/);
+  assert.equal(sub(1, "Prime").title, PHRASES.subPrime[0].title);
+  const gift = (count: number) => notifFromEvent({ kind: "gift", user: "B", recipient: "", count }, p);
+  assert.deepEqual([gift(5).level, gift(10).level, gift(50).level], [1, 2, 3]);
+  assert.equal(gift(5).popup, false);
+  assert.equal(gift(50).popup, true);
+  const base = { id: "m1", user: "B", login: "b", userId: "1", text: "", broadcaster: false, moderator: false, vip: false, subscriber: false, firstMessage: false };
+  const bits = (n: number) => notifFromMessage({ ...base, bits: n }, p)!;
+  assert.deepEqual([bits(50).level, bits(500).level, bits(1500).level], [1, 2, 3]);
+  assert.equal(bits(500).popup, false);
+  assert.equal(bits(1500).popup, true);
+  const raid = (v: number) => notifFromEvent({ kind: "raid", user: "B", viewers: v }, p).level;
+  assert.deepEqual([raid(5), raid(42), raid(150)], [1, 2, 3]);
+  assert.match(notifFromEvent({ kind: "raid", user: "B", viewers: 1 }, p).text, /1 utilisateur\b/);
 });

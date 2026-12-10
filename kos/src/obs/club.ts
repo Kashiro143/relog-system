@@ -78,7 +78,7 @@ export async function ensureClub(obs: ObsPort, actorId: string, vtuber: string, 
   if (!have.fond) await overlay(CLUB_FOND, "fond");
   if (vtuber && !have.vtuber) {
     await obs.request("CreateSceneItem", { sceneName: CLUB_SCENE, sourceName: vtuber });
-    steps.push(`« ${vtuber} » ajouté au Club (même source, pas de copie).`);
+    steps.push(`« ${vtuber} » ajouté au Club (le même, pas une copie : tes changements suivent).`);
   }
   if (!have.devant) await overlay(CLUB_DEVANT, "devant");
 
@@ -98,4 +98,12 @@ export async function ensureClub(obs: ObsPort, actorId: string, vtuber: string, 
     steps.push("Ordre remis : fond, vtuber, devant.");
   }
   return steps;
+}
+
+/** Choix du vtuber : une scène OBS (les cosmétiques ajoutés dedans suivent partout) ou une source. */
+export function vtuberChoices(inputs: string[], scenes: string[]): { scenes: string[]; sources: string[] } {
+  return {
+    scenes: scenes.filter((n) => n !== CLUB_SCENE),
+    sources: inputs.filter((n) => n !== CLUB_FOND && n !== CLUB_DEVANT),
+  };
 }

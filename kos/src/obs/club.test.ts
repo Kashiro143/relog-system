@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { checkClub, clubUrl, ensureClub } from "./club.ts";
+import { CLUB_DEVANT, CLUB_FOND, checkClub, clubUrl, ensureClub, vtuberChoices } from "./club.ts";
 import { partOfUrl } from "./installer.ts";
+import { CLUB_SCENE } from "../protocols/timeline.ts";
 import type { ObsPort } from "../protocols/obsMotion.ts";
 
 const BASE = "https://x/relog-system/overlay.html";
@@ -100,4 +101,9 @@ test("clubUrl porte plan et u", () => {
   assert.equal(u.searchParams.get("u"), "a b");
   assert.equal(u.searchParams.get("plan"), "devant");
   assert.equal(partOfUrl(clubUrl("abc", "fond", BASE), "abc"), null);
+});
+
+test("vtuberChoices : scènes et sources proposées, sans le Club ni ses overlays", () => {
+  const c = vtuberChoices(["Chrome", CLUB_FOND, "Avatar", CLUB_DEVANT], ["VTUBER", CLUB_SCENE, "Gameplay"]);
+  assert.deepEqual(c, { scenes: ["VTUBER", "Gameplay"], sources: ["Chrome", "Avatar"] });
 });

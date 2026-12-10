@@ -11,7 +11,7 @@ import { cleanVarName, migrateProtocol, sceneIdsUsed, toNumber, type Scene, type
 import { mountRecipe } from "../protocols/recipeView";
 import { deleteScene, deleteVar, newSceneId, saveScene, saveVar, watchScenes, watchVars } from "../protocols/scenes";
 import { openStudio } from "../protocols/studio";
-import { CLUB_DEVANT, CLUB_FOND, checkClub, ensureClub } from "../obs/club";
+import { checkClub, ensureClub, vtuberChoices } from "../obs/club";
 import { EV_INPUT_VOLUME_METERS, ObsClient } from "../obs/obsClient";
 import { forgetObsLogin, loadObsLogin, saveObsLogin } from "../obs/obsRemember";
 import { DEFAULT_DETECT, TempoTracker, levelOf } from "../protocols/beats";
@@ -310,9 +310,19 @@ async function fillClubSources() {
     try {
       saved = localStorage.getItem(CLUB_VTUBER_KEY) ?? "";
     } catch {}
-    const names = inputs.map((i) => i.inputName).filter((n) => n !== CLUB_FOND && n !== CLUB_DEVANT);
-    sel.replaceChildren(new Option("— choisis ta source vtuber —", ""), ...names.map((n) => new Option(n, n)));
-    if (names.includes(saved)) sel.value = saved;
+    const { scenes: obsScenes } = await obs.request<{ scenes: { sceneName: string }[] }>("GetSceneList");
+    const c = vtuberChoices(
+      inputs.map((i) => i.inputName),
+      obsScenes.map((s) => s.sceneName).reverse(),
+    );
+    const group = (label: string, names: string[]) => {
+      const g = document.createElement("optgroup");
+      g.label = label;
+      g.append(...names.map((n) => new Option(n, n)));
+      return g;
+    };
+    sel.replaceChildren(new Option("— choisis ta scène ou source vtuber —", ""), group("Scènes (conseillé : tes cosmétiques suivent)", c.scenes), group("Sources", c.sources));
+    if ([...c.scenes, ...c.sources].includes(saved)) sel.value = saved;
     await showClubState();
   } catch {
     /* OBS occupé : on réessaiera au prochain clic */

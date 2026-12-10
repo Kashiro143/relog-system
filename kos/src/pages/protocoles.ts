@@ -13,6 +13,7 @@ import { deleteScene, deleteVar, newSceneId, saveScene, saveVar, watchScenes, wa
 import { openStudio } from "../protocols/studio";
 import { CLUB_DEVANT, CLUB_FOND, checkClub, ensureClub } from "../obs/club";
 import { EV_INPUT_VOLUME_METERS, ObsClient } from "../obs/obsClient";
+import { forgetObsLogin, loadObsLogin, saveObsLogin } from "../obs/obsRemember";
 import { DEFAULT_DETECT, TempoTracker, levelOf } from "../protocols/beats";
 import { normalizeSpamRule } from "../protocols/emoteSpam";
 import { serverNow } from "../relog/serverTime";
@@ -234,21 +235,40 @@ function obsStatus(text: string, kind: "" | "ok" | "bad" | "warn") {
   pill.className = `pill ${kind}`.trim();
   pill.textContent = text;
 }
+const remember = $<HTMLInputElement>("obs-remember");
+const keyStore = (() => {
+  try {
+    return localStorage;
+  } catch {
+    return null;
+  }
+})();
+remember.addEventListener("change", () => {
+  // Décochée : le mot de passe gardé est effacé tout de suite.
+  if (!remember.checked && keyStore) forgetObsLogin(keyStore);
+});
 $("obs-form").addEventListener("submit", async (e) => {
   e.preventDefault();
-  const btn = $<HTMLButtonElement>("obs-connect");
   if (obs.connected) {
     obs.close();
-    btn.textContent = "Connecter OBS";
+    $("obs-connect").textContent = "Connecter OBS";
     return obsStatus("OBS : non connecté", "");
   }
   const port = Number($<HTMLInputElement>("obs-port").value);
   if (!Number.isInteger(port) || port < 1 || port > 65535) return obsStatus("port invalide", "bad");
+  await connectObs(port, $<HTMLInputElement>("obs-pass").value, remember.checked);
+});
+async function connectObs(port: number, password: string, keep: boolean) {
+  const btn = $<HTMLButtonElement>("obs-connect");
   btn.disabled = true;
   obsStatus("OBS : connexion…", "");
   try {
-    await obs.connect(port, $<HTMLInputElement>("obs-pass").value);
+    await obs.connect(port, password);
     $<HTMLInputElement>("obs-pass").value = "";
+    if (keyStore) {
+      if (keep) saveObsLogin(keyStore, port, password);
+      else forgetObsLogin(keyStore);
+    }
     try {
       localStorage.setItem(OBS_PORT_KEY, String(port));
     } catch {}
@@ -264,8 +284,17 @@ $("obs-form").addEventListener("submit", async (e) => {
   } finally {
     btn.disabled = false;
   }
-});
+}
 engine.onSlow = () => obsStatus("OBS : moteur ralenti", "warn");
+// « Se souvenir sur ce PC » : reconnexion automatique au chargement de la page.
+{
+  const saved = keyStore ? loadObsLogin(keyStore) : null;
+  if (saved) {
+    remember.checked = true;
+    $<HTMLInputElement>("obs-port").value = String(saved.port);
+    void connectObs(saved.port, saved.password, true);
+  }
+}
 
 // ---------- Scène « K-OS Club » ----------
 const CLUB_VTUBER_KEY = "kos.club.vtuber";

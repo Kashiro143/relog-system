@@ -219,8 +219,9 @@
                 <div class="field"><label for="obs-port">Port</label><input id="obs-port" type="number" min="1" max="65535" value="4455" /></div>
                 <div class="field"><label for="obs-pass">Mot de passe</label><input id="obs-pass" type="password" autocomplete="off" /></div>
               </div>
+              <label class="row" style="gap:6px;font-size:13px" title="Le mot de passe reste dans ce navigateur, sur ce PC. Décoche pour l'effacer."><input type="checkbox" id="obs-remember" /> Se souvenir sur ce PC (reconnexion automatique)</label>
               <div class="status-row"><button class="btn-sm" id="obs-connect">Connecter OBS</button><span class="pill" id="obs-pill">OBS : non connecté</span></div>
-              <p class="hint">Pour les actions OBS (scène, source, filtre). Mot de passe : OBS → Outils → Paramètres du serveur WebSocket. Il n'est pas enregistré : à retaper à chaque fois.</p>
+              <p class="hint">Pour les actions OBS (scène, source, filtre). Mot de passe : OBS → Outils → Paramètres du serveur WebSocket. Sans la case « Se souvenir », il n'est pas gardé : à retaper à chaque fois.</p>
             </form>
             <div class="stack" style="gap:8px;margin-top:14px" id="club-box">
               <span class="field-label">Scène « K-OS Club » (DJ set, caméra)</span>

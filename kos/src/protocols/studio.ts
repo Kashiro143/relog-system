@@ -10,6 +10,7 @@ import { ACTION_ICONS, actionFields, isExtraAction, type FieldContext } from "./
 import { mediaUrl, uploadMedia, type MediaMeta } from "./media";
 import { playSound, stopAllSounds, type SoundMeta } from "./sounds";
 import { playNukeBoom } from "./boomSynth";
+import { RAIN_DEFAULTS } from "./rain";
 
 // Studio : l'éditeur visuel d'une timeline. On place la tête de lecture, on
 // glisse un élément sur l'écran, et une image clé est créée à cet instant
@@ -20,7 +21,10 @@ export interface StudioOptions {
   timeline: Timeline;
   voices: () => SpeechSynthesisVoice[];
   testText: () => string;
-  onSave: (tl: Timeline) => Promise<void>;
+  /** loop : case « Boucle (mode) » de la scène. */
+  onSave: (tl: Timeline, loop: boolean) => Promise<void>;
+  /** Scène en boucle (mode) au moment d'ouvrir le studio. */
+  loop?: boolean;
   onTest: (tl: Timeline) => void;
   /** Membre (pour ses images en ligne). */
   actor: string;
@@ -61,6 +65,8 @@ const STYLE = `
 .studio .st-tl { background: #000; border-top: 1px solid var(--border-strong); padding: 8px 14px 12px; user-select: none; }
 .studio .st-tlbar { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; font-size: 12px; color: var(--text-dim); }
 .studio .st-tlbar input { width: 70px; }
+.studio .st-tlbar input[type="checkbox"] { width: auto; }
+.studio .st-tlbar .st-loopwarn { color: #ffb347; }
 .studio .st-grid { display: grid; grid-template-columns: 150px minmax(0, 1fr); row-gap: 3px; max-height: 210px; overflow-y: auto; }
 .studio .st-name { padding: 4px 8px; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text-dim); cursor: pointer; }
 .studio .st-name.on { color: #fff; }
@@ -132,6 +138,7 @@ export function openStudio(opts: StudioOptions) {
         <button class="btn-sm" data-a="add-speak">+ Parler (TTS)</button>
         <button class="btn-sm" data-a="add-smoke">+ Fumigène</button>
         <button class="btn-sm" data-a="add-kill" title="Effet du redeem Tir (bandeau ou tir surchargé)">+ Kill</button>
+        <button class="btn-sm" data-a="add-rain" title="Pluie d'emotes sur l'overlay écran">+ Pluie</button>
         <button class="btn-sm" data-a="add-sound">+ Son</button>
         <button class="btn-sm" data-a="add-terminal">+ Message Terminal</button>
         <select data-f="new-obs" aria-label="Action OBS"><option value="obs-scene">OBS : changer de scène</option><option value="obs-source">OBS : afficher / masquer une source</option><option value="obs-filter">OBS : activer / couper un filtre</option></select>
@@ -146,7 +153,7 @@ export function openStudio(opts: StudioOptions) {
       <aside class="st-side st-props"></aside>
     </div>
     <div class="st-tl">
-      <div class="st-tlbar">Durée <input type="number" min="0.5" max="120" step="0.5" data-f="length" /> s · Tempo <input type="number" min="60" max="200" step="1" data-f="bpm" title="Battements par minute des mouvements en boucle" /> BPM <span class="hint">· glisse les losanges et les actions pour changer leur moment · clic sur la règle = déplacer la tête de lecture</span></div>
+      <div class="st-tlbar">Durée <input type="number" min="0.5" max="120" step="0.5" data-f="length" /> s · Tempo <input type="number" min="60" max="200" step="1" data-f="bpm" title="Battements par minute des mouvements en boucle" /> BPM · Rythme <select data-f="rhythm" title="Musique : les mouvements suivent le tempo de ta musique (carte Musique de la page Protocoles)"><option value="bpm">tempo fixe</option><option value="music">musique</option></select> · <label title="Une scène en boucle devient un mode : elle tourne en continu à côté de la file"><input type="checkbox" data-f="loop" /> Boucle (mode)</label> <span class="st-loopwarn" hidden>La parole est ignorée dans un mode.</span> <span class="hint">· glisse les losanges et les actions pour changer leur moment · clic sur la règle = déplacer la tête de lecture</span></div>
       <div class="st-grid"></div>
     </div>`;
   document.body.appendChild(root);
@@ -331,6 +338,8 @@ export function openStudio(opts: StudioOptions) {
   function renderTimeline() {
     lengthInp.value = String(Math.round(tl.length / 100) / 10);
     bpmInp.value = String(tl.bpm ?? DEFAULT_BPM);
+    rhythmSel.value = tl.rhythm ?? "bpm";
+    loopWarn.hidden = !(loopInp.checked && tl.actions.some((a) => a.type === "speak"));
     grid.replaceChildren();
     const addRow = (label: string, on: boolean, onName: (() => void) | null, cls = "") => {
       const name = document.createElement("div");
@@ -477,6 +486,19 @@ export function openStudio(opts: StudioOptions) {
   }
 
   const bpmInp = q<HTMLInputElement>('[data-f="bpm"]');
+  const rhythmSel = q<HTMLSelectElement>('[data-f="rhythm"]');
+  const loopInp = q<HTMLInputElement>('[data-f="loop"]');
+  const loopWarn = q(".st-loopwarn");
+  loopInp.checked = opts.loop === true;
+  rhythmSel.addEventListener("change", () => {
+    if (rhythmSel.value === "music") tl.rhythm = "music";
+    else delete tl.rhythm;
+    dirty = true;
+  });
+  loopInp.addEventListener("change", () => {
+    dirty = true;
+    renderTimeline();
+  });
   bpmInp.addEventListener("change", () => {
     const v = Number(bpmInp.value);
     tl.bpm = Math.round(Math.max(60, Math.min(200, Number.isFinite(v) && bpmInp.value !== "" ? v : (tl.bpm ?? DEFAULT_BPM))));
@@ -683,6 +705,18 @@ export function openStudio(opts: StudioOptions) {
         view.puff(a);
       });
       props.append(tryB);
+    }
+    if (a.type === "emote-rain") {
+      props.append(
+        field("Emote (nom ; vide = celle du spam)", a.emote, (v) => (a.emote = v.trim().slice(0, 40)), "text"),
+        field("quantité", a.count, (v) => (a.count = Math.round(clampNum(String(v), 1, 150, 30))), "number", { min: "1", max: "150", step: "1" }),
+        field("durée (s)", a.durationMs / 1000, (v) => (a.durationMs = Math.round(clampNum(String(v), 1, 15, 4) * 1000)), "number", { min: "1", max: "15", step: "0.5" }),
+        field("taille", a.size, (v) => (a.size = clampNum(String(v), 0.5, 3, 1)), "number", { min: "0.5", max: "3", step: "0.1" }),
+      );
+      const p = document.createElement("p");
+      p.className = "hint";
+      p.textContent = "Tombe sur l'overlay écran, seulement en vrai (bouton « Tester sur l'overlay »). Une emote nommée doit être passée une fois dans le chat.";
+      props.append(p);
     }
     if (a.type === "kill") {
       props.append(
@@ -903,6 +937,7 @@ export function openStudio(opts: StudioOptions) {
     changed();
     select({ action: a.id });
   });
+  on("add-rain", () => pushAction({ id: `a${uid()}`, t, type: "emote-rain", ...RAIN_DEFAULTS }));
   on("add-smoke", () => {
     const a = smokeAt(`a${uid()}`, t, sel.layer ?? tl.layers[0]?.id);
     tl.actions.push(a);
@@ -1014,7 +1049,7 @@ export function openStudio(opts: StudioOptions) {
   // ---------- Enregistrer / tester / fermer ----------
   on("save", async () => {
     try {
-      await opts.onSave(structuredClone(tl));
+      await opts.onSave(structuredClone(tl), loopInp.checked);
       dirty = false;
       feedback("Enregistré ✓");
     } catch {

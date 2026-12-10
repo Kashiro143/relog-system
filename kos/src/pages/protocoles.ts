@@ -12,7 +12,10 @@ import { mountRecipe } from "../protocols/recipeView";
 import { deleteScene, deleteVar, newSceneId, saveScene, saveVar, watchScenes, watchVars } from "../protocols/scenes";
 import { openStudio } from "../protocols/studio";
 import { CLUB_DEVANT, CLUB_FOND, checkClub, ensureClub } from "../obs/club";
-import { ObsClient } from "../obs/obsClient";
+import { EV_INPUT_VOLUME_METERS, ObsClient } from "../obs/obsClient";
+import { DEFAULT_DETECT, TempoTracker, levelOf } from "../protocols/beats";
+import { normalizeSpamRule } from "../protocols/emoteSpam";
+import { serverNow } from "../relog/serverTime";
 import type { FieldContext } from "../protocols/actionFields";
 import { addSound, deleteSound, listSounds, playSound, type SoundMeta } from "../protocols/sounds";
 import { deleteMedia, mediaUrl, uploadMedia, watchMedia, type MediaMeta } from "../protocols/media";
@@ -32,6 +35,8 @@ const listRef = ref(db, `relog/protocols/${me}/list`);
 const settingsRef = ref(db, `relog/protocols/${me}/settings`);
 const engine = new ProtocolEngine(me);
 const obs = new ObsClient();
+// Niveaux audio (carte Musique) : seulement cette page les demande à OBS.
+obs.events = EV_INPUT_VOLUME_METERS;
 engine.obs = obs;
 /** Sons importés (dans ce navigateur) et images en ligne du membre. */
 let sounds: SoundMeta[] = [];
@@ -188,6 +193,7 @@ onValue(settingsRef, (snap) => {
   engine.settings.kill = { windowMin, protected: prot };
   if (document.activeElement !== $("kill-window")) $<HTMLInputElement>("kill-window").value = String(windowMin);
   if (document.activeElement !== $("kill-protected")) $<HTMLTextAreaElement>("kill-protected").value = prot.join("\n");
+  applyMusicSettings(s.music);
 });
 $("kill-save").addEventListener("click", () => {
   const w = Math.round(Number($<HTMLInputElement>("kill-window").value));
@@ -528,6 +534,10 @@ function openEditor(p: Protocol) {
   $<HTMLInputElement>("e-cmd").value = t.kind === "command" ? t.command : "!tts";
   $<HTMLSelectElement>("e-who").value = t.kind === "command" ? t.who : "broadcaster";
   $<HTMLInputElement>("e-users").value = t.kind === "users" ? t.users.join(", ") : "";
+  const rule = normalizeSpamRule(t.kind === "emote-spam" ? t : null);
+  $<HTMLInputElement>("e-emote").value = rule.emote;
+  $<HTMLInputElement>("e-people").value = String(rule.people);
+  $<HTMLInputElement>("e-seconds").value = String(rule.seconds);
   showTrigger();
   recipeView = mountRecipe($("steps"), editing.recipe, recipeCtx);
   form.scrollIntoView({ block: "nearest", behavior: "smooth" });
@@ -550,10 +560,11 @@ function openSceneStudio(id: string) {
     sounds: () => sounds,
     onSoundAdded: () => refreshSounds(),
     obs: () => obs,
+    loop: scene.loop === true,
     onTest: (t) => engine.testScene({ ...scene, timeline: t }, $<HTMLInputElement>("test-text").value),
-    onSave: async (t) => {
-      const cur = allScenes()[id] ?? scene;
-      await saveScene(me, { ...cur, timeline: t });
+    onSave: async (t, loop) => {
+      const { loop: _old, ...cur } = allScenes()[id] ?? scene;
+      await saveScene(me, { ...cur, timeline: t, ...(loop ? { loop: true } : {}) });
       if (pendingScene?.id === id) pendingScene = null;
     },
   });
@@ -581,7 +592,110 @@ watchScenes(me, (s) => {
   if (pendingScene && s[pendingScene.id]) pendingScene = null;
   recipeView?.refresh();
   renderList();
+  renderModes();
 });
+
+// ---------- Mode (scène en boucle) ----------
+function renderModes() {
+  const box = $("mode-list");
+  const loops = Object.values(scenes).filter((s) => s.loop).sort((a, b) => a.name.localeCompare(b.name));
+  if (!loops.length) {
+    box.innerHTML = `<span class="hint">Aucune scène en boucle.</span>`;
+    return;
+  }
+  const cur = engine.modeScene;
+  box.replaceChildren(
+    ...loops.map((s) => {
+      const row = document.createElement("div");
+      row.className = `mode-row${cur === s.id ? " on" : ""}`;
+      const name = document.createElement("span");
+      name.className = "name";
+      name.textContent = `${cur === s.id ? "◉ " : ""}${s.name}`;
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "btn-sm";
+      b.textContent = cur === s.id ? "Éteindre" : "Allumer";
+      b.addEventListener("click", () => (cur === s.id ? engine.stopMode() : engine.startMode(s.id)));
+      row.append(name, b);
+      return row;
+    }),
+  );
+}
+engine.onMode = () => renderModes();
+
+// ---------- Musique (tempo tiré des niveaux audio d'OBS) ----------
+const tracker = new TempoTracker();
+let musicSource = "";
+const musicInputs = new Set<string>();
+let lastSound = 0;
+let beatTimer: ReturnType<typeof setTimeout> | undefined;
+function applyMusicSettings(raw: unknown) {
+  const m = (raw && typeof raw === "object" ? raw : {}) as { source?: unknown; sensitivity?: unknown; minGapMs?: unknown };
+  musicSource = typeof m.source === "string" ? m.source : "";
+  const sens = typeof m.sensitivity === "number" ? Math.max(0, Math.min(1, m.sensitivity)) : DEFAULT_DETECT.sensitivity;
+  const gap = typeof m.minGapMs === "number" ? Math.max(150, Math.min(600, Math.round(m.minGapMs))) : DEFAULT_DETECT.minGapMs;
+  tracker.setOpts({ sensitivity: sens, minGapMs: gap });
+  if (document.activeElement !== $("music-sens")) $<HTMLInputElement>("music-sens").value = String(sens);
+  if (document.activeElement !== $("music-gap")) $<HTMLInputElement>("music-gap").value = String(gap);
+  fillMusicSources();
+}
+function fillMusicSources() {
+  const sel = $<HTMLSelectElement>("music-source");
+  const names = [...new Set([...musicInputs, ...(musicSource ? [musicSource] : [])])].sort((a, b) => a.localeCompare(b));
+  const opts = [new Option(names.length ? "— choisir —" : "— connecte OBS —", ""), ...names.map((n) => new Option(n, n))];
+  if (sel.options.length === opts.length && [...sel.options].every((o, i) => o.value === opts[i].value)) {
+    sel.value = musicSource;
+    return;
+  }
+  sel.replaceChildren(...opts);
+  sel.value = musicSource;
+}
+const saveMusic = () =>
+  update(settingsRef, { music: { source: musicSource, sensitivity: Number($<HTMLInputElement>("music-sens").value), minGapMs: Number($<HTMLInputElement>("music-gap").value) } }).catch(() => {});
+$("music-source").addEventListener("change", () => {
+  musicSource = $<HTMLSelectElement>("music-source").value;
+  lastSound = performance.now();
+  saveMusic();
+});
+$("music-sens").addEventListener("change", saveMusic);
+$("music-gap").addEventListener("change", saveMusic);
+function showTempo() {
+  const t = engine.tempo;
+  $("music-bpm").textContent = t ? `${Math.round(t.bpm)} BPM` : "Pas de tempo.";
+}
+function flashBeat() {
+  $("music-beat").classList.add("on");
+  clearTimeout(beatTimer);
+  beatTimer = setTimeout(() => $("music-beat").classList.remove("on"), 90);
+}
+$("music-tap").addEventListener("click", () => {
+  flashBeat();
+  const t = tracker.tap(serverNow());
+  if (t) {
+    engine.setTempo(t);
+    showTempo();
+  }
+});
+obs.onEvent = (type, data) => {
+  if (type !== "InputVolumeMeters" || !Array.isArray(data?.inputs)) return;
+  let fresh = false;
+  for (const i of data.inputs) if (typeof i?.inputName === "string" && !musicInputs.has(i.inputName)) (musicInputs.add(i.inputName), (fresh = true));
+  if (fresh) fillMusicSources();
+  if (!musicSource) return;
+  const input = data.inputs.find((i: { inputName?: string }) => i?.inputName === musicSource);
+  const level = input ? levelOf(input.inputLevelsMul) : 0;
+  $("music-level").style.width = `${Math.min(100, Math.round(Math.sqrt(level) * 100))}%`;
+  const now = performance.now();
+  if (level > 0.001) lastSound = now;
+  $("music-help").textContent =
+    now - lastSound > 3000 ? "Aucun son sur cette source (coupée, ou pas la bonne ?)." : "Si ta voix fait clignoter le voyant, capture seulement l'appli musique dans une source à part. Les scènes en rythme « musique » suivent ce tempo.";
+  const r = tracker.push(level, serverNow());
+  if (r.beat) flashBeat();
+  if (r.tempo) {
+    engine.setTempo(r.tempo);
+    showTempo();
+  }
+};
 watchVars(me, (v) => {
   engine.vars = v;
   varNames = Object.keys(v).sort();
@@ -760,10 +874,15 @@ function showTrigger() {
   $("t-reward").hidden = kind !== "reward";
   $("t-command").hidden = kind !== "command";
   $("t-users").hidden = kind !== "users";
+  $("t-emote").hidden = kind !== "emote-spam";
   const t = editing?.trigger;
   $("reward-state").textContent = t?.kind === "reward" && t.rewardId ? `Liée à « ${t.label} » ✓` : "Pas encore liée à une récompense.";
 }
-$("e-trigger").addEventListener("change", showTrigger);
+$("e-trigger").addEventListener("change", () => {
+  // Emote spammée : 60 s entre deux pluies par défaut (sinon le chat la relance sans arrêt).
+  if ($<HTMLSelectElement>("e-trigger").value === "emote-spam" && !Number($<HTMLInputElement>("e-cooldown").value)) $<HTMLInputElement>("e-cooldown").value = "60";
+  showTrigger();
+});
 
 $("reward-link").addEventListener("click", () => {
   if (!chat) return fb("e-fb", "err", "Connecte d'abord ta chaîne Twitch (à droite).");
@@ -797,6 +916,8 @@ form.addEventListener("submit", async (e) => {
   let trigger: Trigger;
   if (kind === "reward") trigger = editing.trigger.kind === "reward" ? { ...editing.trigger, label: editing.trigger.label || name } : { kind: "reward", rewardId: "", label: name };
   else if (kind === "command") trigger = { kind: "command", command: $<HTMLInputElement>("e-cmd").value.trim().split(/\s+/)[0] || "!", who: $<HTMLSelectElement>("e-who").value as any };
+  else if (kind === "emote-spam")
+    trigger = { kind: "emote-spam", ...normalizeSpamRule({ emote: $<HTMLInputElement>("e-emote").value, people: Number($<HTMLInputElement>("e-people").value), seconds: Number($<HTMLInputElement>("e-seconds").value) }) };
   else trigger = { kind: "users", users: $<HTMLInputElement>("e-users").value.split(",").map((u) => u.trim().toLowerCase().replace(/^@/, "")).filter(Boolean) };
   const p: Protocol = {
     ...editing,

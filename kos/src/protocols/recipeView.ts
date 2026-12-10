@@ -285,6 +285,50 @@ export function mountRecipe(box: HTMLElement, blocks: Block[], ctx: RecipeContex
         );
         break;
       }
+      case "mode": {
+        const op = el("select");
+        op.append(new Option("allumer", "on"), new Option("éteindre le mode en cours", "off"));
+        op.value = b.op;
+        op.addEventListener("change", () => ((b.op = op.value === "off" ? "off" : "on"), refresh()));
+        fields.append(labelled("Mode", op));
+        if (b.op === "on") {
+          const sel = el("select");
+          const loops = Object.values(ctx.scenes()).filter((s) => s.loop).sort((x, y) => x.name.localeCompare(y.name));
+          sel.append(new Option("— choisir une scène en boucle —", ""), ...loops.map((s) => new Option(s.name, s.id)));
+          if (b.scene && !loops.some((s) => s.id === b.scene)) sel.appendChild(new Option(ctx.scenes()[b.scene] ? "⚠ pas en boucle" : "⚠ scène introuvable", b.scene));
+          sel.value = b.scene;
+          sel.addEventListener("change", () => ((b.scene = sel.value), upd()));
+          fields.append(labelled("Scène", sel));
+          fields.appendChild(el("span", "hint", loops.length ? "Le mode tourne à côté de la file : la recette continue tout de suite." : "Aucune scène en boucle : coche « Boucle (mode) » dans le studio d'une scène."));
+        }
+        break;
+      }
+      case "emote-rain": {
+        const nums = (value: number, min: number, max: number, step: string, onSet: (v: number) => void) => {
+          const n = el("input");
+          n.type = "number";
+          n.min = String(min);
+          n.max = String(max);
+          n.step = step;
+          n.value = String(value);
+          n.style.width = "80px";
+          n.addEventListener("input", () => {
+            const v = Number(n.value);
+            if (n.value !== "" && Number.isFinite(v)) onSet(Math.min(max, Math.max(min, v)));
+            upd();
+          });
+          return n;
+        };
+        const [emote] = textInput(b.emote, "vide = l'emote spammée", (v) => ((b.emote = v.trim().slice(0, 40)), upd()));
+        fields.append(
+          labelled("Emote", emote),
+          labelled("Quantité", nums(b.count, 1, 150, "1", (v) => (b.count = Math.round(v)))),
+          labelled("Durée (s)", nums(b.durationMs / 1000, 1, 15, "0.5", (v) => (b.durationMs = Math.round(v * 1000)))),
+          labelled("Taille", nums(b.size, 0.5, 3, "0.1", (v) => (b.size = v))),
+          el("span", "hint", "Tombe sur l'overlay écran. Vide : l'emote qui a déclenché le protocole (déclencheur « Emote spammée »)."),
+        );
+        break;
+      }
       case "stop":
         fields.appendChild(el("span", "hint", "La recette s'arrête ici."));
         break;

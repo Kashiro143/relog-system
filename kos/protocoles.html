@@ -17,6 +17,13 @@
       .pill.ok { color: var(--status-online); border-color: var(--status-online); }
       .pill.bad { color: var(--status-offline); border-color: var(--status-offline); }
       .pill.warn { color: #ffb347; border-color: #ffb347; }
+      .mode-row { display: flex; gap: 8px; align-items: center; font-size: 13px; }
+      .mode-row .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .mode-row.on .name { color: var(--accent-neon); }
+      .meter { position: relative; height: 10px; background: rgba(255,255,255,0.08); border: 1px solid var(--border); }
+      .meter > i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: var(--accent-neon); transition: width 60ms linear; }
+      .beat-dot { display: inline-block; width: 14px; height: 14px; border-radius: 50%; background: rgba(255,255,255,0.12); vertical-align: middle; }
+      .beat-dot.on { background: #ff3df2; box-shadow: 0 0 10px #ff3df2; }
       .chan { display: flex; gap: 8px; }
       .chan input { flex: 1; min-width: 0; font-family: var(--font-mono); }
       .queue { display: grid; gap: 4px; font: 12px var(--font-mono); }
@@ -100,6 +107,7 @@
                     <option value="reward">Récompense de points de chaîne (avec texte)</option>
                     <option value="command">Commande du chat</option>
                     <option value="users">Messages de certaines personnes</option>
+                    <option value="emote-spam">Emote spammée par le chat</option>
                   </select>
                 </div>
               </div>
@@ -112,6 +120,14 @@
                 <div class="field"><label for="e-who">Qui peut l'utiliser</label>
                   <select id="e-who"><option value="broadcaster">Moi seulement</option><option value="mods">Modérateurs</option><option value="vip">VIP et modos</option><option value="subs">Abonnés, VIP, modos</option><option value="all">Tout le monde</option></select>
                 </div>
+              </div>
+              <div id="t-emote" class="stack" style="gap:8px" hidden>
+                <div class="grid2">
+                  <div class="field"><label for="e-emote">Emote (vide = n'importe laquelle)</label><input id="e-emote" maxlength="40" placeholder="kashirLove" /></div>
+                  <div class="field"><label for="e-people">Personnes différentes</label><input id="e-people" type="number" min="2" max="50" /></div>
+                </div>
+                <div class="field"><label for="e-seconds">En combien de secondes</label><input id="e-seconds" type="number" min="3" max="60" /></div>
+                <p class="hint">Se lance quand assez de personnes différentes envoient la même emote Twitch. Dans la recette, {emote} donne son nom ; le bloc « Pluie d'emotes » la fait tomber.</p>
               </div>
               <div id="t-users" class="field" hidden><label for="e-users">Pseudos (séparés par des virgules)</label><input id="e-users" placeholder="ximieart, autre_pseudo" /></div>
               <div class="grid2">
@@ -170,6 +186,28 @@
               <div class="field"><div class="field-row"><label class="field-label" for="vol">Volume de la voix</label><output id="vol-out"></output></div><input type="range" id="vol" min="0" max="100" step="5" value="100" /></div>
               <div class="btn-row"><button id="pause">⏸ Mettre en pause</button><button class="danger push" id="stop">■ Tout couper</button></div>
               <div class="field"><span class="field-label">File d'attente</span><div class="queue" id="queue"><span class="hint">Vide.</span></div></div>
+            </div>
+          </section>
+
+          <section class="panel">
+            <h4>Mode</h4>
+            <div class="stack" style="gap:8px">
+              <div id="mode-list" class="stack" style="gap:6px"><span class="hint">Aucune scène en boucle.</span></div>
+              <p class="hint">Un mode est une scène en boucle (case « Boucle (mode) » dans le studio). Il tourne à côté de la file : un TTS passe par-dessus sans le couper. « Tout couper » l'éteint aussi.</p>
+            </div>
+          </section>
+
+          <section class="panel">
+            <h4>Musique</h4>
+            <div class="stack" style="gap:8px">
+              <div class="field"><label for="music-source">Source de ta musique dans OBS</label><select id="music-source"><option value="">— connecte OBS —</option></select></div>
+              <div class="meter" title="Volume de la source"><i id="music-level"></i></div>
+              <div class="status-row"><span class="beat-dot" id="music-beat" title="Clignote à chaque coup"></span><span id="music-bpm" class="hint">Pas de tempo.</span><button class="btn-sm" type="button" id="music-tap" title="Appuie au moins 4 fois en rythme">👆 Taper le rythme</button></div>
+              <div class="grid2">
+                <div class="field"><label for="music-sens">Sensibilité</label><input id="music-sens" type="range" min="0" max="1" step="0.05" /></div>
+                <div class="field"><label for="music-gap">Délai minimal entre deux coups (ms)</label><input id="music-gap" type="number" min="150" max="600" step="10" /></div>
+              </div>
+              <p class="hint" id="music-help">Si ta voix fait clignoter le voyant, capture seulement l'appli musique dans une source à part. Les scènes en rythme « musique » suivent ce tempo.</p>
             </div>
           </section>
 

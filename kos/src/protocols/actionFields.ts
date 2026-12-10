@@ -182,6 +182,7 @@ export const ACTION_ICONS: Record<string, string> = {
   speak: "🗣 Parler",
   smoke: "💨 Fumigène",
   kill: "🎯 Kill",
+  "emote-rain": "🌧 Pluie",
   sound: "🔊 Son",
   terminal: "⌨ Terminal",
   "obs-scene": "🎬 Scène OBS",

@@ -175,25 +175,40 @@ export function redemptionChat(r: Redemption): ChatMessage {
 /**
  * Relie le message du chat d'une récompense à sa demande en direct (EventSub), par « login|récompense ».
  * Un message resté sans demande après `windowMs` est rendu par due() : la récompense a sauté la file
- * (pas de demande en attente envoyée), on le joue alors par le chat.
+ * (pas de demande en attente envoyée), on le joue alors par le chat. Une demande qui arrive ensuite
+ * (ou après un tir joué par le chat, cf. played) est « late » : à ne pas rejouer.
  */
 export class RedemptionMatcher<T = unknown> {
   private reds = new Map<string, number[]>();
   private chats = new Map<string, { at: number; v: T }[]>();
+  private done = new Map<string, number[]>();
   private windowMs: number;
-  constructor(windowMs = 5000) { this.windowMs = windowMs; }
+  private lateMs: number;
+  constructor(windowMs = 5000, lateMs = 60000) {
+    this.windowMs = windowMs;
+    this.lateMs = lateMs;
+  }
 
-  /** Demande reçue en direct. */
-  redemption(key: string, now: number): void {
+  /** Demande reçue en direct : matched (son message attendait), late (déjà jouée par le chat), new. */
+  redemption(key: string, now: number): "matched" | "late" | "new" {
     const c = this.chats.get(key);
     if (c?.length) {
       c.shift();
       if (!c.length) this.chats.delete(key);
-      return;
+      return "matched";
     }
+    const d = (this.done.get(key) ?? []).filter((t) => now - t <= this.lateMs);
+    if (d.length) {
+      d.shift();
+      if (d.length) this.done.set(key, d);
+      else this.done.delete(key);
+      return "late";
+    }
+    this.done.delete(key);
     const r = (this.reds.get(key) ?? []).filter((t) => now - t <= this.windowMs);
     r.push(now);
     this.reds.set(key, r);
+    return "new";
   }
 
   /** Message du chat reçu : false si sa demande est déjà arrivée, true s'il attend la sienne. */
@@ -212,18 +227,50 @@ export class RedemptionMatcher<T = unknown> {
     return true;
   }
 
-  /** Messages restés sans demande trop longtemps (rendus une seule fois). */
+  /** Tir joué depuis le chat : sa demande, si elle arrive, ne doit pas le rejouer. */
+  played(key: string, now: number): void {
+    const d = this.done.get(key) ?? [];
+    d.push(now);
+    this.done.set(key, d);
+  }
+
+  /** Messages restés sans demande trop longtemps (rendus une seule fois, et notés comme joués). */
   due(now: number): T[] {
     const out: T[] = [];
     for (const [k, list] of this.chats) {
       const keep = list.filter((c) => {
         if (now - c.at < this.windowMs) return true;
         out.push(c.v);
+        this.played(k, now);
         return false;
       });
       if (keep.length) this.chats.set(k, keep);
       else this.chats.delete(k);
     }
+    // Ménage : rien ne grossit sans fin.
+    for (const [k, l] of this.reds) if (l.every((t) => now - t > this.windowMs)) this.reds.delete(k);
+    for (const [k, l] of this.done) if (l.every((t) => now - t > this.lateMs)) this.done.delete(k);
     return out;
   }
+
+  /** Tout couper : plus rien en attente. */
+  clear(): void {
+    this.chats.clear();
+    this.reds.clear();
+  }
+}
+
+/** Stockage minimal (localStorage). */
+export interface ClaimStore { getItem(k: string): string | null; setItem(k: string, v: string): void; removeItem(k: string): void; key(i: number): string | null; readonly length: number }
+const CLAIM = "kos.tir.claim.";
+
+/** Prend une demande pour cet appareil : false si une autre page K-OS l'a déjà prise. Les prises de plus d'une heure sont effacées. */
+export function claimIn(store: ClaimStore, id: string, now: number): boolean {
+  for (let i = store.length - 1; i >= 0; i--) {
+    const k = store.key(i);
+    if (k?.startsWith(CLAIM) && now - Number(store.getItem(k)) > 3_600_000) store.removeItem(k);
+  }
+  if (store.getItem(CLAIM + id) !== null) return false;
+  store.setItem(CLAIM + id, String(now));
+  return true;
 }

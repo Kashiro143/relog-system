@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { killAt } from "./timeline.ts";
 import {
-  parseShot, shotFromChat, RecentChat, killSettingsToDb, parseKillSettings, fillKill, redemptionChat, RedemptionMatcher, checkTarget, banPrecheck, banRequest, banOutcome,
+  parseShot, shotFromChat, RecentChat, killSettingsToDb, parseKillSettings, fillKill, redemptionChat, RedemptionMatcher, claimIn, checkTarget, banPrecheck, banRequest, banOutcome,
   KILL_DEFAULTS, DEFAULT_PROTECTED, REFUSAL_TEXT,
 } from "./kill.ts";
 
@@ -198,4 +198,33 @@ test("RedemptionMatcher : message du chat sans demande en direct → repli aprè
   // Une vieille demande ne couvre pas un nouveau message.
   m.redemption("ana|rw", 0);
   assert.equal(m.chat("ana|rw", 60000, "x"), true);
+});
+
+test("RedemptionMatcher : une demande en retard après le repli n'est pas rejouée", () => {
+  const m = new RedemptionMatcher<string>(5000, 60000);
+  m.chat("zoe|rw", 0, "z");
+  assert.deepEqual(m.due(5000), ["z"]);
+  assert.equal(m.redemption("zoe|rw", 8000), "late");
+  assert.equal(m.redemption("zoe|rw", 9000), "new");
+  // Joué par le chat quand l'écoute était coupée, puis demande reçue : déjà joué.
+  m.played("bob|rw", 10000);
+  assert.equal(m.redemption("bob|rw", 12000), "late");
+  // Trop vieux : nouvelle demande.
+  m.played("ana|rw", 0);
+  assert.equal(m.redemption("ana|rw", 70001), "new");
+  m.clear();
+  m.chat("x|rw", 0, "x");
+  m.clear();
+  assert.deepEqual(m.due(99999), []);
+});
+
+test("claimIn : une demande n'est prise qu'une fois par appareil", () => {
+  const store = new Map<string, string>();
+  const s = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k), key: (i: number) => [...store.keys()][i] ?? null, get length() { return store.size; } };
+  assert.equal(claimIn(s, "r1", 0), true);
+  assert.equal(claimIn(s, "r1", 10), false);
+  assert.equal(claimIn(s, "r2", 10), true);
+  // Les vieilles prises (plus d'une heure) sont effacées.
+  claimIn(s, "r3", 3_700_000);
+  assert.equal(store.has("kos.tir.claim.r1"), false);
 });

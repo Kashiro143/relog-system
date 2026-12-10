@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   BitsLimiter,
   DEFAULT_BARRE,
+  GiftBombFilter,
   LurkTracker,
   NotifQueue,
   applyCommand,
@@ -116,4 +117,30 @@ test("isFresh et normalizeBarre", () => {
   assert.equal(big.next.length, 20);
   assert.equal(big.next[0].name, "J0");
   assert.equal(big.intensity, "normal");
+});
+
+test("categoryChange : au démarrage du dock, un !passer n'est pas annulé", () => {
+  // Le dock redémarre : il ne connaît pas encore la catégorie d'avant.
+  assert.equal(categoryChange(prog("Lost Ark", ["Game"]), null, "Just Chatting"), null);
+  // Barre vide : on prend la catégorie Twitch.
+  assert.deepEqual(categoryChange(prog("", []), null, "Just Chatting")?.current, { name: "Just Chatting", from: "twitch" });
+});
+
+test("rafale de subs offerts : une seule notification, un raid en file survit", () => {
+  const f = new GiftBombFilter();
+  const ev = [
+    { kind: "gift" as const, user: "Bob", recipient: "", count: 3 },
+    { kind: "gift" as const, user: "Bob", recipient: "A", count: 1 },
+    { kind: "gift" as const, user: "bob", recipient: "B", count: 1 },
+    { kind: "gift" as const, user: "Bob", recipient: "C", count: 1 },
+    { kind: "gift" as const, user: "Bob", recipient: "D", count: 1 },
+  ];
+  assert.deepEqual(ev.map((e) => f.keep(e)), [true, false, false, false, true]);
+  assert.equal(f.keep({ kind: "raid", user: "Bob", viewers: 3 }), true);
+
+  const q = new NotifQueue();
+  q.push(notifFromEvent({ kind: "raid", user: "R", viewers: 10 }));
+  for (let i = 0; i < 40; i++) q.push(notifFromEvent({ kind: "gift", user: "G", recipient: `u${i}`, count: 1 }));
+  assert.equal(q.size, 20);
+  assert.equal(q.shift()?.kind, "raid");
 });

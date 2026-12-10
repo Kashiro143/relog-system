@@ -11,6 +11,7 @@ import { EMPTY_FORM, toBody } from "../twitch/rewardsModel";
 import { mountBarre } from "../barre/barreDisplay";
 import { fireBarreEvent, saveBarre, saveProgram, watchBarre } from "../barre/data";
 import { readCategory } from "../barre/twitchCategory";
+import { BugRedeemer } from "../barre/redeem";
 import { BUGS, DEFAULT_BARRE, TEST_KINDS, applyCommand, bugNotif, categoryChange, cleanName, parseCommand, testNotif, type BarreState, type BugId, type Command, type Program } from "../barre/model";
 
 // Dock de la Barre K-OS : programme (en cours + ensuite), commandes des modos,
@@ -174,7 +175,7 @@ async function test(kind: "test" | "bug", what: string) {
 
 $("intensity").addEventListener("click", (ev) => {
   const v = (ev.target as HTMLElement).closest("button")?.dataset.v;
-  if (v) saveBarre(me, { intensity: v });
+  if (v) saveBarre(me, { intensity: v }).catch((e) => feedback($("bug-fb"), "err", `Enregistrement impossible : ${(e as Error).message}`));
 });
 
 // ---------- Source OBS ----------
@@ -192,6 +193,7 @@ $("open-notifs").addEventListener("click", (e) => {
 watchBarre(me, (s) => {
   state = s;
   loaded = true;
+  void redeemer.setRewards(s.rewards);
   preview.apply(s);
   renderProgram();
   renderBugs();
@@ -249,20 +251,15 @@ const ES: Record<EventSubStatus, ["ok" | "bad" | "", string]> = {
   error: ["bad", "achats : Twitch refuse"],
 };
 
+const redeemer = new BugRedeemer({
+  fire: (bug, user) => fire("bug", bug, user),
+  resolve: resolveRedemption,
+  log,
+});
+
 function startRedemptions() {
   onEventSubStatus((s) => pill("p-es", ...ES[s]));
-  onRedemption(async (r) => {
-    const bug = BUGS.find((b) => state.rewards[b.id] === r.rewardId);
-    if (!bug) return;
-    try {
-      await fire("bug", bug.id, r.user);
-      await resolveRedemption(r.rewardId, r.id, "FULFILLED");
-      log(`${r.user} a acheté « ${bug.title} »`);
-    } catch (e) {
-      log(`${r.user} : « ${bug.title} » a échoué (${(e as Error).message}), remboursement…`);
-      resolveRedemption(r.rewardId, r.id, "CANCELED").catch(() => log(`Rembourse ${r.user} à la main sur Twitch.`));
-    }
-  });
+  onRedemption((r) => void redeemer.handle(r));
 }
 
 function startWorker() {

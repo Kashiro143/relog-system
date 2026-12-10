@@ -7,6 +7,7 @@ import { watchBarre } from "./data";
 import {
   BitsLimiter,
   DEFAULT_BARRE,
+  GiftBombFilter,
   LurkTracker,
   NOTIF_LABELS,
   NotifQueue,
@@ -121,6 +122,7 @@ export interface BarreSources {
 export function listenBarreSources(actorId: string, h: BarreSources): () => void {
   const lurk = new LurkTracker();
   const bits = new BitsLimiter();
+  const gifts = new GiftBombFilter();
   let lastSeq: number | null = null;
   let chat: { close(): void } | null = null;
   let closed = false;
@@ -159,7 +161,7 @@ export function listenBarreSources(actorId: string, h: BarreSources): () => void
           const n = notifFromMessage(m);
           if (n && bits.allow(m.login, Date.now())) h.onNotif(n);
         },
-        onEvent: (e) => h.onNotif(notifFromEvent(e)),
+        onEvent: (e) => gifts.keep(e) && h.onNotif(notifFromEvent(e)),
         onStatus: (st) => h.onStatus?.(st),
       });
     })

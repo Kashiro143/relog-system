@@ -141,7 +141,9 @@ export function categoryChange(s: Program, prevCategory: string | null, category
   const cat = cleanName(category);
   if (!cat) return null;
   if (prevCategory !== null && sameName(prevCategory, cat)) return null;
-  if (prevCategory === null && sameName(s.current.name, cat)) return null;
+  // Premier relevé (dock qui démarre) : on ne connaît pas la catégorie d'avant, on ne touche
+  // à rien sauf si la barre est vide. Sinon un !passer serait annulé à chaque rechargement.
+  if (prevCategory === null && s.current.name) return null;
   const i = s.next.findIndex((x) => sameName(x.name, cat));
   if (i === 0) return { current: { name: s.next[0].name, from: "twitch" }, next: s.next.slice(1) };
   return { current: { name: cat, from: "twitch" }, next: s.next };
@@ -197,13 +199,38 @@ export class NotifQueue {
   private items: Notif[] = [];
   push(n: Notif) {
     this.items.push(n);
-    while (this.items.length > MAX_QUEUE) this.items.shift();
+    // File pleine : on jette d'abord la plus vieille notification « légère », jamais un raid ou un bug avant elles.
+    while (this.items.length > MAX_QUEUE) {
+      const i = this.items.findIndex((x) => x.kind !== "raid" && x.kind !== "bug");
+      this.items.splice(i < 0 ? 0 : i, 1);
+    }
   }
   shift(): Notif | undefined {
     return this.items.shift();
   }
   get size() {
     return this.items.length;
+  }
+}
+
+/**
+ * Twitch annonce une rafale de subs offerts une fois (« Bob offre 50 subs »), puis
+ * envoie un événement par personne. On garde l'annonce et on avale les N suivants.
+ */
+export class GiftBombFilter {
+  private pending = new Map<string, number>();
+  keep(e: ChatEvent): boolean {
+    if (e.kind !== "gift") return true;
+    const who = e.user.toLowerCase();
+    if (!e.recipient) {
+      this.pending.set(who, (this.pending.get(who) ?? 0) + e.count);
+      return true;
+    }
+    const left = this.pending.get(who) ?? 0;
+    if (left <= 0) return true;
+    if (left === 1) this.pending.delete(who);
+    else this.pending.set(who, left - 1);
+    return false;
   }
 }
 

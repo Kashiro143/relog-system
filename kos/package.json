@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "test": "node --test src/tools.test.ts src/styles.test.ts src/modules/terminal/skin.test.ts src/protocols/timeline.test.ts src/protocols/recipe.test.ts src/protocols/runner.test.ts src/console/model.test.ts src/directives/model.test.ts src/protocols/motions.test.ts src/protocols/crowd.test.ts src/protocols/camera.test.ts src/protocols/obsMotion.test.ts src/obs/installer.test.ts src/obs/club.test.ts src/twitch/oauth.test.ts src/instances/model.test.ts src/protocols/kill.test.ts src/protocols/boomSynth.test.ts src/twitch/rewardsModel.test.ts src/protocols/beats.test.ts src/protocols/emoteSpam.test.ts src/protocols/rain.test.ts src/obs/obsClient.test.ts src/twitch/eventsubModel.test.ts"
+    "test": "node --test src/tools.test.ts src/styles.test.ts src/modules/terminal/skin.test.ts src/protocols/timeline.test.ts src/protocols/recipe.test.ts src/protocols/runner.test.ts src/console/model.test.ts src/directives/model.test.ts src/protocols/motions.test.ts src/protocols/crowd.test.ts src/protocols/camera.test.ts src/protocols/obsMotion.test.ts src/obs/installer.test.ts src/obs/club.test.ts src/twitch/oauth.test.ts src/instances/model.test.ts src/protocols/kill.test.ts src/protocols/boomSynth.test.ts src/twitch/rewardsModel.test.ts src/protocols/beats.test.ts src/protocols/emoteSpam.test.ts src/protocols/rain.test.ts src/obs/obsClient.test.ts src/twitch/eventsubModel.test.ts src/barre/model.test.ts"
   },
   "devDependencies": {
     "@types/sortablejs": "^1.15.9",

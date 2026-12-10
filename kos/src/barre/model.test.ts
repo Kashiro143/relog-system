@@ -1,0 +1,119 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  BitsLimiter,
+  DEFAULT_BARRE,
+  LurkTracker,
+  NotifQueue,
+  applyCommand,
+  categoryChange,
+  isFresh,
+  lurkNotif,
+  normalizeBarre,
+  notifFromEvent,
+  notifFromMessage,
+  parseCommand,
+  sameName,
+} from "./model.ts";
+
+const item = (name: string, id = name) => ({ id, name });
+const prog = (current: string, next: string[]) => ({ current: { name: current, from: "dock" as const }, next: next.map((n) => item(n)) });
+let n = 0;
+const newId = () => `x${n++}`;
+
+test("sameName : casse, accents et espaces ignorés", () => {
+  assert.equal(sameName("Lost Ark", "lost  ark"), true);
+  assert.equal(sameName("Pokémon", "pokemon"), true);
+  assert.equal(sameName("Lost Ark", "Lost"), false);
+});
+
+test("parseCommand : les trois commandes, le reste ignoré", () => {
+  assert.deepEqual(parseCommand("!ensuite Lost Ark"), { op: "add", name: "Lost Ark" });
+  assert.deepEqual(parseCommand("!passer"), { op: "skip" });
+  assert.deepEqual(parseCommand("!retirer lost ark"), { op: "remove", name: "lost ark" });
+  assert.equal(parseCommand("!ensuite"), null);
+  assert.equal(parseCommand("salut"), null);
+  const long = parseCommand("!ensuite " + "a".repeat(60));
+  assert.equal(long?.op === "add" && long.name.length, 40);
+});
+
+test("applyCommand : ajout en fin, refus si plein ou déjà présent", () => {
+  const s = applyCommand(prog("Just Chatting", ["Lost Ark"]), { op: "add", name: "Game" }, newId);
+  assert.deepEqual(s.next.map((i) => i.name), ["Lost Ark", "Game"]);
+  const dup = applyCommand(s, { op: "add", name: "lost ark" }, newId);
+  assert.equal(dup.next.length, 2);
+  const full = prog("A", Array.from({ length: 20 }, (_, i) => `J${i}`));
+  assert.equal(applyCommand(full, { op: "add", name: "Encore" }, newId).next.length, 20);
+});
+
+test("applyCommand : passer et retirer", () => {
+  const s = applyCommand(prog("Just Chatting", ["Lost Ark", "Game"]), { op: "skip" }, newId);
+  assert.deepEqual(s.current, { name: "Lost Ark", from: "dock" });
+  assert.deepEqual(s.next.map((i) => i.name), ["Game"]);
+  const empty = prog("Seul", []);
+  assert.deepEqual(applyCommand(empty, { op: "skip" }, newId), empty);
+  const r = applyCommand(prog("A", ["Lost Ark", "Game"]), { op: "remove", name: "lost  ark" }, newId);
+  assert.deepEqual(r.next.map((i) => i.name), ["Game"]);
+});
+
+test("categoryChange : ne réagit qu'à un vrai changement", () => {
+  const s = prog("Lost Ark", ["Game"]);
+  // Un modo a fait !passer : la catégorie Twitch n'a pas changé, rien ne revient en arrière.
+  assert.equal(categoryChange(s, "Just Chatting", "Just Chatting"), null);
+  const adv = categoryChange(prog("Just Chatting", ["Lost Ark", "Game"]), "Just Chatting", "Lost Ark");
+  assert.deepEqual(adv?.current, { name: "Lost Ark", from: "twitch" });
+  assert.deepEqual(adv?.next.map((i) => i.name), ["Game"]);
+  const other = categoryChange(prog("Just Chatting", ["Lost Ark"]), "Just Chatting", "Minecraft");
+  assert.deepEqual(other?.current, { name: "Minecraft", from: "twitch" });
+  assert.deepEqual(other?.next.map((i) => i.name), ["Lost Ark"]);
+  assert.equal(categoryChange(prog("Lost Ark", []), null, "Lost Ark"), null);
+});
+
+test("notifications du chat : sub et offert dans le coin, raid en pop-ups", () => {
+  const sub = notifFromEvent({ kind: "sub", user: "Agent", months: 3, tier: "1000", text: "" });
+  assert.equal(sub.kind, "sub");
+  assert.equal(sub.popup, false);
+  assert.equal(sub.color, "#ff5fa2");
+  assert.match(sub.text, /3 mois/);
+  const gift = notifFromEvent({ kind: "gift", user: "Agent", recipient: "", count: 5 });
+  assert.equal(gift.count, 5);
+  assert.equal(gift.popup, false);
+  const raid = notifFromEvent({ kind: "raid", user: "Agent", viewers: 42 });
+  assert.equal(raid.kind, "raid");
+  assert.equal(raid.popup, true);
+  assert.equal(raid.count, 42);
+  assert.equal(lurkNotif("Agent").popup, true);
+});
+
+test("notifFromMessage : seulement les bits", () => {
+  const base = { id: "m1", user: "A", login: "a", userId: "1", text: "cheer100 gg", broadcaster: false, moderator: false, vip: false, subscriber: false, firstMessage: false };
+  const b = notifFromMessage({ ...base, bits: 100 });
+  assert.equal(b?.kind, "bits");
+  assert.equal(b?.popup, false);
+  assert.equal(notifFromMessage(base), null);
+});
+
+test("file, veille et bits : anti-spam", () => {
+  const q = new NotifQueue();
+  for (let i = 0; i < 25; i++) q.push({ ...lurkNotif(`u${i}`) });
+  assert.equal(q.size, 20);
+  assert.equal(q.shift()?.who, "u5");
+  const l = new LurkTracker();
+  assert.equal(l.first("a"), true);
+  assert.equal(l.first("a"), false);
+  const bits = new BitsLimiter();
+  assert.equal(bits.allow("a", 0), true);
+  assert.equal(bits.allow("a", 29_000), false);
+  assert.equal(bits.allow("a", 30_000), true);
+});
+
+test("isFresh et normalizeBarre", () => {
+  assert.equal(isFresh(1000, 15_999), true);
+  assert.equal(isFresh(1000, 16_001), false);
+  assert.deepEqual(normalizeBarre(null), DEFAULT_BARRE);
+  assert.deepEqual(DEFAULT_BARRE, { current: { name: "", from: "dock" }, next: [], intensity: "normal", rewards: {} });
+  const big = normalizeBarre({ next: Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`n${String(i).padStart(2, "0")}`, { name: `J${i}` }])), intensity: "max" });
+  assert.equal(big.next.length, 20);
+  assert.equal(big.next[0].name, "J0");
+  assert.equal(big.intensity, "normal");
+});

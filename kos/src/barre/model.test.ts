@@ -4,6 +4,7 @@ import {
   BitsLimiter,
   DEFAULT_BARRE,
   GiftBombFilter,
+  bugNotif,
   LurkTracker,
   NotifQueue,
   applyCommand,
@@ -75,7 +76,7 @@ test("notifications du chat : sub et offert dans le coin, raid en pop-ups", () =
   assert.equal(sub.kind, "sub");
   assert.equal(sub.popup, false);
   assert.equal(sub.color, "#ff5fa2");
-  assert.match(sub.text, /3 mois/);
+  assert.match(sub.text, /version 3/);
   const gift = notifFromEvent({ kind: "gift", user: "Agent", recipient: "", count: 5 });
   assert.equal(gift.count, 5);
   assert.equal(gift.popup, false);
@@ -98,7 +99,7 @@ test("file, veille et bits : anti-spam", () => {
   const q = new NotifQueue();
   for (let i = 0; i < 25; i++) q.push({ ...lurkNotif(`u${i}`) });
   assert.equal(q.size, 20);
-  assert.equal(q.shift()?.who, "u5");
+  assert.equal(q.shift()?.who, "u5.exe");
   const l = new LurkTracker();
   assert.equal(l.first("a"), true);
   assert.equal(l.first("a"), false);
@@ -143,4 +144,21 @@ test("rafale de subs offerts : une seule notification, un raid en file survit", 
   for (let i = 0; i < 40; i++) q.push(notifFromEvent({ kind: "gift", user: "G", recipient: `u${i}`, count: 1 }));
   assert.equal(q.size, 20);
   assert.equal(q.shift()?.kind, "raid");
+});
+
+test("textes façon système : aucun mot de Twitch à l'écran", () => {
+  const show = (n: { title: string; who: string; text: string }) => `${n.title} | ${n.who} ${n.text}`;
+  assert.equal(show(notifFromEvent({ kind: "sub", user: "Bob", months: 1, tier: "1000", text: "" })), "INSTALLATION | Bob.exe installé");
+  assert.equal(show(notifFromEvent({ kind: "sub", user: "Bob", months: 3, tier: "1000", text: "" })), "MISE À JOUR | Bob.exe version 3");
+  assert.equal(show(notifFromEvent({ kind: "gift", user: "Bob", recipient: "", count: 5 })), "PAQUET REÇU | Bob installe 5 copies");
+  assert.equal(show(notifFromEvent({ kind: "gift", user: "Bob", recipient: "Zoé", count: 1 })), "PAQUET REÇU | Bob installe Zoé.exe");
+  const base = { id: "m1", user: "Bob", login: "bob", userId: "1", text: "cheer500", broadcaster: false, moderator: false, vip: false, subscriber: false, firstMessage: false };
+  assert.equal(show(notifFromMessage({ ...base, bits: 500 })!), "TRANSFERT | Bob envoie 500 Ko");
+  assert.equal(show(lurkNotif("Bob")), "VEILLE | Bob.exe tourne en arrière-plan");
+  assert.equal(show(notifFromEvent({ kind: "raid", user: "Bob", viewers: 42 })), "CONNEXION ENTRANTE | Bob 42 utilisateurs connectés");
+  assert.equal(show(bugNotif("fakead", "Bob")), "OFFRE SPÉCIALE | Bob vous a envoyé un cadeau");
+  assert.equal(show(bugNotif("popups", "Bob")), "MISE À JOUR | Bob installe 14 fichiers…");
+  assert.equal(show(bugNotif("crash", "Bob")), "AVERTISSEMENT | Bob.exe ne répond pas");
+  const all = [notifFromEvent({ kind: "gift", user: "x", recipient: "", count: 2 }), bugNotif("fakead", "x"), notifFromMessage({ ...base, bits: 1 })!];
+  for (const n of all) assert.doesNotMatch(show(n), /sub|bits|raid|lurk|fausse pub/i);
 });

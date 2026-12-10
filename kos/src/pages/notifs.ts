@@ -1,6 +1,6 @@
 import "../theme.css";
 import { esc, listenBarreSources } from "../barre/barreDisplay";
-import { NOTIF_LABELS, testNotif, type Notif } from "../barre/model";
+import { testNotif, type Notif } from "../barre/model";
 
 // Fenêtre de notifications personnelle : notifs.html?u={membre}. Lecture seule,
 // sans compte ; s'ouvre en petite fenêtre ou en dock OBS. Garde les 50 dernières
@@ -20,7 +20,7 @@ function push(n: Notif) {
   const li = document.createElement("li");
   li.style.setProperty("--nc", n.color);
   const at = new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
-  li.innerHTML = `<i></i><div><b>${esc(NOTIF_LABELS[n.kind])}</b><span><strong>${esc(n.who)}</strong> ${esc(n.text)}</span></div><time>${at}</time>`;
+  li.innerHTML = `<i></i><div><b>${esc(n.title)}</b><span><strong>${esc(n.who)}</strong> ${esc(n.text)}</span></div><time>${at}</time>`;
   list.prepend(li);
   while (list.children.length > MAX) list.lastElementChild!.remove();
 }

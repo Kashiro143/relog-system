@@ -7,6 +7,8 @@ export type NotifKind = "sub" | "gift" | "bits" | "lurk" | "raid" | "bug";
 
 export interface Notif {
   kind: NotifKind;
+  /** Titre affiché à l'écran, façon message système (jamais un mot de Twitch). */
+  title: string;
   who: string;
   /** Détail affiché après le pseudo. */
   text: string;
@@ -58,7 +60,15 @@ export const NOTIF_COLORS: Record<NotifKind, string> = {
   bug: "#ff4757",
 };
 
-export const NOTIF_LABELS: Record<NotifKind, string> = { sub: "SUB", gift: "SUB OFFERT", bits: "BITS", lurk: "VEILLE", raid: "RAID", bug: "BUG" };
+/** Titres par défaut, façon système. Dans l'histoire, Kashiro est le virus et les viewers sont les programmes du système. */
+export const NOTIF_LABELS: Record<NotifKind, string> = { sub: "INSTALLATION", gift: "PAQUET REÇU", bits: "TRANSFERT", lurk: "VEILLE", raid: "CONNEXION ENTRANTE", bug: "ERREUR CRITIQUE" };
+
+/** Ce que le coin affiche quand un bug est acheté : une notification qui a l'air normale. */
+const BUG_NOTIFS: Record<BugId, { title: string; exe: boolean; text: string }> = {
+  fakead: { title: "OFFRE SPÉCIALE", exe: false, text: "vous a envoyé un cadeau" },
+  popups: { title: "MISE À JOUR", exe: false, text: "installe 14 fichiers…" },
+  crash: { title: "AVERTISSEMENT", exe: true, text: "ne répond pas" },
+};
 
 export const BUGS: { id: BugId; title: string; prompt: string; cost: number }[] = [
   { id: "fakead", title: "Fausse pub", prompt: "Le K-OS affiche une fausse pub impossible à fermer.", cost: 500 },
@@ -151,24 +161,25 @@ export function categoryChange(s: Program, prevCategory: string | null, category
 
 // ---------- Notifications ----------
 
-const mk = (kind: NotifKind, who: string, text: string, popup: boolean, count?: number): Notif => ({ kind, who, text, color: NOTIF_COLORS[kind], popup, ...(count !== undefined ? { count } : {}) });
+const mk = (kind: NotifKind, who: string, text: string, popup: boolean, count?: number, title = NOTIF_LABELS[kind]): Notif => ({ kind, title, who, text, color: NOTIF_COLORS[kind], popup, ...(count !== undefined ? { count } : {}) });
+const exe = (user: string) => `${user}.exe`;
 
 export function notifFromEvent(e: ChatEvent): Notif {
-  if (e.kind === "sub") return mk("sub", e.user, e.months > 1 ? `infecté(e) depuis ${e.months} mois` : "vient d'être infecté(e)", false, e.months);
-  if (e.kind === "gift") return e.recipient ? mk("gift", e.user, `a infecté ${e.recipient}`, false, 1) : mk("gift", e.user, `propage le virus · ${e.count} sub${e.count > 1 ? "s" : ""}`, false, e.count);
-  return mk("raid", e.user, `intrusion · ${e.viewers} agent${e.viewers > 1 ? "s" : ""}`, true, e.viewers);
+  if (e.kind === "sub") return e.months > 1 ? mk("sub", exe(e.user), `version ${e.months}`, false, e.months, "MISE À JOUR") : mk("sub", exe(e.user), "installé", false, e.months);
+  if (e.kind === "gift") return e.recipient ? mk("gift", e.user, `installe ${exe(e.recipient)}`, false, 1) : mk("gift", e.user, `installe ${e.count} copie${e.count > 1 ? "s" : ""}`, false, e.count);
+  return mk("raid", e.user, `${e.viewers} utilisateur${e.viewers > 1 ? "s" : ""} connecté${e.viewers > 1 ? "s" : ""}`, true, e.viewers);
 }
 
 export function notifFromMessage(m: ChatMessage): Notif | null {
   if (!m.bits || m.bits <= 0) return null;
-  return mk("bits", m.user, `injecte ${m.bits} bits`, false, m.bits);
+  return mk("bits", m.user, `envoie ${m.bits} Ko`, false, m.bits);
 }
 
-export const lurkNotif = (user: string) => mk("lurk", user, "passe en veille", true);
+export const lurkNotif = (user: string) => mk("lurk", exe(user), "tourne en arrière-plan", true);
 
 export function bugNotif(bug: BugId, user: string): Notif {
-  const b = BUGS.find((x) => x.id === bug);
-  return mk("bug", user, `a lancé « ${b?.title ?? bug} »`, true);
+  const b = BUG_NOTIFS[bug];
+  return mk("bug", b.exe ? exe(user) : user, b.text, true, undefined, b.title);
 }
 
 /** Notification de démonstration pour le bouton « Tester » du dock. */
@@ -177,7 +188,7 @@ export function testNotif(kind: string): Notif {
     case "gift":
       return notifFromEvent({ kind: "gift", user: "Agent_Test", recipient: "", count: 5 });
     case "bits":
-      return mk("bits", "Agent_Test", "injecte 500 bits", false, 500);
+      return mk("bits", "Agent_Test", "envoie 500 Ko", false, 500);
     case "lurk":
       return lurkNotif("Agent_Test");
     case "raid":

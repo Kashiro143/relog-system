@@ -9,7 +9,6 @@ import {
   DEFAULT_BARRE,
   GiftBombFilter,
   LurkTracker,
-  NOTIF_LABELS,
   NotifQueue,
   bugNotif,
   isBug,
@@ -250,7 +249,7 @@ export function mountBarre(root: HTMLElement, actorId: string, opts: { live?: bo
     // Départ : le coin de la barre (en bas à droite).
     el.style.setProperty("--fx", `${W - 220 - x}px`);
     el.style.setProperty("--fy", `${H - BAR_H / 2 - y}px`);
-    el.innerHTML = `<div class="tt">${esc(title ?? NOTIF_LABELS[n.kind])}<i><em>_</em><em>□</em><em>×</em></i></div><div class="bd"><div class="l"><b>${esc(n.who)}</b> ${esc(n.text)}</div></div>`;
+    el.innerHTML = `<div class="tt">${esc(title ?? n.title)}<i><em>_</em><em>□</em><em>×</em></i></div><div class="bd"><div class="l"><b>${esc(n.who)}</b> ${esc(n.text)}</div></div>`;
     root.insertBefore(el, bar);
     // Lecture forcée de la mise en page : la transition part de l'état « fermé ».
     void el.offsetWidth;
@@ -264,7 +263,7 @@ export function mountBarre(root: HTMLElement, actorId: string, opts: { live?: bo
 
   const fillCorner = (n: Notif) => {
     corner.style.setProperty("--nc", n.color);
-    msgEl.innerHTML = `<b>${esc(NOTIF_LABELS[n.kind])}</b><span>${esc(n.who)} · ${esc(n.text)}</span>`;
+    msgEl.innerHTML = `<b>${esc(n.title)}</b><span>${esc(n.who)} · ${esc(n.text)}</span>`;
     corner.classList.add("on");
   };
   const emptyCorner = () => corner.classList.remove("on", "glitch");
@@ -274,12 +273,12 @@ export function mountBarre(root: HTMLElement, actorId: string, opts: { live?: bo
     await wait(900);
     flashVeil();
     const count = 6 + Math.min(4, Math.floor((n.count ?? 0) / 20));
-    const titles = ["INTRUSION", "ERREUR SYSTÈME", "ACCÈS REFUSÉ", "⚠ RAID", "PERTE DE CONTRÔLE"];
+    const titles = ["CONNEXION ENTRANTE", "NOUVEL UTILISATEUR", "ACCÈS AUTORISÉ", "SYNCHRONISATION", "RÉSEAU SATURÉ"];
     const closers: (() => void)[] = [];
     for (let i = 0; i < count; i++) {
       const x = Math.round(60 + Math.random() * (W - 640));
       const y = Math.round(60 + Math.random() * (H - BAR_H - 320));
-      closers.push(popup({ ...n, text: i === 0 ? n.text : "a pris le contrôle du système" }, x, y, titles[i % titles.length]));
+      closers.push(popup({ ...n, text: i === 0 ? n.text : "a rejoint le système" }, x, y, titles[i % titles.length]));
       await wait(reduced() ? 260 : 170);
     }
     await wait(2600);
@@ -346,7 +345,7 @@ export function mountBarre(root: HTMLElement, actorId: string, opts: { live?: bo
   };
 
   const popupRain = async (user: string) => {
-    const base: Notif = { kind: "bug", who: user, text: "", color: "#ff4757", popup: true };
+    const base: Notif = { kind: "bug", title: "ERREUR SYSTÈME", who: user, text: "", color: "#ff4757", popup: true };
     const lines = ["Erreur 0x0042 : bonne humeur introuvable", "Le pilote « sérieux.sys » a cessé de fonctionner", "Mémoire pleine de memes", "Mise à jour obligatoire (98 Go)", "Impossible de fermer cette fenêtre", "Le virus vous salue"];
     const closers: (() => void)[] = [];
     for (let i = 0; i < 14; i++) {

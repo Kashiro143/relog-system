@@ -218,6 +218,8 @@ export interface DeskDisplay {
   play(e: DeskEvent): void;
   /** Affiche une alerte (passe par la file). */
   alert(a: DeskAlert): void;
+  /** La Barre K-OS prend le relais : barre des tâches masquée, alertes du chat coupées. */
+  setHandover(on: boolean): void;
 }
 
 export function mountDesk(root: HTMLElement, actorId: string, opts: { live?: boolean } = {}): DeskDisplay {
@@ -312,6 +314,9 @@ export function mountDesk(root: HTMLElement, actorId: string, opts: { live?: boo
   };
 
   // ---------- État ----------
+  // Relais de la Barre K-OS : elle affiche le programme et les notifications à la place du Bureau.
+  let handover = false;
+  const chatAlerts = () => state.alerts && !handover;
   const render = (s: DeskState) => {
     const prev = state;
     state = s;
@@ -319,7 +324,7 @@ export function mountDesk(root: HTMLElement, actorId: string, opts: { live?: boo
     root.classList.toggle("focus", s.layout === "focus");
     for (const id of WIN_IDS) wins[id].querySelector(".bar .t")!.textContent = s.titles[id];
     wins.chat.classList.toggle("off", !chatVisible(s));
-    tb.classList.toggle("off", !s.show.taskbar);
+    tb.classList.toggle("off", !s.show.taskbar || handover);
     renderTasks();
     if (prev.layout !== s.layout || !raf) {
       from = { game: { ...cur.game }, cam: { ...cur.cam }, chat: { ...cur.chat } };
@@ -520,7 +525,7 @@ export function mountDesk(root: HTMLElement, actorId: string, opts: { live?: boo
     d.innerHTML = `<span class="p">&gt;</span><b>${esc(m.user)}</b> ${esc(m.text)}`;
     addLine(d);
     const a = alertFromMessage(m);
-    if (a && state.alerts) pushAlert(a);
+    if (a && chatAlerts()) pushAlert(a);
   };
 
   let chat: ChatConnection | null = null;
@@ -536,7 +541,7 @@ export function mountDesk(root: HTMLElement, actorId: string, opts: { live?: boo
     sys(`connexion au canal #${channel}…`);
     chat = connectChat(channel, {
       onMessage,
-      onEvent: (e) => state.alerts && pushAlert(alertFromEvent(e)),
+      onEvent: (e) => chatAlerts() && pushAlert(alertFromEvent(e)),
       onStatus: (st) => {
         sigEl.textContent = st === "connected" ? "● signal stable" : st === "connecting" ? "● recherche du signal" : "● signal perdu";
         sigEl.classList.toggle("bad", st !== "connected");
@@ -567,5 +572,10 @@ export function mountDesk(root: HTMLElement, actorId: string, opts: { live?: boo
     window.addEventListener("beforeunload", () => chat?.close());
   }
 
-  return { apply: render, play, alert: pushAlert };
+  const setHandover = (on: boolean) => {
+    if (on === handover) return;
+    handover = on;
+    render(state);
+  };
+  return { apply: render, play, alert: pushAlert, setHandover };
 }

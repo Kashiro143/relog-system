@@ -19,6 +19,8 @@ if (!demo) {
   announceDesk(actorId, () => bureauOn);
   watchActorTools(actorId, (active) => {
     bureauOn = active("bureau");
+    // La Barre K-OS allumée prend le relais de la barre des tâches et des alertes du Bureau.
+    desk.setHandover(active("barre"));
     document.getElementById("desk")!.style.display = bureauOn ? "" : "none";
   });
 }

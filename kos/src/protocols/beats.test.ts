@@ -117,8 +117,8 @@ test("grooveClock : tempo publié ou départ de la scène", () => {
   assert.deepEqual(grooveClock(500, 100, null, 2000), { realMs: 1500, bpm: 100 });
 });
 
-test("levelOf : max des magnitudes", () => {
-  assert.equal(levelOf([[0.2, 0.5, 0.6], [0.4, 0.6, 0.7]]), 0.4);
+test("levelOf : max des canaux", () => {
+  assert.equal(levelOf([[0.2, 0.5, 0.6], [0.4, 0.6, 0.7]]), 0.7);
   assert.equal(levelOf([]), 0);
   assert.equal(levelOf(null as unknown as number[][]), 0);
 });
@@ -132,4 +132,11 @@ test("tap : un tempo tapé reste entre 70 et 180 BPM (règle 40–240)", () => {
   t = null;
   for (const at of [0, 1900, 3800, 5700]) t = slow.tap(at);
   assert.ok(t && t.bpm >= 70 && t.bpm <= 180, `lent : ${t?.bpm}`);
+});
+
+test("levelOf lit le niveau avant le volume d'OBS (source coupée ou très basse)", () => {
+  // [magnitude × volume, crête × volume, crête avant le volume]
+  assert.equal(levelOf([[0, 0, 0.6], [0.001, 0.002, 0.4]]), 0.6);
+  // Ancien format sans 3e valeur : la magnitude.
+  assert.equal(levelOf([[0.3, 0.5]]), 0.3);
 });

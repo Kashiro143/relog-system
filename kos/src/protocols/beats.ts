@@ -35,7 +35,9 @@ export function levelOf(inputLevelsMul: number[][]): number {
   if (!Array.isArray(inputLevelsMul)) return 0;
   let m = 0;
   for (const c of inputLevelsMul) {
-    const v = Array.isArray(c) ? Number(c[0]) : 0;
+    // 3e valeur : crête avant le volume et la coupure d'OBS. La source musique
+    // peut ainsi rester coupée ou basse sur le stream sans gêner la détection.
+    const v = Array.isArray(c) ? Number(c.length >= 3 ? c[2] : c[0]) : 0;
     if (Number.isFinite(v) && v > m) m = v;
   }
   return m;

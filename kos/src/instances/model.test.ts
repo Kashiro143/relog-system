@@ -2,6 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   resumeUntil,
+  settleFor,
+  droppedFromQueue,
   CODE_ALPHABET,
   CODE_TTL,
   DEFAULT_SETTINGS,
@@ -131,4 +133,15 @@ test("reprise après pause : le temps perdu est rendu, dans la limite de 5 min",
   assert.equal(resumeUntil(10_000, 0, 9_000), 19_000);
   assert.equal(resumeUntil(400_000, 0, 200_000), 500_000);
   assert.equal(resumeUntil(10_000, 9_000, 8_000), 10_000); // horloge en arrière : rien
+});
+
+test("achat Twitch : validé à l'ouverture, remboursé si rien ne s'ouvre", () => {
+  assert.equal(settleFor("opened"), "FULFILLED");
+  assert.equal(settleFor("queued"), null);
+  for (const k of ["nocode", "banned", "dup"] as const) assert.equal(settleFor(k), "CANCELED");
+});
+
+test("achat en file : remboursé s'il disparaît sans s'ouvrir", () => {
+  assert.deepEqual(droppedFromQueue(["a", "b", "c"], { b: {} }, { c: {} }), ["a"]);
+  assert.deepEqual(droppedFromQueue([], {}, {}), []);
 });

@@ -237,3 +237,19 @@ export function arc(t: number, from: { x: number; y: number }, to: { x: number; 
 export function resumeUntil(until: number, pausedAt: number, now: number): number {
   return Math.min(until + Math.max(0, now - pausedAt), now + MAX_SECONDS * 1000);
 }
+
+// ---------- Achats Twitch (EventSub) : valider ou rembourser ----------
+
+export type Settle = "FULFILLED" | "CANCELED";
+
+/** Ce que devient un achat selon ce que le gardien en a fait (null = on attend encore). */
+export function settleFor(kind: "opened" | "queued" | "nocode" | "banned" | "dup"): Settle | null {
+  if (kind === "opened") return "FULFILLED";
+  if (kind === "queued") return null;
+  return "CANCELED";
+}
+
+/** Achats en file qui ont disparu sans s'ouvrir (Tout couper, bannissement) : à rembourser. */
+export function droppedFromQueue(waiting: Iterable<string>, open: Record<string, unknown>, queue: Record<string, unknown>): string[] {
+  return [...waiting].filter((uid) => !open[uid] && !queue[uid]);
+}

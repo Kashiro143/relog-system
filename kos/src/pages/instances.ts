@@ -7,6 +7,10 @@ import { qrSvg } from "../console/qr";
 import { closeInst, killAll, saveSettings, setBan, watchAllInst, type InstAll } from "../instances/data";
 import { addClipFile, addClipLink, clipSrc, removeClip, saveClipVolume, watchClips, type ClipItem } from "../instances/clips";
 import { startGuard, type Guard, type GuardLog } from "../instances/guard";
+import { current as twitchSession } from "../twitch/auth";
+import { onEventSubStatus, type EventSubStatus } from "../twitch/eventsub";
+import { createReward, listRewards } from "../twitch/rewards";
+import { EMPTY_FORM, toBody } from "../twitch/rewardsModel";
 import { GUARD_STALE, cleanSettings, type InstSettings } from "../instances/model";
 
 // Dock des Instances viewer : réglages, « Tout couper », instances ouvertes,
@@ -28,7 +32,7 @@ dock.innerHTML = `
 <div class="ins-layout">
   <div class="ins-stack">
     <section class="panel ins-kill">
-      <div class="ins-state"><span class="status-dot" id="dot"></span><b id="state">…</b><span class="pill" id="chat">chat : …</span></div>
+      <div class="ins-state"><span class="status-dot" id="dot"></span><b id="state">…</b><span class="pill" id="chat">chat : …</span><span class="pill" id="es">achats : …</span></div>
       <div class="btn-row">
         <button class="btn btn-sm" id="toggle">…</button>
         <button class="btn btn-danger" id="kill">⛔ Tout couper</button>
@@ -45,7 +49,7 @@ dock.innerHTML = `
 
     <section class="panel">
       <h4>Journal</h4>
-      <p class="hint">Une ligne rouge = quelqu'un a payé mais rien ne s'est ouvert : rembourse-le à la main sur Twitch.</p>
+      <p class="hint">Une ligne rouge = quelqu'un a payé mais rien ne s'est ouvert : rembourse-le à la main sur Twitch. Avec une récompense créée par K-OS et Twitch connecté, K-OS rembourse tout seul.</p>
       <div id="log" class="ins-log"><p class="empty">Rien pour l'instant.</p></div>
     </section>
 
@@ -70,6 +74,14 @@ dock.innerHTML = `
       <p id="reward" class="hint"></p>
       <div class="btn-row"><button class="btn btn-sm" id="capture">Capturer la récompense</button></div>
       <p class="hint" id="capture-hint" hidden>Achète maintenant la récompense toi-même sur ta chaîne (avec n'importe quel texte) : K-OS la reconnaîtra.</p>
+      <div class="ins-create" id="create-box">
+        <p class="hint">Pour que K-OS valide et rembourse tout seul, la récompense doit être créée par K-OS (Twitch connecté dans Mon compte).</p>
+        <div class="btn-row">
+          <div class="field"><label for="r-cost">Prix (points)</label><input id="r-cost" type="number" min="1" value="500" /></div>
+          <button class="btn btn-primary btn-sm" id="r-create">Créer « Instance » dans K-OS</button>
+        </div>
+        <span class="feedback" id="r-fb"></span>
+      </div>
     </section>
 
     <section class="panel">
@@ -98,6 +110,10 @@ let all: InstAll = {};
 let settings: InstSettings = cleanSettings(null);
 let clips: ClipItem[] = [];
 const logLines: GuardLog[] = [];
+/** La récompense liée a-t-elle été créée par K-OS ? (null = on ne sait pas : Twitch pas connecté) */
+let manageable: boolean | null = null;
+let checked = "";
+let esStatus: EventSubStatus = "off";
 
 // ---------- Gardien ----------
 
@@ -126,8 +142,24 @@ const LOG_TEXT: Record<GuardLog["kind"], [string, string]> = {
   nocode: ["bad", "a payé, code introuvable : à rembourser"],
   banned: ["bad", "a payé mais est banni : à rembourser"],
   dup: ["bad", "a payé une 2e fois pendant son instance : à rembourser"],
-  cut: ["bad", "coupé par « Tout couper » : rembourse-le si tu veux"],
+  cut: ["", "coupé par « Tout couper »"],
+  cutQueue: ["bad", "retiré de la file par « Tout couper » : à rembourser"],
+  refunded: ["ok", "remboursé tout seul"],
 };
+
+const WHY: Record<NonNullable<GuardLog["why"]>, string> = {
+  nocode: "code introuvable",
+  banned: "banni",
+  dup: "2e achat pendant son instance",
+  paused: "Instances en pause",
+  dropped: "retiré de la file",
+};
+
+function logText(x: GuardLog): [string, string] {
+  if (x.kind !== "refunded") return LOG_TEXT[x.kind];
+  const why = x.why ? ` (${WHY[x.why]})` : "";
+  return x.refund === true ? ["ok", `remboursé tout seul${why}`] : ["bad", `a payé${why} : à rembourser à la main — ${esc(x.refund ?? "")}`];
+}
 
 function addLog(l: GuardLog) {
   logLines.unshift(l);
@@ -138,7 +170,7 @@ function addLog(l: GuardLog) {
   }
   $("log").innerHTML = logLines
     .map((x) => {
-      const [cls, text] = LOG_TEXT[x.kind];
+      const [cls, text] = logText(x);
       const t = new Date(x.at).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
       return `<div class="ins-line ${cls}"><span>${t}</span> <b>${esc(x.name)}</b> ${text}</div>`;
     })
@@ -160,7 +192,11 @@ function render() {
   $("dot").className = `status-dot ${settings.on ? (alive ? "online" : "") : "offline"}`;
   $("state").textContent = settings.on ? (alive ? "Instances : actives" : "Instances : démarrage…") : "Instances : éteintes";
   $("toggle").textContent = settings.on ? "Mettre en pause" : "Allumer";
-  $("reward").textContent = settings.rewardId ? "Récompense : reconnue ✔" : "Aucune récompense reconnue. Crée sur Twitch une récompense AVEC texte obligatoire (« Instance »), puis capture-la ici.";
+  $("reward").textContent = settings.rewardId
+    ? `Récompense : reconnue ✔${manageable === null ? "" : manageable ? " · créée par K-OS : validée et remboursée toute seule" : " · créée sur Twitch : rembourse à la main"}`
+    : "Aucune récompense reconnue. Crée-la ci-dessous (conseillé), ou crée sur Twitch une récompense AVEC texte obligatoire puis capture-la ici.";
+  $("create-box").hidden = manageable === true;
+  checkManageable();
 
   const open = Object.entries(all.open ?? {}).sort((x, y) => x[1].startedAt - y[1].startedAt);
   $("open").innerHTML = open.length
@@ -193,12 +229,67 @@ function fillSettings() {
   $<HTMLInputElement>("s-qr").checked = settings.qr;
 }
 
+// ---------- Achats Twitch ----------
+
+const ES_TEXT: Record<EventSubStatus, [string, string]> = {
+  on: ["ok", "achats : en direct (remboursables)"],
+  connecting: ["", "achats : connexion à Twitch…"],
+  error: ["bad", "achats : Twitch refuse, lus dans le chat"],
+  off: ["", "achats : lus dans le chat"],
+};
+onEventSubStatus((s) => {
+  esStatus = s;
+  $("es").className = `pill ${ES_TEXT[s][0]}`.trim();
+  $("es").textContent = ES_TEXT[s][1];
+  checked = "";
+});
+
+function checkManageable() {
+  const key = `${settings.rewardId}|${esStatus}`;
+  if (key === checked) return;
+  checked = key;
+  if (!settings.rewardId || !twitchSession()) {
+    manageable = null;
+    return;
+  }
+  listRewards()
+    .then((r) => (manageable = r.manageable.has(settings.rewardId)))
+    .catch(() => (manageable = null))
+    .finally(render);
+}
+
+$("r-create").addEventListener("click", async () => {
+  const fb = $("r-fb");
+  if (!twitchSession()) {
+    fb.className = "feedback err";
+    fb.textContent = "Connecte d'abord Twitch dans Mon compte.";
+    return;
+  }
+  const cost = Math.max(1, Math.round(Number($<HTMLInputElement>("r-cost").value) || 500));
+  const form = { ...EMPTY_FORM, title: "Instance", cost, input: true, prompt: "Écris le code affiché sur la page Instance de ton téléphone.", color: "#3df0a0" };
+  $<HTMLButtonElement>("r-create").disabled = true;
+  try {
+    const r = await createReward(toBody(form, "create"));
+    await saveSettings(actor, { rewardId: r.id });
+    fb.className = "feedback ok";
+    fb.textContent = `Récompense « ${r.title} » créée (${r.cost} points) et liée.`;
+    checked = "";
+  } catch (e) {
+    fb.className = "feedback err";
+    fb.textContent = (e as Error).message;
+  } finally {
+    $<HTMLButtonElement>("r-create").disabled = false;
+  }
+});
+
 // ---------- Actions ----------
 
 $("toggle").addEventListener("click", () => saveSettings(actor, { on: !settings.on }));
 $("kill").addEventListener("click", () => {
   const at = serverNow();
-  for (const o of [...Object.values(all.open ?? {}), ...Object.values(all.queue ?? {})]) addLog({ at, kind: "cut", name: o.name });
+  for (const o of Object.values(all.open ?? {})) addLog({ at, kind: "cut", name: o.name });
+  // En file : remboursé tout seul par le gardien quand c'est un achat Twitch, sinon à la main.
+  for (const [uid, q] of Object.entries(all.queue ?? {})) if (!guard?.refundable(uid)) addLog({ at, kind: "cutQueue", name: q.name });
   killAll(actor);
 });
 $("capture").addEventListener("click", () => {

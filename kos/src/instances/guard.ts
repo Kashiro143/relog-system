@@ -1,18 +1,30 @@
 import { connectChat, type ChatConnection, type ChatMessage } from "../twitch/chat";
+import { current as twitchSession } from "../twitch/auth";
+import { onEventSubStatus, onRedemption, type EventSubStatus, type Redemption } from "../twitch/eventsub";
+import { resolveRedemption } from "../twitch/rewards";
 import { watchGiphyKey } from "../relog/gifs";
 import { serverNow } from "../relog/serverTime";
 import { closeInst, enqueue, extendInst, heartbeat, openInst, watchAllInst, writeResults, saveSettings, clearClaim, type GifResult, type InstAll } from "./data";
-import { resumeUntil, HEARTBEAT, MAX_RESULTS, cleanSearch, cleanSettings, expired, findCode, isBlockedText, matchClaim, newInstance, nextFromQueue, planPurchase, type InstSettings } from "./model";
+import { resumeUntil, settleFor, droppedFromQueue, type Settle, HEARTBEAT, MAX_RESULTS, cleanSearch, cleanSettings, expired, findCode, isBlockedText, matchClaim, newInstance, nextFromQueue, planPurchase, type InstSettings } from "./model";
 
 // Gardien des Instances : tourne dans la page du membre (onglet de fond du
 // Cockpit). Il lit le chat en anonyme, repère la récompense et le code, ouvre
 // les instances, gère la file, fait les recherches GIF (la clé GIPHY ne quitte
 // jamais cette page) et ferme ce qui est fini. Les règles Firebase font le reste.
+//
+// Twitch connecté (EventSub) : les achats arrivent directement de Twitch et le
+// chat est ignoré pour eux. Instance ouverte = achat validé ; rien d'ouvert
+// (code introuvable, banni, doublon, retiré de la file) = remboursé.
+// Seulement pour une récompense créée par K-OS (sinon Twitch refuse : à la main).
 
 export interface GuardLog {
   at: number;
-  kind: "opened" | "queued" | "nocode" | "banned" | "dup" | "closed" | "captured" | "cut";
+  kind: "opened" | "queued" | "nocode" | "banned" | "dup" | "closed" | "captured" | "cut" | "cutQueue" | "refunded";
   name: string;
+  /** Achat Twitch : remboursé tout seul (true) ou remboursement refusé par Twitch (texte). */
+  refund?: true | string;
+  /** Pourquoi rien ne s'est ouvert (ligne « refunded »). */
+  why?: "nocode" | "banned" | "dup" | "paused" | "dropped";
 }
 
 export interface Guard {
@@ -20,8 +32,11 @@ export interface Guard {
   /** Le prochain achat du diffuseur enregistre la récompense. */
   capture(on: boolean): void;
   readonly capturing: boolean;
+  /** Achats en file qui seront remboursés tout seuls s'ils disparaissent (pour le journal de Tout couper). */
+  refundable(uid: string): boolean;
   /** Pour les tests de bout en bout (développement seulement). */
   handle(m: ChatMessage): void;
+  redeem(r: Redemption): void;
 }
 
 const GIPHY_OK = /^https:\/\/(media[0-9]*|i)\.giphy\.com\//;
@@ -57,6 +72,12 @@ export function startGuard(actor: string, channel: string, log: (l: GuardLog) =>
 
   const offAll = watchAllInst(actor, (a) => {
     all = a;
+    for (const uid of droppedFromQueue(waiting.keys(), a.open ?? {}, a.queue ?? {})) {
+      if (busy.has(uid)) continue; // pas encore inscrit dans la file
+      const ref = waiting.get(uid)!;
+      waiting.delete(uid);
+      settle(ref, "CANCELED", ref.name, "dropped");
+    }
     const wasOn = settings.on;
     settings = cleanSettings(a.settings ?? null);
     if (settings.on && !wasOn) heartbeat(actor).catch(() => {});
@@ -91,6 +112,74 @@ export function startGuard(actor: string, channel: string, log: (l: GuardLog) =>
   });
   const offKey = watchGiphyKey((k) => (key = k));
 
+  // ---------- Achats Twitch : valider / rembourser ----------
+  let esStatus: EventSubStatus = "off";
+  const offEsStatus = onEventSubStatus((s) => (esStatus = s));
+  const seenRedemptions = new Set<string>(); // r.id déjà traités (EventSub peut renvoyer)
+  const waiting = new Map<string, Ref & { name: string }>(); // uid en file -> achat à rembourser s'il disparaît
+
+  function settle(ref: Ref | undefined, status: Settle, name: string, why?: GuardLog["why"]) {
+    if (!ref) return;
+    resolveRedemption(ref.rewardId, ref.id, status).then(
+      () => status === "CANCELED" && log({ at: serverNow(), kind: "refunded", name, refund: true, why }),
+      (e: Error) => status === "CANCELED" && log({ at: serverNow(), kind: "refunded", name, refund: e.message, why }),
+    );
+  }
+
+  type Ref = { rewardId: string; id: string };
+  type Purchase = { user: string; login: string; text: string; at: number; ref?: Ref };
+
+  function purchase(p: Purchase) {
+    const now = serverNow();
+    const code = findCode(p.text);
+    // Une demande de code écrite avant l'achat : l'heure Twitch de l'achat quand on l'a.
+    const uid = code ? matchClaim(all.claims ?? {}, code, Math.min(p.at, now)) : null;
+    const done = (kind: "opened" | "queued" | "nocode" | "banned" | "dup") => {
+      const st = settleFor(kind);
+      // Le journal dit « remboursé » une fois que Twitch a répondu (ligne « refunded »).
+      if (!(p.ref && st === "CANCELED")) log({ at: now, kind, name: p.user });
+      if (st) settle(p.ref, st, p.user, kind === "opened" || kind === "queued" ? undefined : kind);
+    };
+    if (!uid || busy.has(uid)) return done("nocode");
+    const plan = planPurchase({ open: all.open ?? {}, queue: all.queue ?? {}, banned: all.banned ?? {}, bannedLogins: all.bannedLogins ?? {} }, uid, p.login, settings.slots);
+    if (plan === "banned") {
+      clearClaim(actor, uid).catch(() => {});
+      return done("banned");
+    }
+    if (plan === "dup") return done("dup");
+    busy.add(uid);
+    const free = () => busy.delete(uid);
+    if (plan === "open") {
+      openInst(actor, uid, newInstance(p.user, p.login, now, settings.seconds)).finally(free);
+      done("opened");
+    } else {
+      if (p.ref) waiting.set(uid, { ...p.ref, name: p.user });
+      enqueue(actor, uid, { name: newInstance(p.user, p.login, now, 1).name, login: p.login.toLowerCase(), at: now }).finally(free);
+      done("queued");
+    }
+  }
+
+  // Un même achat peut arriver par le chat ET par EventSub. EventSub ne transmet que les achats
+  // en attente (pas ceux d'une récompense validée d'office) : on ne peut donc pas ignorer le chat.
+  // Le chat attend un peu ; si la copie EventSub (remboursable) arrive, c'est elle qui compte.
+  const CHAT_WAIT = 4000;
+  const pendingChat = new Map<string, ReturnType<typeof setTimeout>>();
+  // clé d'achat -> heure et canal du traitement. Seule la copie venue de L'AUTRE canal est écartée :
+  // deux achats par le même canal sont deux vrais achats (le 2e sera « doublon », donc remboursé).
+  const handled = new Map<string, { t: number; by: "chat" | "es" }>();
+  const keyOf = (login: string, text: string) => `${login.toLowerCase()}|${findCode(text) ?? text.trim().toLowerCase()}`;
+  function firstTime(key: string, by: "chat" | "es"): boolean {
+    const now = Date.now();
+    for (const [k, h] of handled) if (h.t < now - 20000) handled.delete(k);
+    const h = handled.get(key);
+    if (h && h.by !== by) {
+      handled.delete(key); // une copie par canal au plus
+      return false;
+    }
+    handled.set(key, { t: now, by });
+    return true;
+  }
+
   function handle(m: ChatMessage) {
     if (capturing && m.rewardId && m.broadcaster) {
       capturing = false;
@@ -99,26 +188,44 @@ export function startGuard(actor: string, channel: string, log: (l: GuardLog) =>
       return;
     }
     if (!settings.on || !settings.rewardId || m.rewardId !== settings.rewardId) return;
-    const now = serverNow();
-    const code = findCode(m.text);
-    const uid = code ? matchClaim(all.claims ?? {}, code, now) : null;
-    if (!uid || busy.has(uid)) return log({ at: now, kind: "nocode", name: m.user });
-    const plan = planPurchase({ open: all.open ?? {}, queue: all.queue ?? {}, banned: all.banned ?? {}, bannedLogins: all.bannedLogins ?? {} }, uid, m.login, settings.slots);
-    if (plan === "banned") {
-      clearClaim(actor, uid).catch(() => {});
-      return log({ at: now, kind: "banned", name: m.user });
-    }
-    if (plan === "dup") return log({ at: now, kind: "dup", name: m.user });
-    busy.add(uid);
-    const done = () => busy.delete(uid);
-    if (plan === "open") {
-      openInst(actor, uid, newInstance(m.user, m.login, now, settings.seconds)).finally(done);
-      log({ at: now, kind: "opened", name: m.user });
-    } else {
-      enqueue(actor, uid, { name: newInstance(m.user, m.login, now, 1).name, login: m.login.toLowerCase(), at: now }).finally(done);
-      log({ at: now, kind: "queued", name: m.user });
-    }
+    const p = { user: m.user, login: m.login, text: m.text, at: serverNow() };
+    if (esStatus !== "on") return purchase(p);
+    const key = keyOf(m.login, m.text);
+    if (pendingChat.has(key)) return;
+    if (handled.get(key)?.by === "es") return void handled.delete(key); // copie d'un achat déjà reçu de Twitch
+    pendingChat.set(key, setTimeout(() => {
+      pendingChat.delete(key);
+      if (firstTime(key, "chat")) purchase(p);
+    }, CHAT_WAIT));
   }
+
+  function redeem(r: Redemption) {
+    if (seenRedemptions.has(r.id)) return;
+    seenRedemptions.add(r.id);
+    if (capturing && r.userId === twitchSession()?.userId) {
+      capturing = false;
+      saveSettings(actor, { rewardId: r.rewardId }).catch(() => {});
+      log({ at: serverNow(), kind: "captured", name: r.user });
+      return;
+    }
+    if (!settings.rewardId || r.rewardId !== settings.rewardId) return;
+    const key = keyOf(r.login, r.input);
+    const wait = pendingChat.get(key);
+    if (wait) {
+      clearTimeout(wait);
+      pendingChat.delete(key);
+    }
+    if (!wait && !firstTime(key, "es")) return; // déjà traité depuis le chat
+    if (wait) handled.set(key, { t: Date.now(), by: "es" });
+    const ref = { rewardId: r.rewardId, id: r.id };
+    // Outil en pause ou coupé : rien ne peut s'ouvrir, on rembourse.
+    if (!settings.on) {
+      settle(ref, "CANCELED", r.user, "paused");
+      return;
+    }
+    purchase({ user: r.user, login: r.login, text: r.input, at: r.at, ref });
+  }
+  const offRedemption = onRedemption(redeem);
 
   // Chaque seconde : fin des chronos, départs, file d'attente.
   const tick = setInterval(() => {
@@ -141,7 +248,10 @@ export function startGuard(actor: string, channel: string, log: (l: GuardLog) =>
       const q = queue[next];
       busy.add(next);
       const uid = next;
+      const ref = waiting.get(uid);
+      waiting.delete(uid);
       openInst(actor, uid, newInstance(q.name, q.login, now, settings.seconds)).finally(() => busy.delete(uid));
+      settle(ref, "FULFILLED", q.name);
       log({ at: now, kind: "opened", name: q.name });
       open[uid] = newInstance(q.name, q.login, now, settings.seconds);
       delete queue[uid];
@@ -160,9 +270,12 @@ export function startGuard(actor: string, channel: string, log: (l: GuardLog) =>
   return {
     stop() {
       clearInterval(tick);
+      pendingChat.forEach((t) => clearTimeout(t));
       clearInterval(beatTimer);
       offAll();
       offKey();
+      offRedemption();
+      offEsStatus();
       chat?.close();
       chat = null;
     },
@@ -172,6 +285,8 @@ export function startGuard(actor: string, channel: string, log: (l: GuardLog) =>
     get capturing() {
       return capturing;
     },
+    refundable: (uid) => waiting.has(uid),
     handle,
+    redeem,
   };
 }

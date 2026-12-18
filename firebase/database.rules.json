@@ -1066,6 +1066,9 @@
             "fakead": { ".validate": "newData.isString() && newData.val().length <= 64" },
             "popups": { ".validate": "newData.isString() && newData.val().length <= 64" },
             "crash": { ".validate": "newData.isString() && newData.val().length <= 64" },
+            "projectile": { ".validate": "newData.isString() && newData.val().length <= 64" },
+            "ecranbleu": { ".validate": "newData.isString() && newData.val().length <= 64" },
+            "scan": { ".validate": "newData.isString() && newData.val().length <= 64" },
             "$other": { ".validate": false }
           },
           "event": {

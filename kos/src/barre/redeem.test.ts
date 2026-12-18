@@ -40,3 +40,10 @@ test("BugRedeemer : rembourse seulement si le bug n'a pas pu partir", async () =
   await b.red.handle(r("R1"));
   assert.ok(!b.calls.includes("CANCELED R1 x"));
 });
+
+test("BugRedeemer : les nouveaux bugs s'achètent comme les autres", async () => {
+  const { red, calls } = setup();
+  await red.setRewards({ crash: "R1", scan: "R2" });
+  await red.handle(r("R2"));
+  assert.deepEqual(calls.filter((c) => !c.startsWith("log")), ["fire scan Bob", "FULFILLED R2 x"]);
+});

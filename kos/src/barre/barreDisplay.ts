@@ -3,6 +3,7 @@ import { db } from "../firebase";
 import { connectChat } from "../twitch/chat";
 import { serverNow } from "../relog/serverTime";
 import { FlashGuard, isLurkCommand } from "../desk/alerts";
+import { BUG_STYLE, createBugEffects } from "./bugEffects";
 import { watchBarre } from "./data";
 import {
   BitsLimiter,
@@ -79,14 +80,6 @@ const STYLE = `
 .kb .pop .bd .l b { color: var(--nc, #00d4ff); }
 .kb .pop .bd .d { margin-top: 6px; font: 500 16px/1.35 "Inter", "Segoe UI", sans-serif; color: #c4cdf3; }
 @keyframes kb-shake { 0%,100% { translate: 0 0; } 15% { translate: -10px 2px; } 30% { translate: 9px -3px; } 45% { translate: -7px 2px; } 60% { translate: 5px 0; } 80% { translate: -2px 0; } }
-/* Fausse pub */
-.kb .ad { position: absolute; left: 50%; top: 46%; width: 980px; margin-left: -490px; transform: translateY(-50%) scale(.9); opacity: 0; transition: opacity .4s, transform .4s cubic-bezier(.2,.9,.3,1.2); box-sizing: border-box; border: 3px solid #ffcc33; background: linear-gradient(135deg, #2b0a4a, #0b25c9); box-shadow: 0 30px 80px rgba(0,0,0,.6); text-align: center; padding: 44px 60px 40px; }
-.kb .ad.on { opacity: 1; transform: translateY(-50%); }
-.kb .ad h2 { margin: 0 0 12px; font: 900 64px/1.05 "Inter", "Segoe UI", sans-serif; color: #ffcc33; text-transform: uppercase; }
-.kb .ad p { margin: 0 0 26px; font: 600 26px/1.3 "Inter", "Segoe UI", sans-serif; }
-.kb .ad .cta { display: inline-block; padding: 16px 44px; background: #3dffb0; color: #002a17; font: 900 28px "Inter", "Segoe UI", sans-serif; text-transform: uppercase; }
-.kb .ad .x { position: absolute; padding: 6px 12px; background: #000; color: #fff; font: 600 15px "JetBrains Mono", Consolas, monospace; transition: left .25s, top .25s; }
-.kb .ad small { display: block; margin-top: 18px; font: 500 14px "JetBrains Mono", Consolas, monospace; color: #c4cdf3; }
 .kb .veil { position: absolute; inset: 0; background: #ff4757; opacity: 0; }
 .kb .veil.on { opacity: .22; }
 .kb .veil.fade { transition: opacity .4s; }
@@ -98,7 +91,7 @@ function injectStyleOnce() {
   if (document.getElementById("kb-style")) return;
   const s = document.createElement("style");
   s.id = "kb-style";
-  s.textContent = STYLE;
+  s.textContent = STYLE + BUG_STYLE;
   document.head.appendChild(s);
 }
 
@@ -319,34 +312,7 @@ export function mountBarre(root: HTMLElement, actorId: string, opts: { live?: bo
   };
 
   // ---------- Bugs payés ----------
-  const fakeAd = async () => {
-    const ad = document.createElement("div");
-    ad.className = "ad";
-    ad.innerHTML = `<h2>Félicitations !</h2><p>Tu es le 1 000 000ᵉ agent à visiter ce stream.<br/>Clique ici pour réclamer ton antivirus GRATUIT.</p><div class="cta">Télécharger K-OS+</div><small>Offre sponsorisée par le virus · aucun remboursement</small><div class="x">✕ fermer</div>`;
-    root.insertBefore(ad, bar);
-    const x = ad.querySelector<HTMLElement>(".x")!;
-    const spots = [
-      [12, 12],
-      [880, 12],
-      [880, 380],
-      [12, 380],
-      [430, -46],
-      [930, 190],
-    ];
-    x.style.left = "880px";
-    x.style.top = "12px";
-    await wait(60);
-    ad.classList.add("on");
-    for (let i = 0; i < 12; i++) {
-      await wait(650);
-      const [sx, sy] = spots[i % spots.length];
-      x.style.left = `${sx}px`;
-      x.style.top = `${sy}px`;
-    }
-    ad.classList.remove("on");
-    await wait(450);
-    ad.remove();
-  };
+  const fx = createBugEffects({ root, bar, reduced, hardCut: () => !reduced() && guard.take() });
 
   const popupRain = async (user: string) => {
     const base: Notif = { kind: "bug", title: "ERREUR SYSTÈME", who: user, text: "", color: "#ff4757", popup: true, level: 2 };
@@ -381,11 +347,15 @@ export function mountBarre(root: HTMLElement, actorId: string, opts: { live?: bo
 
   const bug = async (id: BugId, user: string) => {
     // Le bug commence par une notification normale dans le coin, puis dérape.
+    if (id === "projectile") fx.preload();
     await wait(1100);
     flashVeil();
-    if (id === "fakead") fakeAd();
+    if (id === "fakead") fx.fakeAd();
     else if (id === "popups") popupRain(user);
     else if (id === "crash") crash();
+    else if (id === "projectile") fx.projectile();
+    else if (id === "ecranbleu") fx.blueScreen(user);
+    else if (id === "scan") fx.scan(user);
   };
 
   apply(state);

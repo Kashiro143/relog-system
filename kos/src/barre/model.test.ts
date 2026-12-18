@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  BUGS,
   BitsLimiter,
   DEFAULT_BARRE,
   GiftBombFilter,
@@ -11,6 +12,7 @@ import {
   NotifQueue,
   applyCommand,
   categoryChange,
+  isBug,
   isFresh,
   lurkNotif,
   normalizeBarre,
@@ -162,6 +164,21 @@ test("textes façon système : premier texte de chaque liste", () => {
   assert.equal(show(bugNotif("fakead", "Bob", p())), "OFFRE SPÉCIALE | Bob vous a envoyé un cadeau");
   assert.equal(show(bugNotif("popups", "Bob", p())), "MISE À JOUR | Bob installe 14 fichiers…");
   assert.equal(show(bugNotif("crash", "Bob", p())), "AVERTISSEMENT | Bob.exe ne répond pas");
+});
+
+test("BUGS : prix, notification et limites de récompense", () => {
+  assert.deepEqual(Object.fromEntries(BUGS.map((b) => [b.id, b.cost])), { fakead: 500, popups: 1000, crash: 750, projectile: 300, ecranbleu: 750, scan: 500 });
+  for (const b of BUGS) {
+    assert.ok(isBug(b.id));
+    assert.ok([...b.title].length <= 45 && [...b.prompt].length <= 200);
+    assert.match(bugNotif(b.id, "Bob").who, /Bob/);
+  }
+  assert.equal(new Set(BUGS.map((b) => b.title)).size, BUGS.length);
+});
+
+test("normalizeBarre : garde les récompenses des nouveaux bugs", () => {
+  const rewards = { projectile: "a", ecranbleu: "b", scan: "c" };
+  assert.deepEqual(normalizeBarre({ rewards: { ...rewards, virus: "x" } }).rewards, rewards);
 });
 
 test("textes : aucun mot de Twitch dans aucune variante", () => {

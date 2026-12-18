@@ -25,7 +25,7 @@ export interface ProgramItem {
   name: string;
 }
 
-export type BugId = "fakead" | "popups" | "crash";
+export type BugId = "fakead" | "popups" | "crash" | "projectile" | "ecranbleu" | "scan";
 
 export interface BarreEvent {
   seq: number;
@@ -69,6 +69,9 @@ export const BUGS: { id: BugId; title: string; prompt: string; cost: number }[] 
   { id: "fakead", title: "Fausse pub", prompt: "Le K-OS affiche une fausse pub impossible à fermer.", cost: 500 },
   { id: "popups", title: "Pluie de pop-ups", prompt: "Des fenêtres d'erreur s'ouvrent partout sur l'écran.", cost: 1000 },
   { id: "crash", title: "Barre qui plante", prompt: "La barre des tâches du K-OS plante et redémarre.", cost: 750 },
+  { id: "projectile", title: "Projectile raté", prompt: "Une roquette traverse l'écran et rate Kashiro de peu.", cost: 300 },
+  { id: "ecranbleu", title: "Écran bleu du K-OS", prompt: "Le K-OS plante en grand pendant quelques secondes.", cost: 750 },
+  { id: "scan", title: "Scan antivirus", prompt: "Le K-OS lance une analyse et trouve le coupable.", cost: 500 },
 ];
 
 export const isBug = (v: unknown): v is BugId => BUGS.some((b) => b.id === v);
@@ -266,6 +269,21 @@ export const PHRASES = {
     P("AVERTISSEMENT", "{u}.exe", "ne répond pas"),
     P("PROCESSUS BLOQUÉ", "{u}.exe", "attend une réponse"),
     P("MÉMOIRE FAIBLE", "{u}.exe", "consomme trop de ressources"),
+  ],
+  projectile: [
+    P("OBJET NON IDENTIFIÉ", "{u}.exe", "a lancé quelque chose"),
+    P("ALERTE PROXIMITÉ", "{u}", "verrouille une cible"),
+    P("ERREUR DE VISÉE", "{u}.exe", "calcule une trajectoire…"),
+  ],
+  ecranbleu: [
+    P("ERREUR FATALE", "{u}.exe", "a touché au noyau"),
+    P("VIOLATION D'ACCÈS", "{u}.sys", "écrit là où il ne faut pas"),
+    P("ARRÊT D'URGENCE", "{u}.exe", "a tiré sur la prise"),
+  ],
+  scan: [
+    P("ANALYSE PLANIFIÉE", "{u}", "lance l'antivirus"),
+    P("MENACE POSSIBLE", "{u}", "demande une vérification"),
+    P("SÉCURITÉ", "{u}.exe", "examine le système"),
   ],
 } satisfies Record<string, Phrase[]>;
 export type PhraseKey = keyof typeof PHRASES;

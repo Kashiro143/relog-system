@@ -587,6 +587,7 @@ describe("Barre K-OS", () => {
     await assertSucceeds(db.ref("relog/barre/Reindal/event").set({ seq: 1, kind: "bug", text: "popups", user: "Agent", at: TS }));
     await assertSucceeds(db.ref("relog/barre/Reindal/event").set({ seq: 2, kind: "test", text: "raid", at: TS }));
     await assertSucceeds(db.ref("relog/barre/Reindal").update({ next: null, "current/from": "dock" }));
+    for (const bug of ["fakead", "popups", "crash", "projectile", "ecranbleu", "scan"]) await assertSucceeds(db.ref(`relog/barre/Reindal/rewards/${bug}`).set("abc"));
     await assertSucceeds(anon().ref("relog/barre/Reindal").get());
   });
   test("refuse les valeurs inconnues, les champs en trop et la barre des autres", async () => {
@@ -597,6 +598,7 @@ describe("Barre K-OS", () => {
     await assertFails(db.ref("relog/barre/Reindal/next/n00").set({ name: "ok", pirate: 1 }));
     await assertFails(db.ref("relog/barre/Reindal/intensity").set("max"));
     await assertFails(db.ref("relog/barre/Reindal/rewards/virus").set("abc"));
+    for (const bug of ["projectile", "ecranbleu", "scan"]) await assertFails(db.ref(`relog/barre/Reindal/rewards/${bug}`).set("x".repeat(65)));
     await assertFails(db.ref("relog/barre/Reindal/event").set({ seq: 3, kind: "bug", text: "popups" }));
     await assertFails(db.ref("relog/barre/Reindal/event").set({ seq: 3, kind: "format", text: "x", at: TS }));
     await assertFails(db.ref("relog/barre/Reindal/event").set({ seq: 3, kind: "bug", text: "x", at: Date.now() + 3600000 }));

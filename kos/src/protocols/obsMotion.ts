@@ -53,6 +53,8 @@ export interface AnimatorDeps {
   skip?: (key: string) => boolean;
   /** Place d'origine qu'un autre animateur a déjà sauvegardée (la source est peut-être déjà déplacée). */
   original?: (key: string) => ObsXform | undefined;
+  /** Un autre animateur anime cette source et gardera sa place d'origine : on la lui laisse sans la remettre (pas de saut). */
+  handOver?: (key: string) => boolean;
 }
 
 const FRAME_MS = 33;
@@ -230,6 +232,11 @@ export class ObsAnimator {
     return this.held.has(key);
   }
 
+  /** Cette source est-elle animée en ce moment, avec sa place d'origine sauvegardée ici ? Faux dès que la remise commence. */
+  drives(key: string): boolean {
+    return this.pending.has(key) && this.targets.some((x) => x.key === key);
+  }
+
   /** Place d'origine sauvegardée pour cette source, si elle attend d'être remise. */
   originalOf(key: string): ObsXform | undefined {
     return this.pending.get(key)?.xform;
@@ -265,6 +272,10 @@ export class ObsAnimator {
     for (const k of keys) {
       const s = this.pending.get(k);
       if (!s) continue;
+      if (this.deps.handOver?.(k)) {
+        this.pending.delete(k);
+        continue;
+      }
       const xform: Record<string, unknown> = { ...s.xform };
       for (const f of READ_ONLY) delete xform[f];
       try {

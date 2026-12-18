@@ -221,7 +221,7 @@ test("Tout couper remet aussi les sources « garder »", async () => {
 function pair() {
   const s = setup();
   const store2 = memStore();
-  const queue = s.make();
+  const queue: ObsAnimator = new ObsAnimator({ obs: () => s.obs.port, store: s.store, key: "k", log: () => {}, ticker: () => () => {}, handOver: (k) => mode.drives(k) });
   const mode: ObsAnimator = new ObsAnimator({
     obs: () => s.obs.port,
     store: store2,
@@ -230,6 +230,7 @@ function pair() {
     ticker: () => () => {},
     skip: (k) => queue.holds(k),
     original: (k) => queue.originalOf(k),
+    handOver: (k) => queue.drives(k),
   });
   return { s, queue, mode };
 }
@@ -313,4 +314,42 @@ test("resume : sans scène en cours ou déjà animée, ne fait rien", async () =
   const n = s.obs.reqs.length;
   await a.resume();
   assert.equal(s.obs.reqs.length, n);
+});
+
+test("fin de commande pendant un mode : pas de saut à la place d'origine, le mode reprend", async () => {
+  const { s, queue, mode } = pair();
+  await mode.start(obsTl(), s.clock);
+  await queue.start(obsTl(), s.clock);
+  s.set({ t: 1000 });
+  await queue.frame();
+  const before = sets(s.obs.reqs, 1).length;
+  await queue.restore();
+  assert.equal(sets(s.obs.reqs, 1).length, before);
+  assert.equal(queue.holds("Live|1"), false);
+  await mode.restore(true);
+  assert.equal(s.obs.xf.get(1).positionX, 100);
+});
+
+test("mode éteint pendant une commande : la commande garde la source, puis la remet à sa place", async () => {
+  const { s, queue, mode } = pair();
+  await mode.start(obsTl(), s.clock);
+  await queue.start(obsTl(), s.clock);
+  s.set({ t: 1000 });
+  await queue.frame();
+  await mode.restore(true);
+  assert.equal(s.obs.xf.get(1).positionX, 1500);
+  await queue.restore();
+  assert.equal(s.obs.xf.get(1).positionX, 100);
+});
+
+test("Tout couper avec une commande et un mode en même temps : la source revient à sa place", async () => {
+  const { s, queue, mode } = pair();
+  await mode.start(obsTl(), s.clock);
+  await queue.start(obsTl(), s.clock);
+  s.set({ t: 1000 });
+  await queue.frame();
+  await Promise.all([queue.restore(true), mode.restore(true)]);
+  assert.equal(s.obs.xf.get(1).positionX, 100);
+  assert.equal(queue.originalOf("Live|1"), undefined);
+  assert.equal(mode.originalOf("Live|1"), undefined);
 });

@@ -160,6 +160,7 @@ export class ProtocolEngine {
         this.onSlow?.(fps);
       },
       original: (k) => this.modeAnimator.originalOf(k),
+      handOver: (k) => this.modeAnimator.drives(k),
     });
     this.modeAnimator = new ObsAnimator({
       obs: () => (this.obs?.connected ? this.obs : null),
@@ -170,6 +171,7 @@ export class ProtocolEngine {
       // Une scène de la file qui vise la même source passe en premier.
       skip: (k) => this.animator.holds(k),
       original: (k) => this.animator.originalOf(k),
+      handOver: (k) => this.animator.drives(k),
     });
     // Page (re)chargée : aucun mode ne tourne (pas de Club fantôme sur l'overlay).
     set(this.modeRef, { seq: ++this.seq, on: false, ts: serverTimestamp() }).catch(() => {});

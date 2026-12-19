@@ -5,6 +5,7 @@ import { mountGifDisplay } from "../relog/gifDisplay";
 import { mountRoomDisplay } from "../relog/roomDisplay";
 import { mountStage } from "../relog/stage";
 import { mountModeDisplay } from "../relog/modeDisplay";
+import { mountElementDisplay } from "../relog/elementDisplay";
 import { mountRainDisplay } from "../relog/rainDisplay";
 import { mountKnetDisplay } from "../knet/knetDisplay";
 import { mountConsoleDisplay } from "../console/consoleDisplay";
@@ -39,6 +40,7 @@ if (kernel.actorId && plan) {
   const roomDisplay = mountRoomDisplay(document.getElementById("room-layer")!, document.getElementById("video-layer")!, kernel.actorId, { screen: params.get("preview") !== "1" });
   mountTerminalDisplay(document.getElementById("signal-layer")!, kernel.actorId);
   mountModeDisplay(document.getElementById("mode-layer")!, kernel.actorId, {});
+  mountElementDisplay(document.getElementById("element-layer")!, kernel.actorId);
   mountStage(document.getElementById("stage-layer")!, kernel.actorId);
   mountRainDisplay(document.getElementById("rain-layer")!, kernel.actorId);
   mountKnetDisplay(document.getElementById("knet-layer")!, kernel.actorId);

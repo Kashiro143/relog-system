@@ -10,6 +10,9 @@ import { createReward, resolveRedemption } from "../twitch/rewards";
 import { EMPTY_FORM, toBody } from "../twitch/rewardsModel";
 import { mountBarre } from "../barre/barreDisplay";
 import { fireBarreEvent, saveBarre, saveProgram, watchBarre } from "../barre/data";
+import { firebaseFaultStore } from "../barre/faultStore";
+import { defensePresent, isLive, planFaults } from "../barre/faults";
+import { serverNow } from "../relog/serverTime";
 import { readCategory } from "../barre/twitchCategory";
 import { BugRedeemer } from "../barre/redeem";
 import { BUGS, DEFAULT_BARRE, TEST_KINDS, applyCommand, bugNotif, categoryChange, cleanName, parseCommand, testNotif, type BarreState, type BugId, type Command, type Program } from "../barre/model";
@@ -31,10 +34,13 @@ let state: BarreState = DEFAULT_BARRE;
 let loaded = false;
 // Numéro du dernier événement envoyé : deux envois rapprochés ne partagent pas le même numéro.
 let lastSeq = 0;
-const fire = (kind: "test" | "bug", text: string, user?: string) => {
+/** `faults` : le bug a créé des pannes, qui s'affichent par l'état au lieu de se refermer seules. */
+const fire = (kind: "test" | "bug", text: string, user?: string): { faults: boolean; sent: Promise<void> } => {
   lastSeq = Math.max(lastSeq, state.event?.seq ?? 0) + 1;
-  return fireBarreEvent(me, lastSeq - 1, kind, text, user);
+  const faults = planFaults(text, user ?? "Agent_Test", lastSeq, state, serverNow());
+  return { faults: Object.keys(faults).length > 0, sent: fireBarreEvent(me, lastSeq - 1, kind, text, user, faults) };
 };
+const faultStore = firebaseFaultStore(me);
 
 function feedback(el: HTMLElement, kind: "ok" | "err" | "", text: string) {
   el.className = `feedback ${kind}`.trim();
@@ -162,12 +168,13 @@ $("tests").addEventListener("click", (ev) => {
 });
 
 async function test(kind: "test" | "bug", what: string) {
+  const { faults, sent } = fire("test", what);
   if (kind === "bug") {
     preview.notify(bugNotif(what as BugId, "Agent_Test"));
-    preview.bug(what as BugId, "Agent_Test");
+    if (!faults) preview.bug(what as BugId, "Agent_Test");
   } else preview.notify(testNotif(what));
   try {
-    await fire("test", what);
+    await sent;
   } catch (e) {
     feedback($("bug-fb"), "err", `Test non envoyé : ${(e as Error).message}`);
   }
@@ -188,15 +195,40 @@ $("open-notifs").addEventListener("click", (e) => {
   window.open(`${appUrl("notifs.html")}?u=${encodeURIComponent(me)}`, "kos-notifs", "width=380,height=560");
 });
 
+// ---------- K-OS Défense ----------
+
+const renderDefense = () => {
+  const on = defensePresent(state.defenseSeen, serverNow());
+  pill("p-defense", on ? "ok" : "", `Défense : ${on ? "connectée" : "absente"}`);
+};
+setInterval(renderDefense, 5000);
+$("stop-all").addEventListener("click", () => faultStore.stopAll().then(() => feedback($("bug-fb"), "ok", "Toutes les pannes sont arrêtées."), (e) => feedback($("bug-fb"), "err", `Arrêt impossible : ${(e as Error).message}`)));
+
+/** Retire les pannes trop vieilles (la source et Défense les cachent déjà de leur côté). */
+function cleanFaults() {
+  const now = serverNow();
+  for (const f of state.faults) if (!isLive(f, now)) faultStore.close(f).catch(() => {});
+}
+
 // ---------- État ----------
+
+/** L'état arrive aussi à chaque signal de Défense : on ne redessine que ce qui a changé. */
+const drawn = new Map<string, string>();
+function ifChanged(key: string, value: unknown, draw: () => void) {
+  const v = JSON.stringify(value);
+  if (drawn.get(key) === v) return;
+  drawn.set(key, v);
+  draw();
+}
 
 watchBarre(me, (s) => {
   state = s;
   loaded = true;
   void redeemer.setRewards(s.rewards);
   preview.apply(s);
-  renderProgram();
-  renderBugs();
+  ifChanged("program", program(), renderProgram);
+  ifChanged("bugs", s.rewards, renderBugs);
+  renderDefense();
   document.querySelectorAll<HTMLButtonElement>("#intensity button").forEach((b) => b.classList.toggle("on", b.dataset.v === s.intensity));
 });
 
@@ -252,7 +284,7 @@ const ES: Record<EventSubStatus, ["ok" | "bad" | "", string]> = {
 };
 
 const redeemer = new BugRedeemer({
-  fire: (bug, user) => fire("bug", bug, user),
+  fire: (bug, user) => fire("bug", bug, user).sent,
   resolve: resolveRedemption,
   log,
 });
@@ -269,6 +301,8 @@ function startWorker() {
   setInterval(pollCategory, 30_000);
   onTwitchChange(() => pollCategory());
   startRedemptions();
+  cleanFaults();
+  setInterval(cleanFaults, 5000);
 }
 
 const locks = (navigator as Navigator & { locks?: LockManager }).locks;

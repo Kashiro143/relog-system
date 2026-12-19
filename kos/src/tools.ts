@@ -61,7 +61,7 @@ export const CATALOG: ToolDef[] = [
   { id: "bureau", icon: "🖥", label: "Bureau", line: "Fenêtres autour du jeu", group: "ecran", defaultOn: false, href: "bureau.html", pages: ["bureau"], cockpit: { href: "bureau.html", engine: true } },
   { id: "terminal", icon: "💻", label: "Terminal", line: "Messages du virus", group: "ecran", defaultOn: false, href: "kashiro-terminal.html", pages: ["kashiro-terminal"], cockpit: { href: "kashiro-terminal.html" }, layers: ["signal-layer"], blocks: ["signal"] },
   { id: "startingsoon", icon: "⏳", label: "Starting soon", line: "Écran d'attente", group: "ecran", defaultOn: false, href: "starting-soon/controller.html", pages: [], cockpit: { href: "starting-soon/controller.html" } },
-  { id: "barre", icon: "▭", label: "Barre", line: "Le programme du stream et les notifications", group: "ecran", defaultOn: false, href: "barre-dock.html", pages: ["barre-dock", "notifs"], cockpit: { href: "barre-dock.html", engine: true } },
+  { id: "barre", icon: "▭", label: "Barre", line: "Le programme du stream et les notifications", group: "ecran", defaultOn: false, href: "barre-dock.html", pages: ["barre-dock", "notifs", "defense"], cockpit: { href: "barre-dock.html", engine: true } },
 ];
 
 /** null = aucun choix enregistré (ancien compte, ou overlay qui lit avant la première connexion). */

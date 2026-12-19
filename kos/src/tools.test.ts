@@ -51,6 +51,7 @@ test("OBS : seulement ce qui sert", () => {
   assert.deepEqual(obsItems(only(["barre"]), false).find((i) => i.id === "barre"), { id: "barre", wanted: true, reason: "" });
   assert.equal(toolOfPage("barre-dock")?.id, "barre");
   assert.equal(toolOfPage("notifs")?.id, "barre");
+  assert.equal(toolOfPage("defense")?.id, "barre");
   assert.equal(obsItems(only(["gif"]), true).find((i) => i.id === "overlay")!.wanted, true);
   assert.equal(obsItems(only(["gif"]), true).find((i) => i.id === "module")!.wanted, true);
 });

@@ -5,6 +5,8 @@ import { serverNow } from "../relog/serverTime";
 import { FlashGuard, isLurkCommand } from "../desk/alerts";
 import { BUG_STYLE, createBugEffects } from "./bugEffects";
 import { watchBarre } from "./data";
+import { FAULT_STYLE, createFaultDisplay } from "./faultDisplay";
+import { hasFaultsOf } from "./faults";
 import {
   BitsLimiter,
   DEFAULT_BARRE,
@@ -91,7 +93,7 @@ function injectStyleOnce() {
   if (document.getElementById("kb-style")) return;
   const s = document.createElement("style");
   s.id = "kb-style";
-  s.textContent = STYLE + BUG_STYLE;
+  s.textContent = STYLE + BUG_STYLE + FAULT_STYLE;
   document.head.appendChild(s);
 }
 
@@ -101,7 +103,7 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export interface BarreSources {
   /** Une notification à afficher (déjà filtrée : lurk une fois, bits limités). */
   onNotif(n: Notif): void;
-  /** Un bug payé (ou testé) à jouer. */
+  /** Un bug payé (ou testé) à jouer, sauf s'il a créé des pannes : elles sont dans l'état. */
   onBug?(id: BugId, user: string): void;
   /** Nouvel état de la barre (programme, intensité). */
   onState?(s: BarreState): void;
@@ -130,13 +132,15 @@ export function listenBarreSources(actorId: string, h: BarreSources): () => void
     lastSeq = e.seq;
     // Premier chargement : on ne rejoue qu'un événement tout récent.
     if (!isFresh(e.at, serverNow()) || (first && serverNow() - e.at > 4000)) return;
+    // Des pannes sont arrivées avec l'événement : la source les affiche, l'effet qui se referme seul ne part pas.
+    const faults = hasFaultsOf(s.faults, e.seq);
     if (e.kind === "bug" && isBug(e.text)) {
       h.onNotif(bugNotif(e.text, e.user ?? "Agent"));
-      h.onBug?.(e.text, e.user ?? "Agent");
+      if (!faults) h.onBug?.(e.text, e.user ?? "Agent");
     } else if (e.kind === "test") {
       if (isBug(e.text)) {
         h.onNotif(bugNotif(e.text, "Agent_Test"));
-        h.onBug?.(e.text, "Agent_Test");
+        if (!faults) h.onBug?.(e.text, "Agent_Test");
       } else h.onNotif(testNotif(e.text));
     }
   });
@@ -193,7 +197,9 @@ export function mountBarre(root: HTMLElement, actorId: string, opts: { live?: bo
   const guard = new FlashGuard(3, 1000);
   let state: BarreState = DEFAULT_BARRE;
   let shown = new Set<string>();
+  let tabsKey = "";
   const reduced = () => state.intensity === "reduced";
+  const faultsUi = createFaultDisplay({ root, bar, reduced });
 
   // ---------- Programme ----------
   const renderTabs = (names: string[], animate = true) => {
@@ -216,7 +222,11 @@ export function mountBarre(root: HTMLElement, actorId: string, opts: { live?: bo
   const apply = (s: BarreState) => {
     state = s;
     root.classList.toggle("reduced", s.intensity === "reduced");
-    renderTabs(programNames());
+    // L'état arrive aussi à chaque signal de Défense : on ne redessine que ce qui change.
+    const names = JSON.stringify(programNames());
+    if (names !== tabsKey) renderTabs(programNames());
+    tabsKey = names;
+    faultsUi.sync(s.faults);
   };
 
   // ---------- Notifications (une à la fois) ----------
@@ -314,23 +324,6 @@ export function mountBarre(root: HTMLElement, actorId: string, opts: { live?: bo
   // ---------- Bugs payés ----------
   const fx = createBugEffects({ root, bar, reduced, hardCut: () => !reduced() && guard.take() });
 
-  const popupRain = async (user: string) => {
-    const base: Notif = { kind: "bug", title: "ERREUR SYSTÈME", who: user, text: "", color: "#ff4757", popup: true, level: 2 };
-    const lines = ["Erreur 0x0042 : bonne humeur introuvable", "Le pilote « sérieux.sys » a cessé de fonctionner", "Mémoire pleine de memes", "Mise à jour obligatoire (98 Go)", "Impossible de fermer cette fenêtre", "Le virus vous salue"];
-    const closers: (() => void)[] = [];
-    for (let i = 0; i < 14; i++) {
-      const x = 120 + ((i * 64) % 900);
-      const y = 80 + ((i * 46) % 520);
-      closers.push(popup({ ...base, who: i === 0 ? user : "K-OS", text: lines[i % lines.length] }, x, y, "ERREUR SYSTÈME"));
-      await wait(reduced() ? 320 : 220);
-    }
-    await wait(1800);
-    for (const c of closers.reverse()) {
-      c();
-      await wait(70);
-    }
-  };
-
   const crash = async () => {
     const names = programNames();
     if (!reduced()) bar.classList.add("glitch");
@@ -342,7 +335,7 @@ export function mountBarre(root: HTMLElement, actorId: string, opts: { live?: bo
     reboot.classList.add("on");
     await wait(1600);
     reboot.classList.remove("on");
-    renderTabs(names);
+    renderTabs(programNames());
   };
 
   const bug = async (id: BugId, user: string) => {
@@ -351,7 +344,8 @@ export function mountBarre(root: HTMLElement, actorId: string, opts: { live?: bo
     await wait(1100);
     flashVeil();
     if (id === "fakead") fx.fakeAd();
-    else if (id === "popups") popupRain(user);
+    else if (id === "popups") faultsUi.localPopups(user);
+    else if (id === "captcha") faultsUi.localCaptcha(user);
     else if (id === "crash") crash();
     else if (id === "projectile") fx.projectile();
     else if (id === "ecranbleu") fx.blueScreen(user);

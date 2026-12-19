@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>K-OS // DÉFENSE</title>
+    <link rel="stylesheet" href="/src/theme.css" />
+    <style>
+      .page { max-width: 1240px; }
+      .top { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 18px; }
+      .pill { font: 12px var(--font-mono); padding: 3px 10px; border: 1px solid var(--border-strong); color: var(--text-dim); }
+      .pill.ok { color: var(--status-online); border-color: var(--status-online); }
+      .pill.bad { color: var(--status-offline, #ff6b6b); border-color: currentColor; }
+      #stop { margin-left: auto; }
+      .calm { display: grid; place-items: center; gap: 6px; min-height: 260px; padding: 24px; text-align: center; border: 1px dashed var(--border-strong); color: var(--text-dim); }
+      .calm b { color: var(--status-online); font-size: 26px; }
+      .calm p { margin: 0; max-width: 52ch; line-height: 1.5; }
+      .wins { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 14px; align-items: start; }
+      .win { border: 2px solid #ff4757; background: var(--panel-bg); box-shadow: 0 14px 30px rgba(0, 0, 10, 0.45); }
+      .win.captcha { grid-column: 1 / -1; order: -1; }
+      .win.busy { opacity: 0.55; }
+      .win header { display: flex; align-items: center; min-height: 44px; padding-left: 12px; background: #ff4757; color: #000; font: 700 13px var(--font-mono); text-transform: uppercase; }
+      .win header span { flex: 1; min-width: 0; }
+      .win header time { padding: 0 12px; font-variant-numeric: tabular-nums; }
+      .win header button { align-self: stretch; width: 60px; border: 0; background: #000; color: #fff; font: 700 20px var(--font-mono); cursor: pointer; }
+      .win header button:hover, .win header button:focus-visible { background: #fff; color: #000; }
+      .win .bd { padding: 14px; }
+      .win .who { margin: 0 0 4px; color: var(--text-dim); font-size: 13px; overflow-wrap: anywhere; }
+      .win .txt { margin: 0; font-weight: 700; font-size: 16px; line-height: 1.35; }
+      .win.captcha .txt { font-size: 22px; }
+      .win .fail { margin: 8px 0 0; color: #ff8a94; font-weight: 700; }
+      .win .fail:empty { display: none; }
+      .choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 10px; margin-top: 14px; }
+      .choices button { min-height: 56px; padding: 10px 14px; text-align: left; white-space: normal; }
+      .choices kbd { margin-right: 8px; color: var(--accent-neon); font-family: var(--font-mono); }
+      [hidden] { display: none !important; }
+    </style>
+  </head>
+  <body>
+    <main class="page">
+      <header class="page-head">
+        <h1>🛡 K-OS Défense</h1>
+        <p>Les pannes achetées arrivent ici. Répare-les, et ton stream le montre. Garde cette page ouverte pendant le live, sur ton deuxième écran si tu en as un.</p>
+      </header>
+      <div class="top">
+        <span class="pill" id="p-link">connexion…</span>
+        <span class="pill" id="p-count">aucune panne</span>
+        <button class="btn btn-sm" id="stop">Tout arrêter</button>
+      </div>
+      <p class="feedback" id="fb" role="status"></p>
+      <div class="calm" id="calm"><div><b>Système stable</b><p>Rien à réparer. Une panne non réparée disparaît seule au bout d'une minute.</p></div></div>
+      <div class="wins" id="wins"></div>
+    </main>
+    <script type="module" src="/src/pages/defense.ts"></script>
+  </body>
+</html>

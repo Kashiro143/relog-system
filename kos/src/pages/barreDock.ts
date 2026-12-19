@@ -12,6 +12,8 @@ import { mountBarre } from "../barre/barreDisplay";
 import { fireBarreEvent, saveBarre, saveProgram, watchBarre } from "../barre/data";
 import { firebaseFaultStore } from "../barre/faultStore";
 import { defensePresent, isLive, planFaults } from "../barre/faults";
+import { startHeartbeat } from "../barre/heartbeat";
+import { IntrusionDriver } from "../barre/intrusion";
 import { serverNow } from "../relog/serverTime";
 import { readCategory } from "../barre/twitchCategory";
 import { BugRedeemer } from "../barre/redeem";
@@ -34,13 +36,27 @@ let state: BarreState = DEFAULT_BARRE;
 let loaded = false;
 // Numéro du dernier événement envoyé : deux envois rapprochés ne partagent pas le même numéro.
 let lastSeq = 0;
+const nextSeq = () => (lastSeq = Math.max(lastSeq, state.event?.seq ?? 0) + 1);
 /** `faults` : le bug a créé des pannes, qui s'affichent par l'état au lieu de se refermer seules. */
 const fire = (kind: "test" | "bug", text: string, user?: string): { faults: boolean; sent: Promise<void> } => {
-  lastSeq = Math.max(lastSeq, state.event?.seq ?? 0) + 1;
-  const faults = planFaults(text, user ?? "Agent_Test", lastSeq, state, serverNow());
-  return { faults: Object.keys(faults).length > 0, sent: fireBarreEvent(me, lastSeq - 1, kind, text, user, faults) };
+  const seq = nextSeq();
+  const faults = planFaults(text, user ?? "Agent_Test", seq, state, serverNow());
+  return { faults: Object.keys(faults).length > 0, sent: fireBarreEvent(me, seq - 1, kind, text, user, faults) };
 };
 const faultStore = firebaseFaultStore(me);
+
+/** Ce dock a le verrou : il écoute le chat et les achats. */
+let worker = false;
+let chatOn = false;
+const driver = new IntrusionDriver({
+  world: () => state,
+  now: serverNow,
+  nextSeq,
+  // Un dock sans le verrou n'a pas de chat : celui qui pilote s'en occupe.
+  chatReady: () => !worker || chatOn,
+  write: (p) => saveBarre(me, p),
+});
+const channelName = async () => (await get(ref(db, `registry/users/${me}/twitch`))).val();
 
 function feedback(el: HTMLElement, kind: "ok" | "err" | "", text: string) {
   el.className = `feedback ${kind}`.trim();
@@ -135,7 +151,7 @@ function renderBugs() {
   $("bugs").innerHTML = BUGS.map((b) => {
     const has = !!state.rewards[b.id];
     return `<div class="bug"><div><b>${esc(b.title)} · ${b.cost} points</b><small>${esc(b.prompt)}</small></div>
-      <button class="btn btn-sm" data-test-bug="${b.id}">Tester</button>
+      <button class="btn btn-sm" data-test-bug="${b.id}">${b.id === "intrusion" ? "Tester l'intrusion" : "Tester"}</button>
       ${has ? `<span class="pill ok">Créée ✓</span>` : `<button class="btn btn-sm" data-create="${b.id}">Créer la récompense</button>`}</div>`;
   }).join("");
 }
@@ -144,6 +160,7 @@ $("bugs").addEventListener("click", async (ev) => {
   const b = (ev.target as HTMLElement).closest("button");
   if (!b) return;
   const fb = $("bug-fb");
+  if (b.dataset.testBug === "intrusion") return testIntrusion();
   if (b.dataset.testBug) return test("bug", b.dataset.testBug);
   const bug = BUGS.find((x) => x.id === b.dataset.create);
   if (!bug) return;
@@ -180,6 +197,23 @@ async function test(kind: "test" | "bug", what: string) {
   }
 }
 
+/** Simule un acheteur. Le login est celui de la chaîne : les commandes de Kashiro comptent comme celles du pirate. */
+async function testIntrusion() {
+  const fb = $("bug-fb");
+  try {
+    const channel = await channelName();
+    if (typeof channel !== "string" || !channel) return feedback(fb, "err", "Aucune chaîne Twitch sur ta fiche : tes commandes n'arriveraient pas.");
+    const res = await driver.start("Agent_Test", channel);
+    if (res === "started") {
+      preview.notify(bugNotif("intrusion", "Agent_Test"));
+      feedback(fb, "ok", "Intrusion lancée : écris !pub, !popups, !scan… dans ton chat pendant 90 s.");
+    } else if (res === "busy") feedback(fb, "err", "Une intrusion est déjà en cours.");
+    else feedback(fb, "err", defensePresent(state.defenseSeen, serverNow()) ? "Le chat n'est pas connecté." : "Ouvre d'abord K-OS Défense : sans elle, l'achat serait remboursé.");
+  } catch (e) {
+    feedback(fb, "err", `Intrusion non lancée : ${(e as Error).message}`);
+  }
+}
+
 $("intensity").addEventListener("click", (ev) => {
   const v = (ev.target as HTMLElement).closest("button")?.dataset.v;
   if (v) saveBarre(me, { intensity: v }).catch((e) => feedback($("bug-fb"), "err", `Enregistrement impossible : ${(e as Error).message}`));
@@ -202,7 +236,7 @@ const renderDefense = () => {
   pill("p-defense", on ? "ok" : "", `Défense : ${on ? "connectée" : "absente"}`);
 };
 setInterval(renderDefense, 5000);
-$("stop-all").addEventListener("click", () => faultStore.stopAll().then(() => feedback($("bug-fb"), "ok", "Toutes les pannes sont arrêtées."), (e) => feedback($("bug-fb"), "err", `Arrêt impossible : ${(e as Error).message}`)));
+$("stop-all").addEventListener("click", () => faultStore.stopAll().then(() => feedback($("bug-fb"), "ok", "Pannes et intrusion arrêtées."), (e) => feedback($("bug-fb"), "err", `Arrêt impossible : ${(e as Error).message}`)));
 
 /** Retire les pannes trop vieilles (la source et Défense les cachent déjà de leur côté). */
 function cleanFaults() {
@@ -248,10 +282,15 @@ function describe(c: Command): string {
 }
 
 async function startChat() {
-  const channel = (await get(ref(db, `registry/users/${me}/twitch`))).val();
+  const channel = await channelName();
   if (typeof channel !== "string" || !channel) return pill("p-chat", "bad", "chat : aucune chaîne Twitch sur ta fiche");
   connectChat(channel, {
     onMessage: (m) => {
+      // D'abord le pirate : pendant une intrusion, l'acheteur n'a besoin d'aucun badge.
+      driver.command(m.login, m.text).then(
+        (res) => res !== "ignored" && log(`${m.user} : ${m.text.slice(0, 40)}${res === "full" ? " (système saturé)" : ""}`),
+        (e) => log(`${m.user} : commande non lancée (${(e as Error).message})`),
+      );
       if (!m.broadcaster && !m.moderator) return;
       const c = parseCommand(m.text);
       if (!c || !loaded) return;
@@ -260,7 +299,10 @@ async function startChat() {
       if (p === before) return log(`${m.user} : ${describe(c)} (rien à changer)`);
       writeProgram(p).then(() => log(`${m.user} : ${describe(c)}`));
     },
-    onStatus: (s) => pill("p-chat", s === "connected" ? "ok" : s === "closed" ? "bad" : "", `chat : ${s === "connected" ? "connecté" : s === "closed" ? "coupé" : "connexion…"}`),
+    onStatus: (s) => {
+      chatOn = s === "connected";
+      pill("p-chat", chatOn ? "ok" : s === "closed" ? "bad" : "", `chat : ${chatOn ? "connecté" : s === "closed" ? "coupé" : "connexion…"}`);
+    },
   });
 }
 
@@ -283,8 +325,32 @@ const ES: Record<EventSubStatus, ["ok" | "bad" | "", string]> = {
   error: ["bad", "achats : Twitch refuse"],
 };
 
+// Le travail de fond bat chaque seconde depuis un Web Worker : un dock caché
+// derrière le jeu garde son rythme (résultat de l'intrusion, achats en attente).
+let waiters: { at: number; resolve: () => void }[] = [];
+function beat() {
+  const now = serverNow();
+  const due = waiters.filter((w) => w.at <= now);
+  waiters = waiters.filter((w) => w.at > now);
+  due.forEach((w) => w.resolve());
+  if (!loaded) return;
+  cleanFaults();
+  const before = state.intrusion;
+  driver.tick().then(
+    (res) => {
+      if (res === "ended") log(state.intrusion?.result === "pirate" ? `Intrusion : ${state.intrusion.user} a gagné` : "Intrusion : Kashiro a gagné");
+      else if (res === "cleared" && !before?.result) log("Intrusion arrêtée sans gagnant");
+      if (!state.intrusion) void redeemer.release();
+    },
+    (e) => console.warn("intrusion", e),
+  );
+}
+
 const redeemer = new BugRedeemer({
   fire: (bug, user) => fire("bug", bug, user).sent,
+  start: (user, login) => driver.start(user, login),
+  busy: () => !!state.intrusion,
+  wait: (ms) => new Promise((resolve) => waiters.push({ at: serverNow() + ms, resolve })),
   resolve: resolveRedemption,
   log,
 });
@@ -295,14 +361,14 @@ function startRedemptions() {
 }
 
 function startWorker() {
+  worker = true;
   pill("p-worker", "ok", "ce dock pilote la barre");
   startChat().catch(() => pill("p-chat", "bad", "chat : fiche illisible"));
   pollCategory();
   setInterval(pollCategory, 30_000);
   onTwitchChange(() => pollCategory());
   startRedemptions();
-  cleanFaults();
-  setInterval(cleanFaults, 5000);
+  startHeartbeat(beat, 1000);
 }
 
 const locks = (navigator as Navigator & { locks?: LockManager }).locks;

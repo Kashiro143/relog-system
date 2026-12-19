@@ -8,6 +8,7 @@ import {
   PHRASES,
   Phrases,
   bugNotif,
+  infoNotif,
   LurkTracker,
   NotifQueue,
   applyCommand,
@@ -168,13 +169,22 @@ test("textes façon système : premier texte de chaque liste", () => {
 });
 
 test("BUGS : prix, notification et limites de récompense", () => {
-  assert.deepEqual(Object.fromEntries(BUGS.map((b) => [b.id, b.cost])), { fakead: 500, popups: 1000, crash: 750, projectile: 300, ecranbleu: 750, scan: 500, captcha: 1000 });
+  assert.deepEqual(Object.fromEntries(BUGS.map((b) => [b.id, b.cost])), { fakead: 500, popups: 1000, crash: 750, projectile: 300, ecranbleu: 750, scan: 500, captcha: 1000, intrusion: 5000 });
   for (const b of BUGS) {
     assert.ok(isBug(b.id));
     assert.ok([...b.title].length <= 45 && [...b.prompt].length <= 200);
     assert.match(bugNotif(b.id, "Bob").who, /Bob/);
   }
   assert.equal(new Set(BUGS.map((b) => b.title)).size, BUGS.length);
+});
+
+test("normalizeBarre : intrusion et événements de l'intrusion", () => {
+  assert.equal(normalizeBarre({ intrusion: { user: "Bob", login: "bob", until: 5 } }).intrusion?.user, "Bob");
+  assert.equal("intrusion" in normalizeBarre({ intrusion: { attacks: {} } }), false);
+  for (const kind of ["hack", "info"]) assert.equal(normalizeBarre({ event: { seq: 1, kind, text: "popups", at: 1 } }).event?.kind, kind);
+  assert.equal(normalizeBarre({ event: { seq: 1, kind: "virus", text: "popups", at: 1 } }).event, undefined);
+  assert.deepEqual([infoNotif("injoignable", "Bob").title, infoNotif("occupee", "Bob").title], ["CIBLE INJOIGNABLE", "CIBLE OCCUPÉE"]);
+  assert.match(infoNotif("injoignable", "Bob").who, /Bob/);
 });
 
 test("normalizeBarre : garde les récompenses des nouveaux bugs", () => {

@@ -6,7 +6,8 @@ import { FlashGuard, isLurkCommand } from "../desk/alerts";
 import { BUG_STYLE, createBugEffects } from "./bugEffects";
 import { watchBarre } from "./data";
 import { FAULT_STYLE, createFaultDisplay } from "./faultDisplay";
-import { hasFaultsOf } from "./faults";
+import { attackOf, hasFaultsOf } from "./faults";
+import { INTRUSION_STYLE, createIntrusionDisplay } from "./intrusionDisplay";
 import {
   BitsLimiter,
   DEFAULT_BARRE,
@@ -15,7 +16,9 @@ import {
   NotifQueue,
   bugNotif,
   isBug,
+  infoNotif,
   isFresh,
+  isInfo,
   lurkNotif,
   notifFromEvent,
   notifFromMessage,
@@ -93,7 +96,7 @@ function injectStyleOnce() {
   if (document.getElementById("kb-style")) return;
   const s = document.createElement("style");
   s.id = "kb-style";
-  s.textContent = STYLE + BUG_STYLE + FAULT_STYLE;
+  s.textContent = STYLE + BUG_STYLE + FAULT_STYLE + INTRUSION_STYLE;
   document.head.appendChild(s);
 }
 
@@ -103,8 +106,8 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export interface BarreSources {
   /** Une notification à afficher (déjà filtrée : lurk une fois, bits limités). */
   onNotif(n: Notif): void;
-  /** Un bug payé (ou testé) à jouer, sauf s'il a créé des pannes : elles sont dans l'état. */
-  onBug?(id: BugId, user: string): void;
+  /** Un bug payé (ou testé) à jouer, sauf s'il a créé des pannes : elles sont dans l'état. `quiet` : sans notification (intrusion). */
+  onBug?(id: BugId, user: string, quiet?: boolean): void;
   /** Nouvel état de la barre (programme, intensité). */
   onState?(s: BarreState): void;
   onStatus?(s: "connecting" | "connected" | "closed" | "nochannel"): void;
@@ -137,6 +140,10 @@ export function listenBarreSources(actorId: string, h: BarreSources): () => void
     if (e.kind === "bug" && isBug(e.text)) {
       h.onNotif(bugNotif(e.text, e.user ?? "Agent"));
       if (!faults) h.onBug?.(e.text, e.user ?? "Agent");
+    } else if (e.kind === "hack" && isBug(e.text)) {
+      if (!faults) h.onBug?.(e.text, e.user ?? "Agent", true);
+    } else if (e.kind === "info" && isInfo(e.text)) {
+      h.onNotif(infoNotif(e.text, e.user ?? "Agent"));
     } else if (e.kind === "test") {
       if (isBug(e.text)) {
         h.onNotif(bugNotif(e.text, "Agent_Test"));
@@ -175,7 +182,7 @@ export function listenBarreSources(actorId: string, h: BarreSources): () => void
 export interface BarreDisplay {
   apply(s: BarreState): void;
   notify(n: Notif): void;
-  bug(id: BugId, user: string): void;
+  bug(id: BugId, user: string, quiet?: boolean): void;
 }
 
 const POWER = `<svg viewBox="0 0 24 24"><path d="M12 3v8"/><path d="M6.4 6.6a8 8 0 1 0 11.2 0"/></svg>`;
@@ -200,6 +207,7 @@ export function mountBarre(root: HTMLElement, actorId: string, opts: { live?: bo
   let tabsKey = "";
   const reduced = () => state.intensity === "reduced";
   const faultsUi = createFaultDisplay({ root, bar, reduced });
+  const intrusionUi = createIntrusionDisplay({ root });
 
   // ---------- Programme ----------
   const renderTabs = (names: string[], animate = true) => {
@@ -226,7 +234,8 @@ export function mountBarre(root: HTMLElement, actorId: string, opts: { live?: bo
     const names = JSON.stringify(programNames());
     if (names !== tabsKey) renderTabs(programNames());
     tabsKey = names;
-    faultsUi.sync(s.faults);
+    faultsUi.sync(s.faults, new Set((s.intrusion?.attacks ?? []).map((a) => attackOf(a.seq))));
+    intrusionUi.sync(s);
   };
 
   // ---------- Notifications (une à la fois) ----------
@@ -324,24 +333,29 @@ export function mountBarre(root: HTMLElement, actorId: string, opts: { live?: bo
   // ---------- Bugs payés ----------
   const fx = createBugEffects({ root, bar, reduced, hardCut: () => !reduced() && guard.take() });
 
+  /** Plantages en cours : s'ils se chevauchent, la barre ne revient qu'à la fin du dernier. */
+  let crashes = 0;
   const crash = async () => {
+    crashes++;
     const names = programNames();
     if (!reduced()) bar.classList.add("glitch");
     for (let i = 0; i < 6 && names.length > 1; i++) {
       renderTabs([...names].sort(() => Math.random() - 0.5), false);
       await wait(260);
     }
-    bar.classList.remove("glitch");
+    if (crashes === 1) bar.classList.remove("glitch");
     reboot.classList.add("on");
     await wait(1600);
+    if (--crashes) return;
+    bar.classList.remove("glitch");
     reboot.classList.remove("on");
     renderTabs(programNames());
   };
 
-  const bug = async (id: BugId, user: string) => {
+  const bug = async (id: BugId, user: string, quiet = false) => {
     // Le bug commence par une notification normale dans le coin, puis dérape.
     if (id === "projectile") fx.preload();
-    await wait(1100);
+    if (!quiet) await wait(1100);
     flashVeil();
     if (id === "fakead") fx.fakeAd();
     else if (id === "popups") faultsUi.localPopups(user);

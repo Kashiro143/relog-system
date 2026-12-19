@@ -5,16 +5,30 @@ import type { Redemption } from "../twitch/eventsubModel.ts";
 // arrivés avant que le dock ait lu ses récompenses attendent au lieu d'être perdus.
 // Remboursement seulement si le bug n'a pas pu partir : si c'est la validation qui
 // échoue (un autre dock l'a déjà faite), le viewer a bien eu son bug.
+// Pendant une intrusion, les bugs des autres attendent le résultat, puis partent
+// un par un. Un achat n'est validé qu'à son lancement.
+
+export const RELEASE_GAP_MS = 6_000;
+const MAX_WAITING = 50;
 
 export interface RedeemDeps {
   fire(bug: BugId, user: string): Promise<void>;
+  /** Lance une intrusion, ou dit pourquoi elle ne peut pas partir. */
+  start(user: string, login: string): Promise<"started" | "absent" | "busy">;
+  /** Une intrusion est en cours (ou son résultat est affiché). */
+  busy(): boolean;
   resolve(rewardId: string, redemptionId: string, status: "FULFILLED" | "CANCELED"): Promise<void>;
+  wait(ms: number): Promise<void>;
   log(text: string): void;
 }
+
+type Bug = (typeof BUGS)[number];
 
 export class BugRedeemer {
   private rewards: Partial<Record<BugId, string>> | null = null;
   private waiting: Redemption[] = [];
+  private queue: { r: Redemption; bug: Bug }[] = [];
+  private releasing = false;
   private deps: RedeemDeps;
   constructor(deps: RedeemDeps) {
     this.deps = deps;
@@ -29,19 +43,61 @@ export class BugRedeemer {
 
   async handle(r: Redemption) {
     if (!this.rewards) {
-      if (this.waiting.length < 50) this.waiting.push(r);
+      if (this.waiting.length < MAX_WAITING) this.waiting.push(r);
       return;
     }
     const bug = BUGS.find((b) => this.rewards![b.id] === r.rewardId);
     if (!bug) return;
+    if (bug.id === "intrusion") return this.intrusion(r);
+    if (!this.deps.busy() && !this.releasing) return this.launch(r, bug);
+    if (this.queue.length >= MAX_WAITING) return this.deps.log(`${r.user} : « ${bug.title} », file pleine. Valide ou rembourse à la main sur Twitch.`);
+    this.queue.push({ r, bug });
+    this.deps.log(`${r.user} : « ${bug.title} » attend la fin de l'intrusion`);
+  }
+
+  /** L'intrusion est finie : lance les achats en attente. Sans effet s'il n'y en a pas. */
+  async release() {
+    if (this.releasing) return;
+    this.releasing = true;
+    try {
+      while (this.queue.length && !this.deps.busy()) {
+        const { r, bug } = this.queue.shift()!;
+        await this.launch(r, bug);
+        await this.deps.wait(RELEASE_GAP_MS);
+      }
+    } finally {
+      this.releasing = false;
+    }
+  }
+
+  private async launch(r: Redemption, bug: Bug) {
     try {
       await this.deps.fire(bug.id, r.user);
     } catch (e) {
-      this.deps.log(`${r.user} : « ${bug.title} » n'a pas pu partir (${(e as Error).message}), remboursement…`);
-      await this.deps.resolve(r.rewardId, r.id, "CANCELED").catch(() => this.deps.log(`Rembourse ${r.user} à la main sur Twitch.`));
-      return;
+      return this.refund(r, `« ${bug.title} » n'a pas pu partir (${(e as Error).message})`);
     }
     this.deps.log(`${r.user} a acheté « ${bug.title} »`);
     await this.deps.resolve(r.rewardId, r.id, "FULFILLED").catch(() => {});
+  }
+
+  private async intrusion(r: Redemption) {
+    let why: string;
+    try {
+      const res = await this.deps.start(r.user, r.login);
+      if (res === "started") {
+        this.deps.log(`${r.user} lance une intrusion`);
+        await this.deps.resolve(r.rewardId, r.id, "FULFILLED").catch(() => {});
+        return;
+      }
+      why = res === "busy" ? "une intrusion est déjà en cours" : "K-OS Défense est absente ou le chat est coupé";
+    } catch (e) {
+      why = `l'intrusion n'a pas pu partir (${(e as Error).message})`;
+    }
+    await this.refund(r, why);
+  }
+
+  private async refund(r: Redemption, why: string) {
+    this.deps.log(`${r.user} : ${why}, remboursement…`);
+    await this.deps.resolve(r.rewardId, r.id, "CANCELED").catch(() => this.deps.log(`Rembourse ${r.user} à la main sur Twitch.`));
   }
 }

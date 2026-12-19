@@ -12,6 +12,15 @@
       .pill.ok { color: var(--status-online); border-color: var(--status-online); }
       .pill.bad { color: var(--status-offline, #ff6b6b); border-color: currentColor; }
       #stop { margin-left: auto; }
+      .intrusion { --fc: var(--status-online); display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px 20px; align-items: center; margin-bottom: 16px; padding: 14px 16px; border: 2px solid #ff4757; background: var(--panel-bg); }
+      .intrusion b { font-size: 20px; overflow-wrap: anywhere; }
+      .intrusion time { font: 700 24px var(--font-mono); font-variant-numeric: tabular-nums; }
+      .intrusion .gauge { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; color: var(--fc); font-weight: 700; font-variant-numeric: tabular-nums; }
+      .intrusion .gauge div { flex: 1; height: 14px; border: 1px solid var(--fc); background: #000; }
+      .intrusion .gauge i { display: block; height: 100%; background: var(--fc); transform-origin: 0 50%; }
+      .intrusion.mid { --fc: #ffb81c; }
+      .intrusion.low { --fc: #ff6b78; }
+      .intrusion.won { border-color: var(--status-online); }
       .calm { display: grid; place-items: center; gap: 6px; min-height: 260px; padding: 24px; text-align: center; border: 1px dashed var(--border-strong); color: var(--text-dim); }
       .calm b { color: var(--status-online); font-size: 26px; }
       .calm p { margin: 0; max-width: 52ch; line-height: 1.5; }
@@ -48,6 +57,11 @@
         <button class="btn btn-sm" id="stop">Tout arrêter</button>
       </div>
       <p class="feedback" id="fb" role="status"></p>
+      <section class="intrusion" id="intrusion" hidden>
+        <b id="i-who"></b>
+        <time id="i-time"></time>
+        <div class="gauge" id="i-gauge">FLUX <div><i id="i-fill"></i></div> <span id="i-flux"></span></div>
+      </section>
       <div class="calm" id="calm"><div><b>Système stable</b><p>Rien à réparer. Une panne non réparée disparaît seule au bout d'une minute.</p></div></div>
       <div class="wins" id="wins"></div>
     </main>

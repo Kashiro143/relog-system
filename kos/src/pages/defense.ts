@@ -4,6 +4,7 @@ import { blockPage, requireMember } from "../auth";
 import { demoFaultStore, firebaseFaultStore, type FaultStore } from "../barre/faultStore";
 import { BEAT_MS, FAULT_MS, isLive, popupLineOf, questionOf, type Fault } from "../barre/faults";
 import { startHeartbeat } from "../barre/heartbeat";
+import { GRACE_MS, flux, phase, type World } from "../barre/intrusion";
 import { db } from "../firebase";
 import { serverNow } from "../relog/serverTime";
 
@@ -43,7 +44,7 @@ interface Win {
   busy: boolean;
 }
 const wins = new Map<string, Win>();
-let faults: Fault[] = [];
+let world: World = { faults: [], defenseSeen: 0 };
 const keyOf = (f: Fault) => `${f.id}:${f.attack}`;
 
 function el(cls: string, text = "", tag = "div"): HTMLElement {
@@ -102,9 +103,27 @@ function build(f: Fault): Win {
   return w;
 }
 
+/** En-tête de l'intrusion ; true si elle est affichée. */
+function renderIntrusion(now: number): boolean {
+  const i = world.intrusion;
+  const ph = phase(i, now);
+  const box = $("intrusion");
+  box.hidden = ph === "none";
+  if (!i || ph === "none") return false;
+  const f = flux(world, now);
+  box.className = `intrusion ${ph === "result" ? (i.result === "kashiro" ? "won" : "") : f <= 40 ? "low" : f === 60 ? "mid" : ""}`.trim();
+  const playing = ph !== "result";
+  $("i-who").textContent = playing ? `${ph === "repair" ? "Répare tout : " : "Intrusion : "}${i.user}.exe` : i.result === "kashiro" ? "FLUX RÉTABLI. Tu as gagné." : `${i.user}.exe a pris le contrôle`;
+  $("i-time").textContent = playing ? `${Math.max(0, Math.ceil(((ph === "open" ? i.until : i.until + GRACE_MS) - now) / 1000))} s` : "";
+  $("i-gauge").hidden = !playing;
+  $("i-fill").style.transform = `scaleX(${f / 100})`;
+  $("i-flux").textContent = `${f} %`;
+  return true;
+}
+
 function render() {
   const now = serverNow();
-  const live = faults.filter((f) => isLive(f, now));
+  const live = world.faults.filter((f) => isLive(f, now));
   const keys = new Set(live.map(keyOf));
   for (const [k, w] of wins)
     if (!keys.has(k)) {
@@ -123,12 +142,13 @@ function render() {
     } else w.f = f;
     w.el.querySelector("time")!.textContent = `${Math.min(FAULT_MS / 1000, Math.ceil((f.at + FAULT_MS - now) / 1000))} s`;
   }
-  $("calm").hidden = live.length > 0;
+  const intrusion = renderIntrusion(now);
+  $("calm").hidden = live.length > 0 || intrusion;
   pill("p-count", live.length ? "bad" : "", live.length ? `${live.length} panne${live.length > 1 ? "s" : ""}` : "aucune panne");
 }
 
 store.watch((s) => {
-  faults = s.faults;
+  world = s;
   render();
 });
 setInterval(render, 1000);

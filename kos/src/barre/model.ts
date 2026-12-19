@@ -3,6 +3,7 @@
 
 import type { ChatEvent, ChatMessage } from "../twitch/chat";
 import { normalizeFaults, type Fault } from "./faults.ts";
+import { normalizeIntrusion, type Intrusion } from "./intrusion.ts";
 
 export type NotifKind = "sub" | "gift" | "bits" | "lurk" | "raid" | "bug";
 
@@ -26,12 +27,13 @@ export interface ProgramItem {
   name: string;
 }
 
-export type BugId = "fakead" | "popups" | "crash" | "projectile" | "ecranbleu" | "scan" | "captcha";
+export type BugId = "fakead" | "popups" | "crash" | "projectile" | "ecranbleu" | "scan" | "captcha" | "intrusion";
 
 export interface BarreEvent {
   seq: number;
-  kind: "bug" | "test";
-  /** bug : id du bug ; test : type de notification. */
+  /** hack : bug lancé par le pirate, sans notification ; info : message système. */
+  kind: "bug" | "test" | "hack" | "info";
+  /** bug, hack : id du bug ; test : type de notification ; info : « injoignable » ou « occupee ». */
   text: string;
   user?: string;
   at: number;
@@ -48,6 +50,7 @@ export interface BarreState {
   faults: Fault[];
   /** Dernier signal de K-OS Défense (0 = jamais). */
   defenseSeen: number;
+  intrusion?: Intrusion;
 }
 
 export type Program = Pick<BarreState, "current" | "next">;
@@ -78,6 +81,7 @@ export const BUGS: { id: BugId; title: string; prompt: string; cost: number }[] 
   { id: "ecranbleu", title: "Écran bleu du K-OS", prompt: "Le K-OS plante en grand pendant quelques secondes.", cost: 750 },
   { id: "scan", title: "Scan antivirus", prompt: "Le K-OS lance une analyse et trouve le coupable.", cost: 500 },
   { id: "captcha", title: "Captcha", prompt: "Kashiro doit prouver ne pas être un virus.", cost: 1000 },
+  { id: "intrusion", title: "Intrusion", prompt: "Pendant 90 s, lance tous les bugs depuis le chat : !pub !popups !plantage !projectile !ecranbleu !scan !captcha", cost: 5000 },
 ];
 
 export const isBug = (v: unknown): v is BugId => BUGS.some((b) => b.id === v);
@@ -119,8 +123,10 @@ export function normalizeBarre(raw: unknown): BarreState {
     faults: normalizeFaults(r.faults),
     defenseSeen: typeof r.defense?.seen === "number" ? r.defense.seen : 0,
   };
-  if (ev && typeof ev.seq === "number" && (ev.kind === "bug" || ev.kind === "test") && typeof ev.text === "string")
+  if (ev && typeof ev.seq === "number" && ["bug", "test", "hack", "info"].includes(ev.kind) && typeof ev.text === "string")
     out.event = { seq: ev.seq, kind: ev.kind, text: ev.text, user: typeof ev.user === "string" ? ev.user : undefined, at: Number(ev.at) || 0 };
+  const intrusion = normalizeIntrusion(r.intrusion);
+  if (intrusion) out.intrusion = intrusion;
   return out;
 }
 
@@ -298,6 +304,13 @@ export const PHRASES = {
     P("CONTRÔLE D'IDENTITÉ", "{u}.exe", "demande une preuve"),
     P("ACCÈS SUSPENDU", "{u}", "a verrouillé la session"),
   ],
+  intrusion: [
+    P("INTRUSION DÉTECTÉE", "{u}.exe", "a franchi le pare-feu"),
+    P("BRÈCHE OUVERTE", "{u}.exe", "entre dans le système"),
+    P("PRISE DE CONTRÔLE", "{u}.exe", "demande les clés du noyau"),
+  ],
+  injoignable: [P("CIBLE INJOIGNABLE", "{u}.exe", "crédits rendus")],
+  occupee: [P("CIBLE OCCUPÉE", "{u}.exe", "crédits rendus")],
 } satisfies Record<string, Phrase[]>;
 export type PhraseKey = keyof typeof PHRASES;
 
@@ -368,6 +381,12 @@ export const lurkNotif = (user: string, p: Phrases = phrases) => mk("lurk", "lur
 export function bugNotif(bug: BugId, user: string, p: Phrases = phrases): Notif {
   return mk("bug", bug, p, { user, level: 2, popup: true });
 }
+
+/** Message système : une intrusion n'a pas pu partir. */
+export function infoNotif(text: "injoignable" | "occupee", user: string, p: Phrases = phrases): Notif {
+  return mk("bug", text, p, { user, level: 1, popup: true });
+}
+export const isInfo = (v: unknown): v is "injoignable" | "occupee" => v === "injoignable" || v === "occupee";
 
 /** Notification de démonstration pour le bouton « Tester » du dock. */
 export function testNotif(kind: string): Notif {

@@ -41,17 +41,25 @@ const popupSpot = (slot: number) => {
   const cell = (slot * 7) % 20;
   return { x: 40 + (cell % 4) * 430 + ((slot * 37) % 70), y: 40 + Math.floor(cell / 4) * 175 + ((slot * 23) % 50) };
 };
+/** Pendant une intrusion, la grille laisse le haut de l'écran au bandeau. */
+const hackSpot = (slot: number) => {
+  const cell = (slot * 7) % 20;
+  return { x: popupSpot(slot).x, y: 150 + Math.floor(cell / 4) * 150 + ((slot * 23) % 50) };
+};
 const captchaSpot = (slot: number) => ({ x: 560 + (slot % 5) * 36, y: 220 + (slot % 5) * 36 });
 
 interface Shown {
   f: Fault;
   rank: number;
+  /** Attaque d'une intrusion : pas de notification à attendre. */
+  quiet: boolean;
   win: HTMLElement | null;
 }
 
 export function createFaultDisplay({ root, bar, reduced }: { root: HTMLElement; bar: HTMLElement; reduced(): boolean }) {
   let shown: Shown[] = [];
   let last: Fault[] = [];
+  let quiet = new Set<string>();
   let timer = 0;
 
   const open = (win: HTMLElement, { x, y }: { x: number; y: number }) => {
@@ -102,7 +110,7 @@ export function createFaultDisplay({ root, bar, reduced }: { root: HTMLElement; 
   const make = (s: Shown) => {
     const slot = Number(s.f.id.slice(1));
     if (s.f.kind === "captcha") open((s.win = captchaWin(s.f.user, s.f.n)), captchaSpot(slot));
-    else open((s.win = popupWin(s.rank === 0 ? s.f.user : "K-OS", s.f.n)), popupSpot(slot));
+    else open((s.win = popupWin(s.rank === 0 ? s.f.user : "K-OS", s.f.n)), (s.quiet ? hackSpot : popupSpot)(slot));
   };
   const repaired = async (s: Shown) => {
     if (!s.win) return;
@@ -141,11 +149,11 @@ export function createFaultDisplay({ root, bar, reduced }: { root: HTMLElement; 
     }
     shown = shown.filter((s) => !gone.has(s));
     for (const s of shown) s.f = last.find((f) => f.id === s.f.id && f.attack === s.f.attack) ?? s.f;
-    for (const f of d.added) shown.push({ f, rank: last.filter((o) => o.attack === f.attack && o.id < f.id).length, win: null });
+    for (const f of d.added) shown.push({ f, rank: last.filter((o) => o.attack === f.attack && o.id < f.id).length, quiet: quiet.has(f.attack), win: null });
     let next = 1000;
     for (const s of shown) {
       if (s.win) continue;
-      const left = s.f.at + LEAD_MS + s.rank * STEP_MS - now;
+      const left = s.f.at + (s.quiet ? 0 : LEAD_MS) + s.rank * STEP_MS - now;
       if (left <= 0) make(s);
       else next = Math.min(next, left);
     }
@@ -153,9 +161,10 @@ export function createFaultDisplay({ root, bar, reduced }: { root: HTMLElement; 
   };
 
   return {
-    /** Nouvel état reçu : affiche, répare ou retire ce qui a changé. */
-    sync(faults: Fault[]) {
+    /** Nouvel état reçu : affiche, répare ou retire ce qui a changé. `hacks` : attaques de l'intrusion. */
+    sync(faults: Fault[], hacks: Set<string>) {
       last = faults;
+      quiet = hacks;
       if (shown.length || faults.some((f) => isLive(f, serverNow()))) tick();
     },
     /** Pluie de pop-ups sans K-OS Défense : se referme seule. */

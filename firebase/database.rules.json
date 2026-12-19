@@ -1123,12 +1123,13 @@
             "ecranbleu": { ".validate": "newData.isString() && newData.val().length <= 64" },
             "scan": { ".validate": "newData.isString() && newData.val().length <= 64" },
             "captcha": { ".validate": "newData.isString() && newData.val().length <= 64" },
+            "intrusion": { ".validate": "newData.isString() && newData.val().length <= 64" },
             "$other": { ".validate": false }
           },
           "event": {
             ".validate": "newData.hasChildren(['seq', 'kind', 'text', 'at'])",
             "seq": { ".validate": "newData.isNumber()" },
-            "kind": { ".validate": "newData.val() == 'bug' || newData.val() == 'test'" },
+            "kind": { ".validate": "newData.val() == 'bug' || newData.val() == 'test' || newData.val() == 'hack' || newData.val() == 'info'" },
             "text": { ".validate": "newData.isString() && newData.val().length <= 40" },
             "user": { ".validate": "newData.isString() && newData.val().length <= 40" },
             "at": { ".validate": "newData.isNumber() && newData.val() <= now" },
@@ -1144,6 +1145,25 @@
               "n": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() < 100 && newData.val() % 1 == 0" },
               "$other": { ".validate": false }
             }
+          },
+          "intrusion": {
+            ".validate": "newData.hasChildren(['user', 'login', 'until'])",
+            "user": { ".validate": "newData.isString() && newData.val().length <= 40" },
+            "login": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40" },
+            "until": { ".validate": "newData.isNumber() && newData.val() <= now + 120000" },
+            "fullAt": { ".validate": "newData.isNumber() && newData.val() <= now && newData.parent().child('until').exists()" },
+            "result": { ".validate": "(newData.val() == 'kashiro' || newData.val() == 'pirate') && newData.parent().child('until').exists()" },
+            "endedAt": { ".validate": "newData.isNumber() && newData.val() <= now && newData.parent().child('until').exists()" },
+            "attacks": {
+              "$id": {
+                ".validate": "$id.matches(/^a[0-3]$/) && newData.hasChildren(['bug', 'seq', 'at']) && newData.parent().parent().child('until').exists()",
+                "bug": { ".validate": "newData.isString() && newData.val().matches(/^(fakead|popups|crash|projectile|ecranbleu|scan|captcha)$/)" },
+                "seq": { ".validate": "newData.isNumber()" },
+                "at": { ".validate": "newData.isNumber() && newData.val() <= now" },
+                "$other": { ".validate": false }
+              }
+            },
+            "$other": { ".validate": false }
           },
           "defense": {
             "seen": { ".validate": "newData.isNumber() && newData.val() <= now" },

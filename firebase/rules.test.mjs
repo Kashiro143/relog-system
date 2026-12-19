@@ -602,6 +602,40 @@ describe("Barre K-OS", () => {
     await assertSucceeds(db.ref("relog/barre/Reindal/defense/seen").set(TS));
     await assertSucceeds(db.ref("relog/barre/Reindal/rewards/captcha").set("abc"));
   });
+  const intrusion = (over = {}) => ({ user: "Bob", login: "bob", until: Date.now() + 90000, ...over });
+  test("intrusion : le membre la mène de bout en bout, sa source la lit", async () => {
+    const db = as("r", REINDAL);
+    const barre = db.ref("relog/barre/Reindal");
+    await assertSucceeds(barre.update({ event: { seq: 1, kind: "bug", text: "intrusion", user: "Bob", at: TS }, intrusion: intrusion() }));
+    for (const [i, bug] of ["popups", "captcha", "scan", "ecranbleu"].entries())
+      await assertSucceeds(barre.update({ event: { seq: 2 + i, kind: "hack", text: bug, user: "Bob", at: TS }, [`intrusion/attacks/a${i}`]: { bug, seq: 2 + i, at: TS }, [`faults/f0${i}`]: fault() }));
+    await assertSucceeds(barre.update({ "intrusion/fullAt": TS }));
+    await assertSucceeds(barre.update({ "intrusion/result": "pirate", "intrusion/endedAt": TS }));
+    await assertSucceeds(anon().ref("relog/barre/Reindal/intrusion").get());
+    await assertSucceeds(barre.update({ intrusion: null, faults: null }));
+    await assertSucceeds(barre.update({ event: { seq: 9, kind: "info", text: "injoignable", user: "Bob", at: TS } }));
+    await assertSucceeds(db.ref("relog/barre/Reindal/rewards/intrusion").set("abc"));
+  });
+  test("intrusion : refuse les inconnus et les valeurs fausses", async () => {
+    const db = as("r", REINDAL);
+    for (const who of [anon(), as("x", STRANGER)]) await assertFails(who.ref("relog/barre/Reindal/intrusion").set(intrusion()));
+    for (const bad of [{ until: Date.now() + 200000 }, { pirate: 1 }, { user: "x".repeat(41) }, { login: "x".repeat(41) }, { login: null }]) await assertFails(db.ref("relog/barre/Reindal/intrusion").set(intrusion(bad)));
+    await assertSucceeds(db.ref("relog/barre/Reindal/intrusion").set(intrusion()));
+    const ok = { bug: "scan", seq: 1, at: TS };
+    await assertFails(db.ref("relog/barre/Reindal/intrusion/attacks/a4").set(ok));
+    for (const bad of [{ bug: "intrusion" }, { bug: "virus" }, { seq: null }, { at: Date.now() + 3600000 }, { pirate: 1 }]) await assertFails(db.ref("relog/barre/Reindal/intrusion/attacks/a0").set({ ...ok, ...bad }));
+    await assertFails(db.ref("relog/barre/Reindal/intrusion/result").set("chat"));
+  });
+  test("intrusion effacée : une commande en retard ne recrée rien", async () => {
+    const db = as("r", REINDAL);
+    const barre = db.ref("relog/barre/Reindal");
+    await assertSucceeds(barre.update({ intrusion: null, faults: null }));
+    await assertFails(barre.update({ "intrusion/attacks/a0": { bug: "captcha", seq: 1, at: TS }, "faults/f00": fault({ kind: "captcha" }) }));
+    await assertFails(barre.update({ "intrusion/fullAt": TS }));
+    await assertFails(barre.update({ "intrusion/result": "kashiro", "intrusion/endedAt": TS }));
+    const snap = await db.ref("relog/barre/Reindal/faults").get();
+    if (snap.exists()) throw new Error("une panne a été créée");
+  });
   test("pannes : refuse les inconnus, les places en trop et les valeurs fausses", async () => {
     const db = as("r", REINDAL);
     for (const who of [anon(), as("x", STRANGER)]) {

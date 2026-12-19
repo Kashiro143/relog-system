@@ -69,10 +69,11 @@ export class ElementRunner {
 
   hide(id: string) {
     this.drop(id);
-    if (!this.live[id]) return;
-    const { [id]: gone, ...rest } = this.live;
+    const name = this.live[id]?.name ?? this.library[id]?.name ?? "Élément";
+    const { [id]: _gone, ...rest } = this.live;
     this.live = rest;
-    this.send(this.deps.unpublish(id), gone.name);
+    // Toujours envoyé : juste après un chargement, la liste à l'écran peut ne pas être encore là.
+    this.send(this.deps.unpublish(id), name);
   }
 
   /** Republie un élément à l'écran après une modification, sans relancer ses repos. */

@@ -184,9 +184,13 @@ export class ProtocolEngine {
     });
     this.elements = new ElementRunner({
       now: serverNow,
+      // Minuteur dans un worker : une fenêtre réduite ne retarde pas les sons.
       later: (fn, ms) => {
-        const t = setTimeout(fn, ms);
-        return () => clearTimeout(t);
+        const stop = workerTicker()(() => {
+          stop();
+          fn();
+        }, Math.max(1, Math.round(ms)));
+        return stop;
       },
       publish: (id, p, ts) => publishElement(actor, id, p, ts),
       reaction: (id, r) => publishReaction(actor, id, r),

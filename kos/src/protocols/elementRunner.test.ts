@@ -217,3 +217,12 @@ test("show : 6 au plus, introuvable, déjà là ; refresh garde la graine et l'h
   s.run.refresh("e0");
   assert.deepEqual(s.published[MAX_ELEMENTS], { id: "e0", ts: 10000, seed: 42 });
 });
+
+test("hide avant que la liste à l'écran soit chargée : retiré quand même", async () => {
+  const s = setup();
+  s.run.show("p");
+  s.run.live = {};
+  s.run.hide("p");
+  await s.advance(0);
+  assert.deepEqual(s.server, {});
+});

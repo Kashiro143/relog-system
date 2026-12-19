@@ -14,6 +14,8 @@ import { serverNow } from "./serverTime";
 
 /** Au-delà, on change d'état même si une image n'est pas arrivée. */
 const MAX_LOAD_MS = 1000;
+/** Au-delà, un état est pris en cours de route (overlay rechargé) : son début n'est pas rejoué. */
+const FRESH_MS = MAX_LOAD_MS + 500;
 
 interface Face {
   root: HTMLElement;
@@ -31,6 +33,8 @@ interface Shown {
   /** Numéro de la préparation : une ancienne qui finit en retard ne compte pas. */
   load: number;
   ready: boolean;
+  /** Depuis quand l'image affichée n'est plus la bonne (0 = à jour). */
+  late: number;
   /** Change quand l'élément est modifié (pas quand il réagit). */
   def: string;
   /** Départ du balancement : gardé d'un état à l'autre. */
@@ -51,9 +55,12 @@ export function mountElementDisplay(root: HTMLElement, actorId: string, opts: El
 
   const face = (box: HTMLElement): Face => {
     const r = document.createElement("div");
-    r.style.cssText = "position:absolute;inset:0;isolation:isolate;visibility:hidden";
+    r.style.cssText = "position:absolute;inset:0;isolation:isolate;visibility:hidden;overflow:visible";
     box.appendChild(r);
-    return { root: r, view: new TimelineView(r, { mediaUrl: media, plan: "all" }), key: "", tl: null };
+    const view = new TimelineView(r, { mediaUrl: media, plan: "all" });
+    // La fumée finit de se dissiper même quand sa vue vient d'être cachée.
+    for (const c of r.querySelectorAll("canvas")) c.style.visibility = "visible";
+    return { root: r, view, key: "", tl: null };
   };
 
   /** Images d'un état chargées et décodées ; une image absente compte comme prête. */
@@ -89,7 +96,6 @@ export function mountElementDisplay(root: HTMLElement, actorId: string, opts: El
       if (s.load === n) s.ready = true;
     };
     void images(tl, s.back.root).then(done, done);
-    setTimeout(done, MAX_LOAD_MS);
   }
 
   function draw(s: Shown, f: Face, t: number, now: number) {
@@ -107,8 +113,13 @@ export function mountElementDisplay(root: HTMLElement, actorId: string, opts: El
     const r = s.el.reaction;
     const key = `${s.def}|${c.state}|${r && r.state === c.state ? `${r.seq}|${r.ts}` : ""}`;
     if (key !== s.front.key) {
+      const at = performance.now();
+      s.late ||= at;
       if (s.loading !== key) prepare(s, key, c.state);
-      if (s.ready) {
+      // Limite comptée depuis le premier retard : des états courts ne la repoussent pas.
+      if (s.ready || at - s.late >= MAX_LOAD_MS) {
+        // État tout juste commencé : on repasse par son début, pour les fumigènes lancés pendant le chargement.
+        if (c.since <= FRESH_MS) for (const t of [1, 0]) draw(s, s.back, t, now);
         draw(s, s.back, c.t, now);
         s.back.root.style.visibility = "visible";
         s.front.root.style.visibility = "hidden";
@@ -117,6 +128,7 @@ export function mountElementDisplay(root: HTMLElement, actorId: string, opts: El
         s.back.key = "";
         s.back.tl = null;
         s.loading = "";
+        s.late = 0;
         return;
       }
       // L'ancien état reste sur sa dernière image en attendant.
@@ -124,6 +136,7 @@ export function mountElementDisplay(root: HTMLElement, actorId: string, opts: El
       return;
     }
     s.loading = "";
+    s.late = 0;
     draw(s, s.front, c.t, now);
   }
 
@@ -150,7 +163,7 @@ export function mountElementDisplay(root: HTMLElement, actorId: string, opts: El
         box.dataset.element = id;
         box.style.cssText = "position:absolute;inset:0";
         root.appendChild(box);
-        s = { el: e, box, front: face(box), back: face(box), loading: "", load: 0, ready: false, def: "", born: e.ts };
+        s = { el: e, box, front: face(box), back: face(box), loading: "", load: 0, ready: false, late: 0, def: "", born: e.ts };
         shown.set(id, s);
       }
       s.el = e;

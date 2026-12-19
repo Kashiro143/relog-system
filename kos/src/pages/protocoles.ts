@@ -712,8 +712,13 @@ watchElements(me, (e) => {
   elementsView.refresh();
   recipeView?.refresh();
 });
+let shownIds = "";
 watchLive(me, (live) => {
+  const ids = (o: object) => Object.keys(o).sort().join();
   engine.elements.setLive(live);
+  // Une réaction ne redessine pas la carte (menu ouvert, « Sûr ? » en cours).
+  if (ids(live) === shownIds) return;
+  shownIds = ids(live);
   elementsView.refresh();
 });
 
@@ -1013,15 +1018,15 @@ $("e-trigger").addEventListener("change", () => {
 $("reward-link").addEventListener("click", () => {
   if (!chat) return fb("e-fb", "err", "Connecte d'abord ta chaîne Twitch (à droite).");
   $("capture").hidden = false;
-  const link = (rewardId: string, user: string) => {
+  const link = (rewardId: string, user: string, title = "") => {
     stopCapture();
     if (!editing) return;
     editing.trigger = { kind: "reward", rewardId, label: $<HTMLInputElement>("e-name").value.trim() || "Récompense" };
     showTrigger();
-    log({ at: Date.now(), kind: "info", text: `Récompense reconnue (envoyée par ${user}). Pense à enregistrer.` });
+    log({ at: Date.now(), kind: "info", text: `Récompense ${title && `« ${title} » `}reconnue (envoyée par ${user}). Pense à enregistrer.` });
   };
   engine.captureReward = (rewardId, sample) => link(rewardId, sample.user);
-  engine.captureRedemption = (r) => link(r.rewardId, r.user);
+  engine.captureRedemption = (r) => link(r.rewardId, r.user, r.rewardTitle);
 });
 function stopCapture() {
   engine.captureReward = null;
@@ -1067,6 +1072,7 @@ form.addEventListener("submit", async (e) => {
     delete clean.mode;
     await set(ref(db, `relog/protocols/${me}/list/${p.id}`), JSON.parse(JSON.stringify(clean)));
     fb("e-fb", "ok", "Protocole enregistré ✓");
+    stopCapture();
     editing = null;
     pendingScene = null;
     recipeView = null;

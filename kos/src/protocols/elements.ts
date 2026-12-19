@@ -97,6 +97,7 @@ export function stateWarnings(s: ElementState): string[] {
   if (has("speak")) out.push("La parole ne se joue pas ici : utilise le bloc « Parler » dans le protocole.");
   if (has("kill")) out.push("L'effet kill ne se joue pas dans un élément.");
   if (s.kind === "idle" && s.timeline.actions.some((a) => a.type !== "smoke" && a.type !== "kill" && a.type !== "speak")) out.push("Au repos, les sons et les actions ne se jouent pas (seulement les fumigènes).");
+  if (s.kind === "idle" && s.timeline.layers.some((l) => l.kind === "text" && /\{[a-z:]/i.test(l.text ?? ""))) out.push("Au repos, les textes à trous ({pseudo}…) s'affichent tels quels : garde-les pour les réactions.");
   return out;
 }
 
@@ -142,7 +143,9 @@ function shuffled(n: number, seed: number, round: number): number[] {
 
 /** Ordre des repos (indices) d'un tour : tous une fois, jamais le même deux fois de suite entre deux tours. */
 export function idleOrder(n: number, seed: number, round: number): number[] {
-  if (n <= 2) return Array.from({ length: n }, (_, i) => i);
+  // Deux repos alternent toujours ; la graine dit lequel commence.
+  if (n === 2) return Math.abs(seed) % 2 ? [1, 0] : [0, 1];
+  if (n < 2) return n ? [0] : [];
   const o = shuffled(n, seed, round);
   // L'échange ne touche jamais le dernier : le dernier du tour précédent se lit dans son mélange brut.
   if (round > 0 && o[0] === shuffled(n, seed, round - 1)[n - 1]) [o[0], o[1]] = [o[1], o[0]];
@@ -170,12 +173,14 @@ export interface ElementClock {
 export function elementClock(e: PublicElement, now: number): ElementClock | null {
   const r = reactionState(e);
   let from = e.ts;
+  let seed = e.seed;
   if (r) {
     const ms = stateMs(r.tl);
     const since = Math.max(0, now - e.reaction!.ts);
     if (since < ms) return { state: r.id, t: since, since, reacting: true };
     if (r.stay) return { state: r.id, t: ms, since, reacting: false };
     from = e.reaction!.ts + ms;
+    seed += e.reaction!.seq * 104729; // sinon le même repos reviendrait après chaque réaction
   }
   const idles = e.states.filter((s) => s.kind === "idle");
   if (!idles.length) return null;
@@ -183,7 +188,7 @@ export function elementClock(e: PublicElement, now: number): ElementClock | null
   const el = Math.max(0, now - from);
   const round = Math.floor(el / total);
   let t = el - round * total;
-  for (const i of idleOrder(idles.length, e.seed, round)) {
+  for (const i of idleOrder(idles.length, seed, round)) {
     const ms = stateMs(idles[i].tl);
     if (t < ms) return { state: idles[i].id, t, since: t, reacting: false };
     t -= ms;

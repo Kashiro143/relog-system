@@ -90,3 +90,20 @@ test("parsePublicElement : relit ce que toPublic écrit ; null si cassé", () =>
   const r = parsePublicElement({ ...JSON.parse(JSON.stringify(p)), reaction: { state: "r", seq: 2, ts: 5, texts: { i0: "Bob" } } })!;
   assert.deepEqual(r.reaction, { state: "r", seq: 2, ts: 5, texts: { i0: "Bob" } });
 });
+
+test("après une réaction, le premier repos change d'une fois à l'autre", () => {
+  const states = [st("a", 1000), st("b", 1000), st("c", 1000), st("d", 1000), st("r", 1000, "reaction")];
+  const firsts = new Set(Array.from({ length: 12 }, (_, i) => elementClock(pub(states, { state: "r", seq: i + 1, ts: 5000 }), 6100)!.state));
+  assert.ok(firsts.size >= 3, [...firsts].join());
+});
+
+test("stateWarnings : texte à trous dans un repos", () => {
+  const timeline = normalizeTimeline({ layers: [{ id: "t", kind: "text", text: "Salut {pseudo}" }] });
+  assert.match(stateWarnings({ id: "a", name: "A", kind: "idle", stay: false, timeline }).join(), /pseudo/);
+  assert.deepEqual(stateWarnings({ id: "a", name: "A", kind: "reaction", stay: false, timeline }), []);
+});
+
+test("deux repos : celui qui suit une réaction change aussi", () => {
+  const states = [st("a", 1000), st("b", 1000), st("r", 1000, "reaction")];
+  assert.deepEqual([1, 2, 3].map((seq) => elementClock(pub(states, { state: "r", seq, ts: 5000 }), 6100)!.state).join(""), "aba");
+});

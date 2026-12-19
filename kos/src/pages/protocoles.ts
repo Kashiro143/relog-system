@@ -17,6 +17,10 @@ import { forgetObsLogin, loadObsLogin, saveObsLogin } from "../obs/obsRemember";
 import { DEFAULT_DETECT, TempoTracker, levelOf } from "../protocols/beats";
 import { normalizeSpamRule } from "../protocols/emoteSpam";
 import { serverNow } from "../relog/serverTime";
+import { normalizeEventRule } from "../protocols/eventTrigger";
+import { newElement, type LivingElement } from "../protocols/elements";
+import { deleteElement, newElementId, saveElement, watchElements, watchLive } from "../protocols/elementStore";
+import { mountElements } from "../protocols/elementsView";
 import type { FieldContext } from "../protocols/actionFields";
 import { addSound, deleteSound, listSounds, playSound, type SoundMeta } from "../protocols/sounds";
 import { deleteMedia, mediaUrl, uploadMedia, watchMedia, type MediaMeta } from "../protocols/media";
@@ -91,6 +95,7 @@ function connect(channel: string) {
   }
   chat = connectChat(channel, {
     onMessage: (m) => engine.handleChat(m),
+    onEvent: (e) => engine.handleEvent(e),
     onStatus: (s) => {
       if (s === "connected") {
         engineStarted = true;
@@ -476,6 +481,10 @@ function triggerText(t: Trigger) {
   if (t.kind === "reward") return t.rewardId ? `🎯 récompense « ${t.label || "liée"} »` : "🎯 récompense pas encore liée";
   if (t.kind === "command") return `⌨ ${t.command || "(commande vide)"} · ${({ all: "tout le monde", subs: "abonnés+", vip: "VIP+", mods: "modos", broadcaster: "toi seul" } as const)[t.who]}`;
   if (t.kind === "emote-spam") return `🌧 ${t.emote || "une emote"} spammée par ${t.people} personnes en ${t.seconds} s`;
+  if (t.kind === "event") {
+    const r = normalizeEventRule(t);
+    return `🎉 ${[r.sub && "abonnement", r.gift && "cadeau", r.raid && "raid"].filter(Boolean).join(", ") || "rien de coché"}`;
+  }
   return `👤 messages de ${t.users.join(", ") || "personne"}`;
 }
 
@@ -587,6 +596,8 @@ function openEditor(p: Protocol) {
   $<HTMLInputElement>("e-emote").value = rule.emote;
   $<HTMLInputElement>("e-people").value = String(rule.people);
   $<HTMLInputElement>("e-seconds").value = String(rule.seconds);
+  const ev = normalizeEventRule(t.kind === "event" ? t : null);
+  for (const k of ["sub", "gift", "raid"] as const) $<HTMLInputElement>(`e-ev-${k}`).checked = ev[k];
   showTrigger();
   recipeView = mountRecipe($("steps"), editing.recipe, recipeCtx);
   form.scrollIntoView({ block: "nearest", behavior: "smooth" });
@@ -633,6 +644,7 @@ const recipeCtx = {
   ...stepFieldCtx,
   voices: () => voices,
   scenes: allScenes,
+  elements: () => elements,
   varNames: () => varNames,
   openScene: openSceneStudio,
   createScene,
@@ -645,6 +657,64 @@ watchScenes(me, (s) => {
   recipeView?.refresh();
   renderList();
   renderModes();
+});
+
+// ---------- Éléments vivants ----------
+let elements: Record<string, LivingElement> = {};
+/** Enregistre, puis met à jour l'écran si l'élément y est. */
+async function storeElement(e: LivingElement) {
+  await saveElement(me, e);
+  engine.elements.refresh(e.id);
+}
+const elementsView = mountElements($("elements"), {
+  elements: () => elements,
+  live: () => engine.elements.live,
+  save: storeElement,
+  remove: async (id) => {
+    engine.elements.hide(id);
+    await deleteElement(me, id);
+  },
+  create: (name) => saveElement(me, newElement(newElementId(me), name)),
+  show: (id) => engine.elements.show(id),
+  hide: (id) => engine.elements.hide(id),
+  rest: (id) => engine.elements.rest(id),
+  play: (id, state) => engine.testReaction(id, state, $<HTMLInputElement>("test-text").value),
+  openState: (id, state) => {
+    const e = elements[id];
+    const st = e?.states.find((s) => s.id === state);
+    if (!st) return;
+    openStudio({
+      title: `${e.name} · ${st.name}`,
+      timeline: normalizeTimeline(st.timeline),
+      voices: () => voices,
+      testText: () => $<HTMLInputElement>("test-text").value,
+      actor: me,
+      media: () => media,
+      sounds: () => sounds,
+      onSoundAdded: () => refreshSounds(),
+      obs: () => obs,
+      onTest: () => {
+        if (st.kind === "idle") return "Un repos se joue tout seul : enregistre et regarde l'écran";
+        const r = engine.testReaction(id, state, $<HTMLInputElement>("test-text").value);
+        return r === "ok" ? "Réaction jouée (version enregistrée)" : r === "off" ? "Mets l'élément à l'écran pour l'essayer" : "Réaction pas jouée : regarde le journal";
+      },
+      onSave: async (t) => {
+        const cur = elements[id];
+        if (!cur?.states.some((s) => s.id === state)) throw new Error("État supprimé");
+        await storeElement({ ...cur, states: cur.states.map((s) => (s.id === state ? { ...s, timeline: t } : s)) });
+      },
+    });
+  },
+});
+watchElements(me, (e) => {
+  elements = e;
+  engine.elements.library = e;
+  elementsView.refresh();
+  recipeView?.refresh();
+});
+watchLive(me, (live) => {
+  engine.elements.setLive(live);
+  elementsView.refresh();
 });
 
 // ---------- Mode (scène en boucle) ----------
@@ -930,6 +1000,7 @@ function showTrigger() {
   $("t-command").hidden = kind !== "command";
   $("t-users").hidden = kind !== "users";
   $("t-emote").hidden = kind !== "emote-spam";
+  $("t-event").hidden = kind !== "event";
   const t = editing?.trigger;
   $("reward-state").textContent = t?.kind === "reward" && t.rewardId ? `Liée à « ${t.label} » ✓` : "Pas encore liée à une récompense.";
 }
@@ -942,24 +1013,28 @@ $("e-trigger").addEventListener("change", () => {
 $("reward-link").addEventListener("click", () => {
   if (!chat) return fb("e-fb", "err", "Connecte d'abord ta chaîne Twitch (à droite).");
   $("capture").hidden = false;
-  engine.captureReward = (rewardId, sample) => {
-    $("capture").hidden = true;
+  const link = (rewardId: string, user: string) => {
+    stopCapture();
     if (!editing) return;
     editing.trigger = { kind: "reward", rewardId, label: $<HTMLInputElement>("e-name").value.trim() || "Récompense" };
     showTrigger();
-    log({ at: Date.now(), kind: "info", text: `Récompense reconnue (envoyée par ${sample.user}). Pense à enregistrer.` });
+    log({ at: Date.now(), kind: "info", text: `Récompense reconnue (envoyée par ${user}). Pense à enregistrer.` });
   };
+  engine.captureReward = (rewardId, sample) => link(rewardId, sample.user);
+  engine.captureRedemption = (r) => link(r.rewardId, r.user);
 });
-$("capture-cancel").addEventListener("click", () => {
+function stopCapture() {
   engine.captureReward = null;
+  engine.captureRedemption = null;
   $("capture").hidden = true;
-});
+}
+$("capture-cancel").addEventListener("click", stopCapture);
 
 $("e-cancel").addEventListener("click", () => {
   editing = null;
   pendingScene = null;
   recipeView = null;
-  engine.captureReward = null;
+  stopCapture();
   form.hidden = true;
 });
 
@@ -973,6 +1048,7 @@ form.addEventListener("submit", async (e) => {
   else if (kind === "command") trigger = { kind: "command", command: $<HTMLInputElement>("e-cmd").value.trim().split(/\s+/)[0] || "!", who: $<HTMLSelectElement>("e-who").value as any };
   else if (kind === "emote-spam")
     trigger = { kind: "emote-spam", ...normalizeSpamRule({ emote: $<HTMLInputElement>("e-emote").value, people: Number($<HTMLInputElement>("e-people").value), seconds: Number($<HTMLInputElement>("e-seconds").value) }) };
+  else if (kind === "event") trigger = { kind: "event", sub: $<HTMLInputElement>("e-ev-sub").checked, gift: $<HTMLInputElement>("e-ev-gift").checked, raid: $<HTMLInputElement>("e-ev-raid").checked };
   else trigger = { kind: "users", users: $<HTMLInputElement>("e-users").value.split(",").map((u) => u.trim().toLowerCase().replace(/^@/, "")).filter(Boolean) };
   const p: Protocol = {
     ...editing,

@@ -4,6 +4,7 @@ import { fillText, type Block, type Scene } from "./recipe.ts";
 import { killAt, normalizeTimeline } from "./timeline.ts";
 export type { Block, Scene } from "./recipe.ts";
 import type { SpamRule } from "./emoteSpam.ts";
+import type { EventRule } from "./eventTrigger.ts";
 
 // Protocoles : les automatisations du K-OS (l'équivalent des boutons SAMMI).
 // Un protocole = un déclencheur + une suite d'étapes exécutées dans l'ordre.
@@ -17,7 +18,9 @@ export type Trigger =
   /** Tous les messages de certaines personnes (ex. lire Ximieart). */
   | { kind: "users"; users: string[] }
   /** La même emote envoyée par assez de personnes différentes en peu de temps. */
-  | ({ kind: "emote-spam" } & SpamRule);
+  | ({ kind: "emote-spam" } & SpamRule)
+  /** Abonnement, abonnement offert ou raid (lus dans le chat). */
+  | ({ kind: "event" } & EventRule);
 
 /** Qui a le droit de lancer une commande. */
 export type Who = "all" | "subs" | "vip" | "mods" | "broadcaster";

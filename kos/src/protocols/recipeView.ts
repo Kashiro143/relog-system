@@ -1,5 +1,6 @@
 import Sortable from "sortablejs";
 import { actionFields, isExtraAction, speakFields, type FieldContext } from "./actionFields";
+import type { LivingElement } from "./elements";
 import { BLOCK_LABELS, MAX_DEPTH, blockSummary, newBlock, type Block, type Cond, type CondOp, type Scene } from "./recipe";
 
 // Éditeur de recette : une liste de cartes (une par bloc), avec des sous-listes
@@ -8,6 +9,7 @@ import { BLOCK_LABELS, MAX_DEPTH, blockSummary, newBlock, type Block, type Cond,
 export interface RecipeContext extends FieldContext {
   voices: () => SpeechSynthesisVoice[];
   scenes: () => Record<string, Scene>;
+  elements: () => Record<string, LivingElement>;
   varNames: () => string[];
   /** Ouvre le studio sur cette scène. */
   openScene: (id: string) => void;
@@ -83,6 +85,10 @@ export function mountRecipe(box: HTMLElement, blocks: Block[], ctx: RecipeContex
   let sortables: Sortable[] = [];
 
   const sceneName = (id: string) => ctx.scenes()[id]?.name ?? null;
+  const elementName = (id: string, state?: string) => {
+    const e = ctx.elements()[id];
+    return (state === undefined ? e?.name : e?.states.find((s) => s.id === state && s.kind === "reaction")?.name) ?? null;
+  };
 
   function datalist(values: string[]) {
     const dl = el("datalist");
@@ -163,7 +169,7 @@ export function mountRecipe(box: HTMLElement, blocks: Block[], ctx: RecipeContex
     const fields = el("div", "fields");
     const titleText = el("span");
     title.appendChild(titleText);
-    const upd = () => (titleText.textContent = blockSummary(b, sceneName));
+    const upd = () => (titleText.textContent = blockSummary(b, sceneName, elementName));
     upd();
     const head = el("div", "rhead");
     head.appendChild(title);
@@ -301,6 +307,41 @@ export function mountRecipe(box: HTMLElement, blocks: Block[], ctx: RecipeContex
           fields.append(labelled("Scène", sel));
           fields.appendChild(el("span", "hint", loops.length ? "Le mode tourne à côté de la file : la recette continue tout de suite." : "Aucune scène en boucle : coche « Boucle (mode) » dans le studio d'une scène."));
         }
+        break;
+      }
+      case "element":
+      case "element-react": {
+        const all = Object.values(ctx.elements()).sort((x, y) => x.name.localeCompare(y.name));
+        const pick = (label: string, empty: string, items: { id: string; name: string }[], value: string, onPick: (v: string) => void) => {
+          const s = el("select");
+          s.append(new Option(empty, ""), ...items.map((x) => new Option(x.name, x.id)));
+          if (value && !items.some((x) => x.id === value)) s.appendChild(new Option("⚠ introuvable", value));
+          s.value = value;
+          s.addEventListener("change", () => onPick(s.value));
+          fields.append(labelled(label, s));
+        };
+        if (b.type === "element") {
+          const op = el("select");
+          op.append(new Option("mettre à l'écran", "show"), new Option("retirer", "hide"));
+          op.value = b.op;
+          op.addEventListener("change", () => ((b.op = op.value === "hide" ? "hide" : "show"), upd()));
+          fields.append(labelled("Action", op));
+        }
+        pick("Élément", "— choisir un élément —", all, b.element, (v) => {
+          b.element = v;
+          if (b.type === "element-react") b.state = "";
+          refresh();
+        });
+        if (b.type === "element-react" && b.element) {
+          const reactions = ctx.elements()[b.element]?.states.filter((s) => s.kind === "reaction") ?? [];
+          pick("Réaction", "— choisir une réaction —", reactions, b.state, (v) => ((b.state = v), upd()));
+          const wait = el("input");
+          wait.type = "checkbox";
+          wait.checked = b.wait;
+          wait.addEventListener("change", () => ((b.wait = wait.checked), upd()));
+          fields.append(labelled("Attendre la fin", wait));
+        }
+        if (!all.length) fields.appendChild(el("span", "hint", "Aucun élément : crée-en un dans la carte « Éléments »."));
         break;
       }
       case "emote-rain": {

@@ -1,6 +1,6 @@
 import { ref, set, update, remove, serverTimestamp } from "firebase/database";
 import { db } from "../firebase";
-import type { ChatMessage } from "../twitch/chat";
+import type { ChatEvent, ChatMessage } from "../twitch/chat";
 import type { Protocol, Who } from "./model";
 import { DEFAULT_BPM, KILL_IMPACT_MS, KILL_VOICE_MAX_MS, clampToHold, loopSpan, modeActions, modeClock, modeSurvives, outroActions, outroTime, normalizeTimeline, publicTimeline, type Timeline, type TlAction } from "./timeline";
 import { grooveClock, safeAnchor, shouldPublish, type Tempo } from "./beats";
@@ -21,6 +21,10 @@ import type { ObsClient } from "../obs/obsClient";
 import { dispatchLive, resetLive } from "../modules/terminal/data";
 import { runObsAction } from "./obsActions";
 import { playSound, stopAllSounds } from "./sounds";
+import { ElementRunner } from "./elementRunner";
+import { publishElement, publishReaction, unpublishElement } from "./elementStore";
+import { eventMessage, isTextless, normalizeEventRule } from "./eventTrigger";
+import { GiftBombFilter } from "../barre/model";
 
 // Moteur des protocoles : reçoit les messages du chat, trouve les protocoles
 // déclenchés, les met en file (un à la fois), lit la voix dans CE navigateur
@@ -129,6 +133,11 @@ export class ProtocolEngine {
   /** La scène de la file suit la musique. */
   private stageMusic = false;
   private spam = new EmoteSpamCounter();
+  /** Éléments vivants : à l'écran à côté de la file et du mode. */
+  readonly elements: ElementRunner;
+  private gifts = new GiftBombFilter();
+  /** Prochaine récompense sans texte reçue en direct : sert à lier un protocole à sa récompense. */
+  captureRedemption: ((r: Redemption) => void) | null = null;
   /** Prochaine récompense avec texte reçue : sert à lier un protocole à sa récompense. */
   captureReward: ((rewardId: string, sample: ChatMessage) => void) | null = null;
   /** Connexion OBS de la page (actions OBS) ; null = pas connecté. */
@@ -172,6 +181,22 @@ export class ProtocolEngine {
       skip: (k) => this.animator.holds(k),
       original: (k) => this.animator.originalOf(k),
       handOver: (k) => this.animator.drives(k),
+    });
+    this.elements = new ElementRunner({
+      now: serverNow,
+      later: (fn, ms) => {
+        const t = setTimeout(fn, ms);
+        return () => clearTimeout(t);
+      },
+      publish: (id, p, ts) => publishElement(actor, id, p, ts),
+      reaction: (id, r) => publishReaction(actor, id, r),
+      unpublish: (id) => unpublishElement(actor, id),
+      act: (a) => {
+        if (a.type === "smoke" || a.type === "kill" || a.type === "speak") return;
+        void this.runPlainAction(a.type === "sound" ? { ...a, wait: false } : a, null, this.runToken);
+      },
+      log: (kind, text) => this.log(kind, text),
+      seed: () => Math.floor(Math.random() * 1e9),
     });
     // Page (re)chargée : aucun mode ne tourne (pas de Club fantôme sur l'overlay).
     set(this.modeRef, { seq: ++this.seq, on: false, ts: serverTimestamp() }).catch(() => {});
@@ -281,8 +306,34 @@ export class ProtocolEngine {
     }
   }
 
+  /** Abonnement, cadeau ou raid vu dans le chat. Une rafale de cadeaux ne compte qu'une fois. */
+  handleEvent(e: ChatEvent) {
+    if (!this.gifts.keep(e)) return;
+    for (const p of this.protocols) {
+      if (!p.enabled || p.trigger.kind !== "event") continue;
+      const message = eventMessage(normalizeEventRule(p.trigger), e);
+      if (message !== null) this.trigger(p, e.user, message);
+    }
+  }
+
+  /** Joue une réaction depuis la carte « Éléments ». */
+  testReaction(id: string, state: string, message: string) {
+    const vars = Object.fromEntries(Object.entries(this.vars).map(([k, v]) => [k, v.value]));
+    return this.elements.react(id, state, (t) => fillText(t, { user: "Test", message, vars })).result;
+  }
+
   /** Demande de récompense reçue en direct (EventSub). */
   handleRedemption(r: Redemption) {
+    // Sans texte, le chat ne la montre pas : c'est ici qu'elle se lance (sauf le Tir, plus bas).
+    if (isTextless(r) && this.channel) {
+      if (this.captureRedemption) {
+        const cb = this.captureRedemption;
+        this.captureRedemption = null;
+        return cb(r);
+      }
+      const plain = this.protocols.filter((p) => p.enabled && p.trigger.kind === "reward" && p.trigger.rewardId === r.rewardId && !this.isTir(p));
+      if (plain.length && this.claim(`${r.id}-sans-texte`)) for (const p of plain) this.trigger(p, r.user, "", undefined, redemptionChat(r));
+    }
     const ps = this.protocols.filter((p) => p.enabled && p.trigger.kind === "reward" && p.trigger.rewardId === r.rewardId && this.viaRedemption(p));
     if (!ps.length) return;
     const seen = this.matcher.redemption(`${r.login}|${r.rewardId}`, Date.now());
@@ -404,6 +455,16 @@ export class ProtocolEngine {
         return this.startMode(id, scenes);
       },
       rain: (f) => this.rain(f, job),
+      react: async (id, state, wait) => {
+        // Valeurs du moment : la réaction peut attendre son tour.
+        const v: TextVars = { user: job.user, message: job.message, vars: { ...rt.vars }, ...(rt.shot ? { shot: rt.shot } : {}), ...(job.emote ? { emote: job.emote.name } : {}) };
+        const { done } = this.elements.react(id, state, (t) => fillText(t, v));
+        if (wait) await done; // « Tout couper » et « Retirer » la terminent aussi
+      },
+      element: async (op, id) => {
+        if (op === "hide") this.elements.hide(id);
+        else this.elements.show(id);
+      },
       sceneName: (id) => scenes[id]?.name ?? null,
     };
     try {
@@ -600,10 +661,10 @@ export class ProtocolEngine {
   }
 
   /** Action simple (bloc de recette ou action de timeline sans pause). */
-  private async runPlainAction(a: ActionBlock | Exclude<TlAction, { type: "smoke" | "kill" }>, job: Job, token: number) {
+  private async runPlainAction(a: ActionBlock | Exclude<TlAction, { type: "smoke" | "kill" }>, job: Job | null, token: number) {
     switch (a.type) {
       case "emote-rain":
-        return this.rain(a, job);
+        return this.rain(a, job ?? undefined);
       case "speak":
         // Hors scène : la voix seule (la bouche de l'avatar ne bouge que dans une scène).
         if (a.text.trim()) await this.say(a.text.trim(), a, token);
@@ -713,6 +774,7 @@ export class ProtocolEngine {
     this.animator.restore(true).catch(() => {});
     this.stageMusic = false;
     this.stopMode(true);
+    this.elements.restAll();
     this.emitQueue();
     this.log("info", "■ Tout coupé : file vidée, avatar retiré.");
   }

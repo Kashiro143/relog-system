@@ -104,16 +104,17 @@
                 <div class="field"><label for="e-name">Nom</label><input id="e-name" maxlength="40" required /></div>
                 <div class="field"><label for="e-trigger">Déclencheur</label>
                   <select id="e-trigger">
-                    <option value="reward">Récompense de points de chaîne (avec texte)</option>
+                    <option value="reward">Récompense de points de chaîne</option>
                     <option value="command">Commande du chat</option>
                     <option value="users">Messages de certaines personnes</option>
                     <option value="emote-spam">Emote spammée par le chat</option>
+                    <option value="event">Abonnement, cadeau ou raid</option>
                   </select>
                 </div>
               </div>
               <div id="t-reward" class="stack" style="gap:8px">
                 <div class="btn-row"><span class="hint" id="reward-state"></span><button type="button" class="btn-sm" id="reward-link">🎯 Lier la récompense</button></div>
-                <div class="capture" id="capture" hidden>En attente : <b>utilise la récompense maintenant sur ta chaîne</b>, en tapant un texte. Le K-OS la reconnaîtra.<button type="button" class="btn-sm" id="capture-cancel" style="margin-left:10px">Annuler</button></div>
+                <div class="capture" id="capture" hidden>En attente : <b>utilise la récompense maintenant sur ta chaîne</b>. Le K-OS la reconnaîtra. Sans texte, il faut que Twitch soit connecté dans Mon compte et que la récompense ne saute pas la file de demandes.<button type="button" class="btn-sm" id="capture-cancel" style="margin-left:10px">Annuler</button></div>
               </div>
               <div id="t-command" class="grid2" hidden>
                 <div class="field"><label for="e-cmd">Commande</label><input id="e-cmd" placeholder="!tts" /></div>
@@ -128,6 +129,14 @@
                 </div>
                 <div class="field"><label for="e-seconds">En combien de secondes</label><input id="e-seconds" type="number" min="3" max="60" /></div>
                 <p class="hint">Se lance quand assez de personnes différentes envoient la même emote Twitch. Dans la recette, {emote} donne son nom ; le bloc « Pluie d'emotes » la fait tomber.</p>
+              </div>
+              <div id="t-event" class="stack" style="gap:8px" hidden>
+                <div class="btn-row">
+                  <label><input type="checkbox" id="e-ev-sub" /> Abonnement</label>
+                  <label><input type="checkbox" id="e-ev-gift" /> Abonnement offert</label>
+                  <label><input type="checkbox" id="e-ev-raid" /> Raid</label>
+                </div>
+                <p class="hint">{pseudo} donne la personne. {message} donne le texte de l'abonné, le nombre d'abonnements offerts ou le nombre de viewers du raid. Plusieurs cadeaux d'un coup ne comptent qu'une fois.</p>
               </div>
               <div id="t-users" class="field" hidden><label for="e-users">Pseudos (séparés par des virgules)</label><input id="e-users" placeholder="ximieart, autre_pseudo" /></div>
               <div class="grid2">
@@ -150,6 +159,12 @@
             <p class="hint" style="margin:0 0 10px">Tes mises en scène du studio. Une scène peut servir dans plusieurs protocoles (bloc « Jouer une scène »).</p>
             <div class="plist" id="slist"></div>
             <div class="btn-row" style="margin-top:12px"><input id="new-scene-name" maxlength="60" placeholder="Nom de la scène" aria-label="Nom de la nouvelle scène" /><button class="btn-sm primary" id="new-scene">+ Nouvelle scène</button><span class="feedback" id="scene-fb" aria-live="polite"></span></div>
+          </section>
+
+          <section class="panel">
+            <h4>🌱 Éléments</h4>
+            <p class="hint" style="margin:0 0 10px">Un élément reste à l'écran, vit tout seul (ses repos passent au hasard) et réagit quand un protocole lance « Faire réagir ». 6 à l'écran au plus.</p>
+            <div id="elements"></div>
           </section>
 
           <section class="panel">

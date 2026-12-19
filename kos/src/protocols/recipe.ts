@@ -37,6 +37,9 @@ export type Block =
   /** Allumer une scène en boucle (mode) ou éteindre le mode en cours. */
   | { type: "mode"; op: "on" | "off"; scene: string }
   | ({ type: "emote-rain" } & RainFields)
+  /** Élément vivant : jouer une de ses réactions, le mettre à l'écran ou le retirer. */
+  | { type: "element-react"; element: string; state: string; wait: boolean }
+  | { type: "element"; op: "show" | "hide"; element: string }
   | { type: "stop" };
 
 /** Une mise en scène du studio, rangée dans la bibliothèque. */
@@ -88,6 +91,8 @@ export const BLOCK_LABELS: Record<Block["type"], string> = {
   timeout: "Twitch : timeout (tir)",
   mode: "Mode",
   "emote-rain": "Pluie d'emotes",
+  "element-react": "Faire réagir (élément)",
+  element: "Élément : afficher / retirer",
   stop: "Arrêter",
 };
 
@@ -125,6 +130,10 @@ export function newBlock(type: Block["type"]): Block {
       return { type, op: "on", scene: "" };
     case "emote-rain":
       return { type, ...RAIN_DEFAULTS };
+    case "element-react":
+      return { type, element: "", state: "", wait: false };
+    case "element":
+      return { type, op: "show", element: "" };
     case "stop":
       return { type };
   }
@@ -171,6 +180,9 @@ export function normalizeRecipe(raw: unknown, depth = 1): Block[] {
         break;
       case "emote-rain":
         b = { type, ...normalizeRain(item) };
+        break;
+      case "element":
+        b = { type, op: item.op === "hide" ? "hide" : "show", element: str(item.element, "") };
         break;
       default:
         b = { type };
@@ -279,8 +291,8 @@ const OP_SIGNS: Record<CondOp, string> = { eq: "=", ne: "≠", lt: "<", gt: ">",
 const short = (t: string, n = 40) => (t.length > n ? `${t.slice(0, n)}…` : t);
 const pretty = (t: string) => t.replace(/\{var:([a-z0-9_]+)\}/g, "$1");
 
-/** Résumé lisible d'un bloc (titre de sa carte). */
-export function blockSummary(b: Block, sceneName: (id: string) => string | null): string {
+/** Résumé lisible d'un bloc (titre de sa carte). elementName : nom d'un élément, ou d'une de ses réactions. */
+export function blockSummary(b: Block, sceneName: (id: string) => string | null, elementName: (id: string, state?: string) => string | null = () => null): string {
   switch (b.type) {
     case "scene": {
       const n = b.scene ? sceneName(b.scene) : null;
@@ -316,6 +328,19 @@ export function blockSummary(b: Block, sceneName: (id: string) => string | null)
     }
     case "emote-rain":
       return `Pluie d'emotes (${b.count})`;
+    case "element-react": {
+      if (!b.element) return "Faire réagir (à choisir)";
+      const n = elementName(b.element);
+      if (!n) return "Faire réagir : élément introuvable";
+      if (!b.state) return `Faire réagir « ${n} » (à choisir)`;
+      const r = elementName(b.element, b.state);
+      return r ? `Faire réagir « ${n} » → « ${r} »${b.wait ? " (attendre la fin)" : ""}` : `Faire réagir « ${n} » : réaction introuvable`;
+    }
+    case "element": {
+      if (!b.element) return "Élément (à choisir)";
+      const n = elementName(b.element);
+      return !n ? "Élément introuvable" : b.op === "hide" ? `Retirer « ${n} »` : `Mettre « ${n} » à l'écran`;
+    }
     default:
       return BLOCK_LABELS[b.type];
   }

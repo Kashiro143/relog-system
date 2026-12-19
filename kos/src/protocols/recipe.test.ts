@@ -175,3 +175,23 @@ test("recipeHasTimeout : cherche aussi dans les sous-listes", () => {
   assert.equal(recipeHasTimeout([{ type: "random", branches: [{ weight: 1, blocks: [t] }] }]), true);
   assert.equal(recipeHasTimeout(undefined), false);
 });
+
+test("blocs Faire réagir et Élément : lus, réparés, résumés", () => {
+  const r = normalizeRecipe([{ type: "element-react", element: "p", state: "r" }, { type: "element", op: "boom", element: "p" }, { type: "element", op: "hide", element: "p" }]);
+  assert.deepEqual(r, [
+    { type: "element-react", element: "p", state: "r", wait: false },
+    { type: "element", op: "show", element: "p" },
+    { type: "element", op: "hide", element: "p" },
+  ]);
+  const name = (id: string, state?: string) => (id !== "p" ? null : state === undefined ? "Plante" : state === "r" ? "pousse" : null);
+  const sum = (b: Block) => blockSummary(b, () => null, name);
+  assert.equal(sum(r[0]), "Faire réagir « Plante » → « pousse »");
+  assert.equal(sum({ type: "element-react", element: "p", state: "r", wait: true }), "Faire réagir « Plante » → « pousse » (attendre la fin)");
+  assert.equal(sum(newBlock("element-react")), "Faire réagir (à choisir)");
+  assert.equal(sum({ type: "element-react", element: "p", state: "", wait: false }), "Faire réagir « Plante » (à choisir)");
+  assert.equal(sum({ type: "element-react", element: "p", state: "zz", wait: false }), "Faire réagir « Plante » : réaction introuvable");
+  assert.equal(sum({ type: "element-react", element: "q", state: "r", wait: false }), "Faire réagir : élément introuvable");
+  assert.equal(sum(r[1]), "Mettre « Plante » à l'écran");
+  assert.equal(sum(r[2]), "Retirer « Plante »");
+  assert.equal(sum(newBlock("element")), "Élément (à choisir)");
+});

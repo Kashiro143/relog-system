@@ -35,6 +35,10 @@ export interface Runtime {
   mode(op: "on" | "off", sceneId: string): Promise<"ok" | "missing" | "not-loop">;
   /** Pluie d'emotes (emote : nom, vide = celle du déclencheur). */
   rain(f: RainFields): Promise<void>;
+  /** Élément vivant : joue une réaction (résout à sa fin si wait). Les refus sont écrits dans le journal. */
+  react(element: string, state: string, wait: boolean): Promise<void>;
+  /** Met un élément à l'écran ou le retire. */
+  element(op: "show" | "hide", element: string): Promise<void>;
   /** Nom d'une scène de la bibliothèque (messages). */
   sceneName?(id: string): string | null;
 }
@@ -153,6 +157,16 @@ export async function runRecipe(blocks: Block[], rt: Runtime): Promise<RunResult
       }
       case "emote-rain":
         await rt.rain({ emote: b.emote, count: b.count, durationMs: b.durationMs, size: b.size });
+        return null;
+      case "element-react": {
+        if (!b.element || !b.state) return null;
+        const t0 = rt.now();
+        await rt.react(b.element, b.state, b.wait);
+        if (b.wait) sceneMs += rt.now() - t0;
+        return rt.cancelled() ? "cancelled" : null;
+      }
+      case "element":
+        if (b.element) await rt.element(b.op, b.element);
         return null;
       case "timeout": {
         const r = await rt.timeout(b, fillText(b.reason, tv()));

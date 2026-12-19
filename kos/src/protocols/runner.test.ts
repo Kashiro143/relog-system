@@ -38,6 +38,13 @@ function makeRt(o: { user?: string; message?: string; vars?: Record<string, numb
     rain: async (f) => {
       rt.calls.push(`rain ${f.emote}|${f.count}|${f.durationMs}|${f.size}`);
     },
+    react: async (id, state, wait) => {
+      rt.calls.push(`react ${id} ${state}${wait ? " wait" : ""}`);
+      if (wait) t += 100000;
+    },
+    element: async (op, id) => {
+      rt.calls.push(`element ${op} ${id}`);
+    },
     sceneName: (id) => (id === "club" ? "Club" : null),
     timeout: async (b) => {
       rt.calls.push(`timeout ${b.duration}`);
@@ -203,4 +210,22 @@ test("bloc pluie : champs transmis", async () => {
   const rt = makeRt({});
   await runRecipe([{ type: "emote-rain", emote: "Kappa", count: 12, durationMs: 3000, size: 2 }], rt);
   assert.deepEqual(rt.calls, ["rain Kappa|12|3000|2"]);
+});
+
+test("Faire réagir et Élément : appelés, sautés s'il manque un choix, l'attente ne compte pas dans les 2 minutes", async () => {
+  const rt = makeRt({});
+  const r = await runRecipe(
+    [
+      { type: "element", op: "show", element: "p" },
+      { type: "element", op: "hide", element: "" },
+      { type: "element-react", element: "p", state: "", wait: false },
+      { type: "element-react", element: "", state: "r", wait: false },
+      { type: "element-react", element: "p", state: "r", wait: true },
+      { type: "element-react", element: "p", state: "r", wait: true },
+      { type: "element-react", element: "p", state: "r", wait: false },
+    ],
+    rt,
+  );
+  assert.equal(r, "done");
+  assert.deepEqual(rt.calls, ["element show p", "react p r wait", "react p r wait", "react p r"]);
 });

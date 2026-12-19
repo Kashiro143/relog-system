@@ -46,10 +46,10 @@ export const isLive = (f: FaultData, now: number) => now - f.at < FAULT_MS;
 export const defensePresent = (seen: number, now: number) => seen > 0 && now - seen <= DEFENSE_LOST_MS;
 
 /** Pannes à écrire pour un bug. Vide : Défense absente, bug sans panne, ou plus de place. */
-export function planFaults(bug: string, user: string, seq: number, s: { faults: Fault[]; defenseSeen: number }, now: number, rng: () => number = Math.random): NewFaults {
+export function planFaults(bug: string, user: string, seq: number, s: { faults: Fault[]; defenseSeen: number }, now: number, rng: () => number = Math.random, popups = POPUP_COUNT): NewFaults {
   if ((bug !== "popups" && bug !== "captcha") || !defensePresent(s.defenseSeen, now)) return {};
   const taken = new Set(s.faults.filter((f) => isLive(f, now)).map((f) => f.id));
-  const free = SLOTS.filter((id) => !taken.has(id)).slice(0, bug === "popups" ? POPUP_COUNT : 1);
+  const free = SLOTS.filter((id) => !taken.has(id)).slice(0, bug === "popups" ? popups : 1);
   const size = bug === "popups" ? POPUP_LINES.length : QUESTIONS.length;
   const start = Math.floor(rng() * size);
   const kind = bug === "popups" ? "popup" : "captcha";

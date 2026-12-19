@@ -62,7 +62,7 @@ function injectStyleOnce() {
   document.head.appendChild(s);
 }
 
-const fullScreen = (l: Layer) => l.kind === "camera" || (l.kind === "light" && (l.light?.type === "wash" || l.light?.type === "dark" || l.light?.type === "flash"));
+export const fullScreen = (l: Layer) => l.kind === "camera" || (l.kind === "light" && (l.light?.type === "wash" || l.light?.type === "dark" || l.light?.type === "flash"));
 
 /** Largeur de base d'un calque (avant la taille de l'image clé). */
 export function layerWidth(l: Layer) {
@@ -83,7 +83,7 @@ export function layerHeight(l: Layer) {
 }
 
 /** Point d'ancrage vertical de la pose (0 = haut : le faisceau part de son point de départ). */
-const anchorY = (l: Layer) => (l.kind === "light" && l.light?.type === "beam" ? 0 : 0.5);
+export const anchorY = (l: Layer) => (l.kind === "light" && l.light?.type === "beam" ? 0 : 0.5);
 
 /** Ordre d'empilement : plan fond, cadres OBS (le vtuber), devant, écran ; les lumières au-dessus. */
 function zOf(l: Layer, i: number) {

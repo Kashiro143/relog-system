@@ -2,7 +2,10 @@ import { AVATARS } from "./model";
 import { CLUB_SCENE, DEFAULT_BPM, EASES, KILL_IMPACT_MS, KILL_MS, killAt, loopSpan, normalizeTimeline, previewEnd, sample, setLoopMarks, smokeAt, upsertKey, type Ease, type Key, type Layer, type Pose, type Timeline, type TlAction } from "./timeline";
 import { cameraToClubPose } from "./camera";
 import { clubProps } from "./studioClub";
-import { TimelineView, smokeBox } from "./timelineView";
+import { TimelineView, anchorY, fullScreen, layerHeight, layerWidth, smokeBox } from "./timelineView";
+import { layerPose } from "./motions";
+import { History } from "./history";
+import { angleDelta, dragScale, duplicateAction, duplicateLayer, handlePoints, tickStep } from "./studioEdit";
 import { SMOKE_MOTIONS, type SmokeMotion } from "./smoke";
 import type { ObsClient } from "../obs/obsClient";
 import { clampNum } from "./recipe";
@@ -14,7 +17,8 @@ import { RAIN_DEFAULTS } from "./rain";
 
 // Studio : l'éditeur visuel d'une timeline. On place la tête de lecture, on
 // glisse un élément sur l'écran, et une image clé est créée à cet instant
-// (auto-clé). La molette change la taille, Alt + molette la rotation.
+// (auto-clé). Poignées ou molette : taille et rotation. Chaque modification est
+// une étape annulable (instantanés de la scène, history.ts).
 
 export interface StudioOptions {
   title: string;
@@ -45,7 +49,7 @@ const STYLE = `
 .studio .st-time { font: 600 14px var(--font-mono, monospace); color: var(--accent-neon); min-width: 92px; }
 .studio .st-fb { margin-left: auto; font-size: 12px; color: var(--text-dim); }
 .studio .st-main { display: grid; grid-template-columns: 210px minmax(0, 1fr) 270px; min-height: 0; }
-.studio .st-side { padding: 12px; overflow-y: auto; display: grid; align-content: start; gap: 10px; background: var(--panel-bg); border-right: 1px solid var(--border); }
+.studio .st-side { padding: 12px; overflow-y: auto; display: grid; grid-auto-rows: max-content; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 10px; background: var(--panel-bg); border-right: 1px solid var(--border); }
 .studio .st-props { border-right: 0; border-left: 1px solid var(--border); }
 .studio .st-side h3 { margin: 6px 0 0; font: 400 11px var(--font-display, sans-serif); letter-spacing: 2px; color: var(--text-faint); text-transform: uppercase; }
 .studio .st-side label { display: grid; gap: 3px; font-size: 12px; color: var(--text-dim); }
@@ -53,28 +57,29 @@ const STYLE = `
 .studio .st-side .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .studio .st-side input:not([type="checkbox"]), .studio .st-side select { width: 100%; min-width: 0; box-sizing: border-box; }
 .studio .st-side .two > label { min-width: 0; }
-.studio .st-layers { display: grid; gap: 4px; }
+.studio .st-layers { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; max-height: 30vh; overflow-y: auto; }
 .studio .st-layer { display: flex; align-items: center; gap: 6px; padding: 6px 8px; background: var(--panel-bg-alt); border-left: 2px solid transparent; cursor: pointer; }
 .studio .st-layer.on { border-left-color: var(--accent-neon); background: var(--accent-low); }
-.studio .st-layer span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.studio .st-layer span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .studio .st-layer button { padding: 0 6px; min-height: 22px; font-size: 11px; }
-.studio .st-center { position: relative; display: grid; place-items: center; padding: 14px; min-width: 0; min-height: 0; }
-.studio .st-screen { position: relative; width: 100%; max-height: 100%; aspect-ratio: 16 / 9; overflow: hidden; outline: 1px solid var(--border-strong);
+.studio .st-center { position: relative; display: grid; place-items: center; padding: 14px 14px 34px; min-width: 0; min-height: 0; overflow: hidden; }
+.studio .st-screen { position: relative; aspect-ratio: 16 / 9; overflow: hidden; outline: 1px solid var(--border-strong);
   background: repeating-conic-gradient(#11163a 0 25%, #0b0f2c 0 50%) 0 0 / 40px 40px; }
 .studio .st-canvas { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; }
-.studio .st-hint { position: absolute; left: 14px; bottom: 14px; font-size: 11px; color: var(--text-faint); pointer-events: none; }
+.studio .st-hint { position: absolute; left: 14px; right: 14px; bottom: 10px; font-size: 11px; color: var(--text-faint); pointer-events: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .studio .st-tl { background: #000; border-top: 1px solid var(--border-strong); padding: 8px 14px 12px; user-select: none; }
 .studio .st-tlbar { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; font-size: 12px; color: var(--text-dim); }
 .studio .st-tlbar input { width: 70px; }
 .studio .st-tlbar input[type="checkbox"] { width: auto; }
 .studio .st-tlbar .st-loopwarn { color: #ffb347; }
-.studio .st-grid { display: grid; grid-template-columns: 150px minmax(0, 1fr); row-gap: 3px; max-height: 210px; overflow-y: auto; }
-.studio .st-name { padding: 4px 8px; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text-dim); cursor: pointer; }
+.studio .st-grid { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 3px 8px; max-height: 34vh; overflow: auto; }
+.studio .st-name { padding: 4px 8px; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text-dim); cursor: pointer; position: sticky; left: 0; z-index: 8; background: #000; }
+.studio .st-name.ruler { top: 0; z-index: 10; }
 .studio .st-name.on { color: #fff; }
 .studio .st-track { position: relative; height: 26px; background: rgba(255, 255, 255, 0.04); }
-.studio .st-track.ruler { height: 22px; cursor: ew-resize; background: transparent; border-bottom: 1px solid var(--border); }
-.studio .st-tick { position: absolute; top: 0; bottom: 0; border-left: 1px solid rgba(140, 165, 255, 0.25); font: 10px var(--font-mono, monospace); color: var(--text-faint); padding-left: 3px; }
-.studio .st-bar { position: absolute; top: 11px; height: 4px; background: rgba(0, 212, 255, 0.35); }
+.studio .st-track.ruler { height: 22px; cursor: ew-resize; background: #000; border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 9; }
+.studio .st-tick { position: absolute; top: 0; bottom: 0; right: 0; overflow: hidden; white-space: nowrap; border-left: 1px solid rgba(140, 165, 255, 0.25); font: 10px var(--font-mono, monospace); color: var(--text-faint); padding-left: 3px; }
+.studio .st-bar { position: absolute; top: 11px; height: 4px; background: rgba(0, 212, 255, 0.35); pointer-events: none; }
 .studio .st-key { position: absolute; top: 6px; width: 14px; height: 14px; margin-left: -7px; transform: rotate(45deg); background: var(--accent-neon); border: 2px solid #000; cursor: grab; }
 .studio .st-key.on { background: #fff; box-shadow: 0 0 0 2px var(--accent-neon); }
 .studio .st-act { position: absolute; top: 2px; height: 22px; margin-left: -2px; padding: 0 8px 0 6px; border-left: 3px solid var(--warn); background: rgba(255, 204, 51, 0.15); font-size: 11px; line-height: 22px; white-space: nowrap; cursor: grab; }
@@ -91,6 +96,17 @@ const STYLE = `
 .studio .st-loopmark { position: absolute; top: 0; bottom: 0; width: 12px; margin-left: -6px; cursor: ew-resize; z-index: 6; }
 .studio .st-loopmark::after { content: attr(data-l); position: absolute; top: -2px; left: 8px; font-size: 10px; color: #ffb347; white-space: nowrap; pointer-events: none; }
 .studio .st-head-line { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: #ff5470; pointer-events: none; z-index: 5; }
+.studio .st-adds { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+.studio .st-adds button { display: grid; justify-items: center; align-content: start; gap: 2px; padding: 6px 2px; min-height: 48px; font-size: 10.5px; line-height: 1.15; }
+.studio .st-adds b { font-size: 16px; font-weight: 400; line-height: 1.2; }
+.studio .st-menu { position: fixed; z-index: 20; display: grid; gap: 4px; padding: 6px; min-width: 190px; max-width: 280px; max-height: 50vh; overflow-y: auto; background: #000; border: 1px solid var(--accent-neon); }
+.studio .st-menu button { text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.studio .st-handle { position: absolute; z-index: 2; width: 14px; height: 14px; margin: -7px 0 0 -7px; box-sizing: border-box; background: #fff; border: 2px solid #00d4ff; touch-action: none; }
+.studio .st-handle[data-h="tl"], .studio .st-handle[data-h="br"] { cursor: nwse-resize; }
+.studio .st-handle[data-h="tr"], .studio .st-handle[data-h="bl"] { cursor: nesw-resize; }
+.studio .st-handle[data-h="rot"] { border-radius: 50%; cursor: grab; }
+.studio .st-head button.off { opacity: 0.4; }
+.studio .st-tlbar input[data-f="zoom"] { width: 110px; }
 `;
 
 function injectStyleOnce() {
@@ -110,7 +126,6 @@ export function openStudio(opts: StudioOptions) {
   let t = 0;
   let sel: Sel = {};
   let playing = false;
-  let dirty = false;
 
   const root = document.createElement("div");
   root.className = "studio";
@@ -120,6 +135,9 @@ export function openStudio(opts: StudioOptions) {
       <button class="btn-sm" data-a="play">▶ Lecture</button>
       <button class="btn-sm" data-a="start" title="Revenir au début">⏮</button>
       <span class="st-time"></span>
+      <button class="btn-sm" data-a="undo" title="Annuler (Ctrl + Z)" aria-label="Annuler">↶</button>
+      <button class="btn-sm" data-a="redo" title="Rétablir (Ctrl + Y)" aria-label="Rétablir">↷</button>
+      <button class="btn-sm" data-a="dup" title="Copier l'élément ou l'action choisie (Ctrl + D)">⧉ Dupliquer</button>
       <button class="btn-sm" data-a="camview" title="Montre l'aperçu cadré comme le live">🎥 Voir par la caméra</button>
       <button class="btn-sm" data-a="test" title="Joue la timeline sur ton overlay OBS">📺 Tester sur l'overlay</button>
       <span class="st-fb" aria-live="polite"></span>
@@ -128,36 +146,38 @@ export function openStudio(opts: StudioOptions) {
     </div>
     <div class="st-main">
       <aside class="st-side">
-        <h3>Ajouter</h3>
-        <label>Avatar<select data-f="new-avatar"></select></label>
-        <button class="btn-sm" data-a="add-avatar">+ Avatar</button>
-        <button class="btn-sm" data-a="add-text">+ Texte</button>
-        <label>Image / GIF<select data-f="new-media"></select></label>
-        <div class="two"><button class="btn-sm" data-a="add-image">+ Image</button><button class="btn-sm" data-a="import-image" title="PNG, JPEG, GIF ou WebP, 2 Mo maximum">Importer…</button></div>
-        <input type="file" data-f="image-file" accept="image/png,image/jpeg,image/gif,image/webp" hidden />
-        <h3>Club</h3>
-        <div class="two"><button class="btn-sm" data-a="add-crowd" title="Beaucoup de cookies qui dansent">+ Foule</button><button class="btn-sm" data-a="add-light" title="Faisceau, spot, voile, noir, flash">+ Lumière</button></div>
-        <div class="two"><button class="btn-sm" data-a="add-obsrc" title="Une source OBS (ton vtuber…) à animer">+ Source OBS</button><button class="btn-sm" data-a="add-camera" title="Cadre qui filme la scène K-OS Club">+ Caméra</button></div>
-        <h3>Actions</h3>
-        <button class="btn-sm" data-a="add-speak">+ Parler (TTS)</button>
-        <button class="btn-sm" data-a="add-smoke">+ Fumigène</button>
-        <button class="btn-sm" data-a="add-kill" title="Effet du redeem Tir (bandeau ou tir surchargé)">+ Kill</button>
-        <button class="btn-sm" data-a="add-rain" title="Pluie d'emotes sur l'overlay écran">+ Pluie</button>
-        <button class="btn-sm" data-a="add-sound">+ Son</button>
-        <button class="btn-sm" data-a="add-terminal">+ Message Terminal</button>
-        <select data-f="new-obs" aria-label="Action OBS"><option value="obs-scene">OBS : changer de scène</option><option value="obs-source">OBS : afficher / masquer une source</option><option value="obs-filter">OBS : activer / couper un filtre</option></select>
-        <button class="btn-sm" data-a="add-obs">+ Action OBS</button>
-        <h3>Éléments (devant en bas)</h3>
+        <h3 title="Le dernier de la liste est devant les autres">Éléments</h3>
         <div class="st-layers"></div>
+        <h3>+ Élément</h3>
+        <div class="st-adds">
+          <button class="btn-sm" data-a="add-avatar" title="Un cookie (à changer dans ses propriétés)"><b>🍪</b>Avatar</button>
+          <button class="btn-sm" data-a="add-text"><b>🔤</b>Texte</button>
+          <button class="btn-sm" data-a="add-image" title="Image ou GIF : PNG, JPEG, GIF ou WebP, 2 Mo maximum"><b>🖼</b>Image</button>
+          <button class="btn-sm" data-a="add-crowd" title="Beaucoup de cookies qui dansent"><b>👥</b>Foule</button>
+          <button class="btn-sm" data-a="add-light" title="Faisceau, spot, voile, noir, flash"><b>💡</b>Lumière</button>
+          <button class="btn-sm" data-a="add-camera" title="Cadre qui filme la scène K-OS Club"><b>🎥</b>Caméra</button>
+          <button class="btn-sm" data-a="add-obsrc" title="Une source OBS (ton vtuber…) à animer"><b>🖥</b>Source OBS</button>
+        </div>
+        <input type="file" data-f="image-file" accept="image/png,image/jpeg,image/gif,image/webp" hidden />
+        <h3>+ Action</h3>
+        <div class="st-adds">
+          <button class="btn-sm" data-a="add-speak" title="Lire un texte (TTS)"><b>🗣</b>Parler</button>
+          <button class="btn-sm" data-a="add-sound"><b>🔊</b>Son</button>
+          <button class="btn-sm" data-a="add-smoke"><b>💨</b>Fumigène</button>
+          <button class="btn-sm" data-a="add-rain" title="Pluie d'emotes sur l'overlay écran"><b>🌧</b>Pluie</button>
+          <button class="btn-sm" data-a="add-kill" title="Effet du redeem Tir (bandeau ou tir surchargé)"><b>🎯</b>Kill</button>
+          <button class="btn-sm" data-a="add-terminal" title="Message dans le Terminal de l'overlay"><b>⌨</b>Terminal</button>
+          <button class="btn-sm" data-a="add-obs" title="Changer de scène, afficher une source, activer un filtre"><b>🎬</b>OBS</button>
+        </div>
       </aside>
       <div class="st-center">
         <div class="st-screen"><div class="st-canvas"></div></div>
-        <div class="st-hint">Glisser = déplacer · molette = taille · Alt + molette = rotation · flèches = 1 px (Maj : 10) · Suppr = effacer · Espace = lecture</div>
+        <div class="st-hint">Glisser = déplacer · carrés = taille · rond = rotation · flèches = 1 px (Maj : 10) · Suppr = effacer · Ctrl + Z = annuler · Espace = lecture</div>
       </div>
       <aside class="st-side st-props"></aside>
     </div>
     <div class="st-tl">
-      <div class="st-tlbar">Durée <input type="number" min="0.5" max="120" step="0.5" data-f="length" /> s · Tempo <input type="number" min="60" max="200" step="1" data-f="bpm" title="Battements par minute des mouvements en boucle" /> BPM · Rythme <select data-f="rhythm" title="Musique : les mouvements suivent le tempo de ta musique (carte Musique de la page Protocoles)"><option value="bpm">tempo fixe</option><option value="music">musique</option></select> · <label title="Une scène en boucle devient un mode : elle tourne en continu à côté de la file"><input type="checkbox" data-f="loop" /> Boucle (mode)</label> <span class="st-loopparts" hidden title="Entrée : jouée une fois quand le mode s'allume. Sortie : jouée une fois quand tu l'éteins. Glisse les repères orange sur la règle.">· <label><input type="checkbox" data-f="intro" /> Entrée</label> <label><input type="checkbox" data-f="outro" /> Sortie</label></span> <span class="st-loopwarn" hidden>La parole est ignorée dans un mode.</span> <span class="hint">· glisse les losanges et les actions pour changer leur moment · clic sur la règle = déplacer la tête de lecture</span></div>
+      <div class="st-tlbar">Durée <input type="number" min="0.5" max="120" step="0.5" data-f="length" /> s · Tempo <input type="number" min="60" max="200" step="1" data-f="bpm" title="Battements par minute des mouvements en boucle" /> BPM · Rythme <select data-f="rhythm" title="Musique : les mouvements suivent le tempo de ta musique (carte Musique de la page Protocoles)"><option value="bpm">tempo fixe</option><option value="music">musique</option></select> · <label title="Une scène en boucle devient un mode : elle tourne en continu à côté de la file"><input type="checkbox" data-f="loop" /> Boucle (mode)</label> <span class="st-loopparts" hidden title="Entrée : jouée une fois quand le mode s'allume. Sortie : jouée une fois quand tu l'éteins. Glisse les repères orange sur la règle.">· <label><input type="checkbox" data-f="intro" /> Entrée</label> <label><input type="checkbox" data-f="outro" /> Sortie</label></span> <span class="st-loopwarn" hidden>La parole est ignorée dans un mode.</span> <label class="row push" style="margin-left:auto" title="Ctrl + molette sur la timeline">Zoom <input type="range" data-f="zoom" min="1" max="20" step="0.5" value="1" /></label></div>
       <div class="st-grid"></div>
     </div>`;
   document.body.appendChild(root);
@@ -172,14 +192,6 @@ export function openStudio(opts: StudioOptions) {
   const grid = q(".st-grid");
   const props = q(".st-props");
   const lengthInp = q<HTMLInputElement>('[data-f="length"]');
-  for (const [id, a] of Object.entries(AVATARS)) q<HTMLSelectElement>('[data-f="new-avatar"]').appendChild(new Option(a.label, id));
-
-  function fillMedia() {
-    const sel = q<HTMLSelectElement>('[data-f="new-media"]');
-    const list = opts.media();
-    sel.replaceChildren(...(list.length ? list.map((m) => new Option(m.name, m.id)) : [new Option("— importe une image —", "")]));
-  }
-  fillMedia();
 
   function feedback(text: string) {
     fbEl.textContent = text;
@@ -188,19 +200,101 @@ export function openStudio(opts: StudioOptions) {
 
   // ---------- Échelle de l'écran ----------
   let scale = 0.5;
+  const center = q(".st-center");
+  /** L'écran tient entier dans la place libre, quelle que soit la hauteur de la timeline. */
   const fit = () => {
-    scale = screen.clientWidth / 1920;
+    const w = Math.max(160, Math.min(center.clientWidth - 28, ((center.clientHeight - 48) * 16) / 9));
+    screen.style.width = `${w}px`;
+    scale = w / 1920;
     canvas.style.transform = `scale(${scale})`;
+    renderHandles();
   };
-  new ResizeObserver(fit).observe(screen);
+  new ResizeObserver(fit).observe(center);
 
   const layerById = (id?: string) => tl.layers.find((l) => l.id === id);
   const actionById = (id?: string) => tl.actions.find((a) => a.id === id);
   const span = () => tl.length + 1000;
   const changed = () => {
-    dirty = true;
     tl.length = Math.max(tl.length, ...tl.actions.map((a) => a.t), ...tl.layers.flatMap((l) => l.keys.map((k) => k.t)));
+    touch();
   };
+
+  // ---------- Annuler / rétablir ----------
+  // Une étape se ferme au relâchement de la souris ou après 400 ms de calme :
+  // un glissement ou une série de flèches ne font qu'une étape.
+  let pointerDown = false;
+  let stepTimer: ReturnType<typeof setTimeout> | undefined;
+  const snapshot = () => JSON.stringify({ tl, loop: loopInp.checked });
+  function commitStep() {
+    clearTimeout(stepTimer);
+    if (pointerDown) return;
+    history.commit(snapshot());
+    q('[data-a="undo"]').classList.toggle("off", !history.canUndo);
+    q('[data-a="redo"]').classList.toggle("off", !history.canRedo);
+  }
+  function touch() {
+    clearTimeout(stepTimer);
+    stepTimer = setTimeout(commitStep, 400);
+  }
+  function travel(way: "undo" | "redo") {
+    if (pointerDown) return;
+    commitStep();
+    const s = history[way]();
+    if (s === null) return feedback(way === "undo" ? "Rien à annuler." : "Rien à rétablir.");
+    stop();
+    const st = JSON.parse(s) as { tl: Timeline; loop: boolean };
+    const keyT = sel.key?.t;
+    for (const k of Object.keys(tl)) delete (tl as unknown as Record<string, unknown>)[k];
+    Object.assign(tl, st.tl);
+    loopInp.checked = st.loop;
+    const l = layerById(sel.layer);
+    sel = l ? { layer: l.id, key: l.keys.find((k) => k.t === keyT) } : actionById(sel.action) ? { action: sel.action } : {};
+    t = Math.min(t, tl.length);
+    rebuild();
+    commitStep();
+  }
+  const FIELD = "input, select, textarea";
+  root.addEventListener(
+    "pointerdown",
+    (ev) => {
+      const el = ev.target as HTMLElement;
+      const focused = document.activeElement;
+      // Quitter le champ en cours : sa valeur est appliquée, et les raccourcis visent à nouveau la scène.
+      if (!el.closest(FIELD) && focused instanceof HTMLElement && focused.matches(FIELD)) focused.blur();
+      if (menu && !menu.contains(el)) closeMenu();
+      commitStep();
+      // Liste et couleur ouvrent une fenêtre du système : le relâchement n'arrive pas toujours.
+      pointerDown = !el.closest('select, input[type="color"]');
+    },
+    true,
+  );
+  const onPointerUp = () => {
+    if (!pointerDown) return;
+    pointerDown = false;
+    touch();
+  };
+  const onPointerMove = (ev: PointerEvent) => ev.buttons === 0 && onPointerUp();
+  window.addEventListener("pointerup", onPointerUp);
+  window.addEventListener("pointercancel", onPointerUp);
+  window.addEventListener("pointermove", onPointerMove);
+
+  function duplicate() {
+    if (sel.action) {
+      const a = duplicateAction(tl, sel.action, `a${uid()}`);
+      if (!a) return;
+      changed();
+      select({ action: a.id });
+      return feedback("Action copiée ✓");
+    }
+    const l = layerById(sel.layer);
+    if (!l) return feedback("Choisis d'abord un élément.");
+    const c = duplicateLayer(tl, l.id, `l${uid()}`);
+    if (!c) return feedback("Une seule caméra par scène.");
+    sel = { layer: c.id };
+    changed();
+    rebuild();
+    feedback(c.kind === "obs" ? "Copie prête : choisis sa source OBS." : `« ${c.name} » créé ✓`);
+  }
 
   // ---------- Rendu ----------
   let camView = false;
@@ -214,6 +308,8 @@ export function openStudio(opts: StudioOptions) {
     for (const l of tl.layers) view.layerEl(l.id)?.classList.toggle("sel", sel.layer === l.id);
     q(".st-time").textContent = fmt(t);
     renderZone();
+    renderHandles();
+    if (playing && zoom > 1) followHead();
     const head = grid.querySelectorAll<HTMLElement>(".st-head-line");
     head.forEach((h) => (h.style.left = `${(t / span()) * 100}%`));
   }
@@ -267,6 +363,66 @@ export function openStudio(opts: StudioOptions) {
     zone.addEventListener("pointerup", up);
   });
 
+  // ---------- Poignées (taille aux coins, rotation en haut) ----------
+  const handles = (["tl", "tr", "br", "bl", "rot"] as const).map((id) => {
+    const el = document.createElement("div");
+    el.className = "st-handle";
+    el.dataset.h = id;
+    el.title = id === "rot" ? "Tourner (Maj : pas de 15°)" : "Agrandir / réduire";
+    el.addEventListener("pointerdown", (ev) => dragHandle(ev, el, id === "rot"));
+    screen.appendChild(el);
+    return { id, el };
+  });
+  function renderHandles() {
+    const l = layerById(sel.layer);
+    const usable = l && !playing && !camView && (l.kind === "camera" || !fullScreen(l));
+    const p = usable ? (l.kind === "crowd" || l.kind === "camera" ? sample(l, t) : layerPose(l, t, t, tl.bpm ?? DEFAULT_BPM)) : null;
+    if (!l || !p) {
+      for (const h of handles) h.el.style.display = "none";
+      return;
+    }
+    const size = p.scale * scale;
+    const pts = handlePoints({ x: p.x * scale, y: p.y * scale, w: layerWidth(l) * size, h: layerHeight(l) * size, rot: p.rot, anchorY: anchorY(l) }, { w: 1920 * scale, h: 1080 * scale });
+    for (const h of handles) Object.assign(h.el.style, { display: "", left: `${pts[h.id].x}px`, top: `${pts[h.id].y}px` });
+  }
+  function dragHandle(ev: PointerEvent, el: HTMLElement, rotate: boolean) {
+    const l = layerById(sel.layer);
+    const start = l && sample(l, t);
+    if (!l || !start) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    el.setPointerCapture(ev.pointerId);
+    const r = screen.getBoundingClientRect();
+    const cx = r.left + start.x * scale;
+    const cy = r.top + start.y * scale;
+    const dist = (e: PointerEvent) => Math.hypot(e.clientX - cx, e.clientY - cy);
+    const angle = (e: PointerEvent) => (Math.atan2(e.clientY - cy, e.clientX - cx) * 180) / Math.PI;
+    const d0 = dist(ev);
+    let last = angle(ev);
+    let turned = 0;
+    const move = (e: PointerEvent) => {
+      if (rotate) {
+        const a = angle(e);
+        turned += angleDelta(last, a);
+        last = a;
+        const rot = start.rot + turned;
+        sel.key = upsertKey(l, t, { rot: e.shiftKey ? Math.round(rot / 15) * 15 : Math.round(rot) });
+      } else sel.key = upsertKey(l, t, { scale: dragScale(start.scale, d0, dist(e)) });
+      changed();
+      renderScreen();
+    };
+    const up = () => {
+      el.removeEventListener("pointermove", move);
+      el.removeEventListener("pointerup", up);
+      el.removeEventListener("pointercancel", up);
+      renderTimeline();
+      renderProps();
+    };
+    el.addEventListener("pointermove", move);
+    el.addEventListener("pointerup", up);
+    el.addEventListener("pointercancel", up);
+  }
+
   function rebuild() {
     view.load(tl);
     renderLayers();
@@ -309,10 +465,39 @@ export function openStudio(opts: StudioOptions) {
       row.addEventListener("click", () => select({ layer: l.id }));
       box.appendChild(row);
     });
-    if (!tl.layers.length) box.innerHTML = `<span class="hint">Aucun élément : ajoute un avatar.</span>`;
+    if (!tl.layers.length) box.innerHTML = `<span class="hint">Aucun élément : ajoute-en un ci-dessous.</span>`;
   }
 
   // ---------- Timeline (pistes) ----------
+  /** Colonne des noms, espace de 8 px compris. */
+  const NAME_W = 150;
+  let zoom = 1;
+  const trackWidth = () => Math.max(1, (grid.clientWidth - NAME_W) * zoom);
+  const timeX = (ms: number) => NAME_W + (ms / span()) * trackWidth();
+  const zoomInp = q<HTMLInputElement>('[data-f="zoom"]');
+  /** Change le zoom en gardant en place le moment at (défaut : tête de lecture). */
+  function setZoom(z: number, at = t) {
+    const offset = Math.max(NAME_W, Math.min(grid.clientWidth, timeX(at) - grid.scrollLeft));
+    zoom = Math.max(1, Math.min(20, z));
+    zoomInp.value = String(zoom);
+    renderTimeline();
+    grid.scrollLeft = timeX(at) - offset;
+  }
+  zoomInp.addEventListener("input", () => setZoom(Number(zoomInp.value)));
+  grid.addEventListener(
+    "wheel",
+    (ev) => {
+      if (!ev.ctrlKey) return;
+      ev.preventDefault();
+      const x = ev.clientX - grid.getBoundingClientRect().left + grid.scrollLeft - NAME_W;
+      setZoom(zoom * (ev.deltaY < 0 ? 1.25 : 0.8), Math.max(0, (x / trackWidth()) * span()));
+    },
+    { passive: false },
+  );
+  function followHead() {
+    const x = timeX(t);
+    if (x < grid.scrollLeft + NAME_W || x > grid.scrollLeft + grid.clientWidth - 24) grid.scrollLeft = x - NAME_W - 40;
+  }
   function timeToPct(ms: number) {
     return `${(ms / span()) * 100}%`;
   }
@@ -349,10 +534,12 @@ export function openStudio(opts: StudioOptions) {
     loopParts.hidden = !loopInp.checked;
     introInp.checked = tl.loopStart !== undefined;
     outroInp.checked = tl.loopEnd !== undefined;
+    const scroll = { left: grid.scrollLeft, top: grid.scrollTop };
+    grid.style.gridTemplateColumns = `${NAME_W - 8}px calc((100% - ${NAME_W}px) * ${zoom})`;
     grid.replaceChildren();
     const addRow = (label: string, on: boolean, onName: (() => void) | null, cls = "") => {
       const name = document.createElement("div");
-      name.className = `st-name${on ? " on" : ""}`;
+      name.className = `st-name${on ? " on" : ""}${cls ? ` ${cls}` : ""}`;
       name.textContent = label;
       if (onName) name.addEventListener("click", onName);
       const track = document.createElement("div");
@@ -366,8 +553,8 @@ export function openStudio(opts: StudioOptions) {
 
     // Règle graduée : cliquer / glisser = déplacer la tête de lecture.
     const ruler = addRow("", false, null, "ruler");
-    const stepMs = span() > 12000 ? 2000 : span() > 6000 ? 1000 : 500;
-    for (let ms = 0; ms <= span(); ms += stepMs) {
+    const stepMs = tickStep(span(), trackWidth());
+    for (let ms = 0; ms < span(); ms += stepMs) {
       const tick = document.createElement("div");
       tick.className = "st-tick";
       tick.style.left = timeToPct(ms);
@@ -399,7 +586,7 @@ export function openStudio(opts: StudioOptions) {
           ruler,
           (ms) => {
             setLoopMarks(tl, which === "start" ? Math.max(1, ms) : tl.loopStart, which === "end" ? Math.min(tl.length - 1, ms) : tl.loopEnd);
-            dirty = true;
+            touch();
             const sp2 = loopSpan(tl);
             band.style.left = timeToPct(sp2.start);
             band.style.width = `calc(${timeToPct(sp2.end)} - ${timeToPct(sp2.start)})`;
@@ -463,7 +650,7 @@ export function openStudio(opts: StudioOptions) {
     const laneEnd: number[] = [];
     const laneOf = new Map<string, number>();
     for (const a of tl.actions) {
-      const end = a.t + (a.type === "smoke" ? a.dur : a.type === "kill" ? KILL_MS[a.variant] : span() * 0.09);
+      const end = a.t + (a.type === "smoke" ? a.dur : a.type === "kill" ? KILL_MS[a.variant] : (span() * 0.09) / zoom);
       let lane = laneEnd.findIndex((e) => e <= a.t);
       if (lane < 0) lane = laneEnd.push(0) - 1;
       laneEnd[lane] = end;
@@ -523,6 +710,7 @@ export function openStudio(opts: StudioOptions) {
       );
       acts.appendChild(d);
     }
+    grid.scrollTo(scroll);
     renderScreen();
   }
 
@@ -537,28 +725,28 @@ export function openStudio(opts: StudioOptions) {
   // Par défaut : entrée sur le premier quart, sortie sur le dernier (à régler en glissant les repères).
   introInp.addEventListener("change", () => {
     setLoopMarks(tl, introInp.checked ? Math.round(tl.length / 4) : undefined, tl.loopEnd);
-    dirty = true;
+    touch();
     renderTimeline();
   });
   outroInp.addEventListener("change", () => {
     setLoopMarks(tl, tl.loopStart, outroInp.checked ? Math.round((tl.length * 3) / 4) : undefined);
-    dirty = true;
+    touch();
     renderTimeline();
   });
   rhythmSel.addEventListener("change", () => {
     if (rhythmSel.value === "music") tl.rhythm = "music";
     else delete tl.rhythm;
-    dirty = true;
+    touch();
   });
   loopInp.addEventListener("change", () => {
-    dirty = true;
+    touch();
     renderTimeline();
   });
   bpmInp.addEventListener("change", () => {
     const v = Number(bpmInp.value);
     tl.bpm = Math.round(Math.max(60, Math.min(200, Number.isFinite(v) && bpmInp.value !== "" ? v : (tl.bpm ?? DEFAULT_BPM))));
     bpmInp.value = String(tl.bpm);
-    dirty = true;
+    touch();
     renderScreen();
   });
   lengthInp.addEventListener("change", () => {
@@ -566,7 +754,7 @@ export function openStudio(opts: StudioOptions) {
     const end = Math.max(0, ...tl.actions.map((a) => a.t), ...tl.layers.flatMap((l) => l.keys.map((k) => k.t)));
     tl.length = Math.max(Math.round(v * 1000), end);
     if (tl.loopStart !== undefined || tl.loopEnd !== undefined) setLoopMarks(tl, tl.loopStart, tl.loopEnd);
-    dirty = true;
+    touch();
     t = Math.min(t, tl.length);
     renderTimeline();
   });
@@ -908,8 +1096,39 @@ export function openStudio(opts: StudioOptions) {
     rebuild();
   }
   const on = (a: string, fn: () => void) => q(`[data-a="${a}"]`).addEventListener("click", fn);
+  on("undo", () => travel("undo"));
+  on("redo", () => travel("redo"));
+  on("dup", duplicate);
+  // Petit menu à côté d'un bouton (images, actions OBS).
+  let menu: HTMLElement | null = null;
+  function closeMenu() {
+    menu?.remove();
+    menu = null;
+  }
+  function openMenu(anchor: HTMLElement, items: [string, () => void][]) {
+    closeMenu();
+    const m = document.createElement("div");
+    m.className = "st-menu";
+    for (const [text, fn] of items) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "btn-sm";
+      b.textContent = text;
+      b.addEventListener("click", () => {
+        closeMenu();
+        fn();
+      });
+      m.appendChild(b);
+    }
+    root.appendChild(m);
+    const r = anchor.getBoundingClientRect();
+    m.style.left = `${r.left}px`;
+    m.style.top = `${Math.max(8, Math.min(r.bottom + 4, window.innerHeight - m.offsetHeight - 8))}px`;
+    menu = m;
+    m.querySelector("button")?.focus();
+  }
   on("add-avatar", () => {
-    const src = q<HTMLSelectElement>('[data-f="new-avatar"]').value;
+    const src = "cookie-sub";
     addLayer({ id: `l${uid()}`, name: AVATARS[src]?.label ?? "Avatar", kind: "avatar", src, width: 784, flip: true, talk: true, keys: [] });
   });
   on("add-text", () => addLayer({ id: `l${uid()}`, name: "Texte", kind: "text", text: "{message}", width: 900, keys: [] }));
@@ -929,13 +1148,12 @@ export function openStudio(opts: StudioOptions) {
   };
   const addImage = (m: MediaMeta) =>
     addLayer({ id: `l${uid()}`, name: m.name, kind: "image", src: m.id, ratio: m.h / m.w, width: Math.min(m.w, 800), keys: [] });
-  on("add-image", () => {
-    const m = opts.media().find((x) => x.id === q<HTMLSelectElement>('[data-f="new-media"]').value);
-    if (!m) return feedback("Importe d'abord une image.");
-    addImage(m);
-  });
   const imageFile = q<HTMLInputElement>('[data-f="image-file"]');
-  on("import-image", () => imageFile.click());
+  on("add-image", () => {
+    const list = opts.media();
+    if (!list.length) return imageFile.click();
+    openMenu(q('[data-a="add-image"]'), [["⬆ Importer une image…", () => imageFile.click()], ...list.map((m): [string, () => void] => [m.name, () => addImage(m)])]);
+  });
   imageFile.addEventListener("change", async () => {
     const f = imageFile.files?.[0];
     imageFile.value = "";
@@ -944,7 +1162,6 @@ export function openStudio(opts: StudioOptions) {
     try {
       const m = await uploadMedia(opts.actor, f);
       feedback(`Image « ${m.name} » importée ✓`);
-      setTimeout(fillMedia, 300);
       addImage(m);
     } catch (e) {
       feedback((e as Error).message);
@@ -979,12 +1196,13 @@ export function openStudio(opts: StudioOptions) {
   });
   on("add-sound", () => pushAction({ id: `a${uid()}`, t, type: "sound", sound: "", name: "", volume: 1, wait: false }));
   on("add-terminal", () => pushAction({ id: `a${uid()}`, t, type: "terminal", text: "{pseudo} : {message}", raid: false, dur: 8000 }));
-  on("add-obs", () => {
-    const kind = q<HTMLSelectElement>('[data-f="new-obs"]').value;
-    if (kind === "obs-scene") pushAction({ id: `a${uid()}`, t, type: "obs-scene", scene: "" });
-    else if (kind === "obs-source") pushAction({ id: `a${uid()}`, t, type: "obs-source", scene: "", source: "", mode: "toggle" });
-    else pushAction({ id: `a${uid()}`, t, type: "obs-filter", source: "", filter: "", mode: "toggle" });
-  });
+  on("add-obs", () =>
+    openMenu(q('[data-a="add-obs"]'), [
+      ["Changer de scène", () => pushAction({ id: `a${uid()}`, t, type: "obs-scene", scene: "" })],
+      ["Afficher / masquer une source", () => pushAction({ id: `a${uid()}`, t, type: "obs-source", scene: "", source: "", mode: "toggle" })],
+      ["Activer / couper un filtre", () => pushAction({ id: `a${uid()}`, t, type: "obs-filter", source: "", filter: "", mode: "toggle" })],
+    ]),
+  );
   on("add-kill", () => {
     const a = killAt(`a${uid()}`, t, "feed");
     tl.actions.push(a);
@@ -1089,6 +1307,19 @@ export function openStudio(opts: StudioOptions) {
   // ---------- Clavier ----------
   const onKey = (ev: KeyboardEvent) => {
     const tag = (ev.target as HTMLElement).tagName;
+    if (menu && ev.key === "Escape") return closeMenu();
+    if ((ev.ctrlKey || ev.metaKey) && !ev.altKey) {
+      // Dans un champ de texte, Ctrl + Z annule la frappe (navigateur).
+      const typing = tag === "TEXTAREA" || (tag === "INPUT" && !["checkbox", "range", "color", "file"].includes((ev.target as HTMLInputElement).type));
+      const k = ev.key.toLowerCase();
+      if (k === "d") duplicate();
+      else if (typing) return;
+      else if (k === "z") travel(ev.shiftKey ? "redo" : "undo");
+      else if (k === "y") travel("redo");
+      else return;
+      ev.preventDefault();
+      return;
+    }
     if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
     if (ev.key === " ") {
       ev.preventDefault();
@@ -1115,8 +1346,9 @@ export function openStudio(opts: StudioOptions) {
   // ---------- Enregistrer / tester / fermer ----------
   on("save", async () => {
     try {
+      const sent = snapshot();
       await opts.onSave(structuredClone(tl), loopInp.checked);
-      dirty = false;
+      saved = sent;
       feedback("Enregistré ✓");
     } catch {
       feedback("Enregistrement refusé.");
@@ -1126,14 +1358,22 @@ export function openStudio(opts: StudioOptions) {
     feedback(opts.onTest(structuredClone(tl), loopInp.checked) || "Envoyé sur l'overlay ▶");
   });
   function close() {
-    if (dirty && !confirm("Fermer sans enregistrer les changements ?")) return;
+    if (snapshot() !== saved && !confirm("Fermer sans enregistrer les changements ?")) return;
     stop();
+    clearTimeout(stepTimer);
     document.removeEventListener("keydown", onKey);
+    window.removeEventListener("pointerup", onPointerUp);
+    window.removeEventListener("pointercancel", onPointerUp);
+    window.removeEventListener("pointermove", onPointerMove);
     document.body.style.overflow = "";
     root.remove();
   }
   on("close", close);
 
+  const history = new History(snapshot());
+  /** Dernier état enregistré. */
+  let saved = snapshot();
   fit();
   rebuild();
+  commitStep();
 }

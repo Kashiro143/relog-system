@@ -46,8 +46,11 @@ Une carte « Éléments » dans la page Protocoles :
 - **Repos :** les repos s'enchaînent au hasard, jamais deux fois le même de
   suite s'il y en a plusieurs. L'overlay s'en occupe seul : l'élément continue
   de vivre même si la page Protocoles est fermée.
-- **Réaction :** elle coupe le repos, se joue une fois en entier, puis le
-  repos reprend.
+- **Réaction :** elle coupe le repos et se joue une fois en entier.
+- **Ensuite**, réglable pour chaque réaction (choix de Kashiro) :
+  - *revient* : le repos reprend ;
+  - *reste* : l'élément garde sa dernière image jusqu'à la prochaine réaction,
+    ou jusqu'au bouton « Remettre au repos ».
 - **Réactions qui se suivent :** elles attendent leur tour (5 au maximum, les
   suivantes sont ignorées et notées dans le journal).
 - **Plusieurs éléments** peuvent vivre en même temps (6 au maximum), à côté du
@@ -71,9 +74,11 @@ Une carte « Éléments » dans la page Protocoles :
 
 - Sources OBS, caméra et foule dans un élément.
 - Parole et sons pendant le repos.
-- Réaction qui change l'élément pour de bon (une plante qui reste grande).
-  Kashiro veut à terme choisir ce qui reste et ce qui revient : chaque
-  réaction gardera donc de la place pour une option « ensuite ».
+- Des repos différents après une réaction (une plante devenue grande qui se
+  balance encore) : avec « reste », l'élément est immobile.
+- Agir sur un élément qui fait partie d'une autre scène, comme écarter la
+  foule du DJ set pour laisser danser un GIF. Kashiro le souhaite : à prévoir
+  ensuite, avec « Mes effets ».
 - Partage entre streamers (tranche 5).
 
 ## Échec même si « ça marche »
@@ -94,6 +99,14 @@ Une carte « Éléments » dans la page Protocoles :
 - L'image de l'état suivant est chargée avant de changer, sinon ça clignote.
 - L'affichage réutilise `TimelineView` ; le studio réutilise `openStudio`.
 - Les anciens protocoles et scènes ne changent pas.
+- **« Mes effets »** (autre session, en discussion avec Kashiro) : un état est
+  une `Timeline` ordinaire. Un effet rangé dans une `Timeline` marchera donc
+  dans un état sans second format d'animation.
+- Fichiers de ce travail : `engine.ts`, `recipe.ts`, `recipeView.ts`,
+  `runner.ts`, l'overlay, les règles et de nouveaux fichiers. Pas de
+  changement prévu dans `studio.ts`, `studioClub.ts`, `timelineView.ts`,
+  `timeline.ts` ni `motions.ts`. `protocoles.html` et `pages/protocoles.ts`
+  sont partagés : prévenir l'autre session avant d'y toucher.
 
 ## Vérification
 

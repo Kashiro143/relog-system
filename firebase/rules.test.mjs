@@ -1142,3 +1142,40 @@ describe("mode, pluie et tempo (Protocoles tranche 4)", () => {
     await assertFails(as("t", STRANGER).ref("relog/rain/Reindal").set(rain));
   });
 });
+
+describe("éléments vivants", () => {
+  const TS = { ".sv": "timestamp" };
+  const tl = { length: 4000, layers: [{ id: "l0", kind: "avatar", width: 360, keys: [{ t: 0, x: 960, y: 780, scale: 1, rot: 0, opacity: 1, ease: "linear" }] }] };
+  const E = "relog/elements/Reindal/p";
+  const el = { name: "Plante", x: 0, y: -40, scale: 1, seed: 7, ts: TS, states: [{ id: "a", kind: "idle", stay: false, tl }, { id: "r", kind: "reaction", stay: true, tl }] };
+
+  test("écrit par le membre, lu par tous, valeurs bornées", async () => {
+    const db = as("r", REINDAL);
+    await assertSucceeds(db.ref(E).set(el));
+    await assertSucceeds(anon().ref("relog/elements/Reindal").get());
+    await assertFails(as("t", STRANGER).ref(E).set(el));
+    await assertFails(anon().ref(E).set(el));
+    await assertFails(db.ref(E).set({ ...el, name: "x".repeat(61) }));
+    await assertFails(db.ref(E).set({ ...el, scale: 5 }));
+    await assertFails(db.ref(E).set({ ...el, x: 1921 }));
+    await assertFails(db.ref(E).set({ ...el, ts: Date.now() + 60000 }));
+    await assertFails(db.ref(E).set({ ...el, extra: 1 }));
+    await assertFails(db.ref(E).set({ ...el, states: null }));
+    await assertSucceeds(db.ref(E).remove());
+  });
+
+  test("réaction : publiée, puis effacée avec la remise au repos", async () => {
+    const db = as("r", REINDAL);
+    await assertSucceeds(db.ref(E).set(el));
+    await assertSucceeds(db.ref(`${E}/reaction`).set({ state: "r", seq: 1, ts: TS, texts: { i0: "Bob" } }));
+    await assertFails(db.ref(`${E}/reaction`).set({ seq: 2, ts: TS }));
+    await assertFails(db.ref(`${E}/reaction`).set({ state: "r", seq: 2, ts: Date.now() + 60000 }));
+    await assertFails(db.ref(`${E}/reaction`).set({ state: "r", seq: 2, ts: TS, texts: { i0: "x".repeat(501) } }));
+    await assertFails(db.ref(`${E}/reaction`).set({ state: "r", seq: 2, ts: TS, autre: 1 }));
+    await assertFails(as("t", STRANGER).ref(`${E}/reaction`).set({ state: "r", seq: 2, ts: TS }));
+    await assertSucceeds(db.ref(E).update({ reaction: null, ts: TS }));
+    await assertSucceeds(db.ref(E).remove());
+    // Un élément retiré ne revient pas à cause d'une réaction arrivée en retard.
+    await assertFails(db.ref(`${E}/reaction`).set({ state: "r", seq: 3, ts: TS }));
+  });
+});

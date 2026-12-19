@@ -888,6 +888,59 @@
           }
         }
       },
+      "elements": {
+        "$actor": {
+          ".read": true,
+          ".write": "(auth != null && auth.token.email_verified == true && root.child('auth/invites').child(auth.token.email.toLowerCase().replace('.', ',')).child('actorId').val() == $actor)",
+          "$id": {
+            ".validate": "newData.hasChildren(['name', 'x', 'y', 'scale', 'seed', 'ts', 'states'])",
+            "name": {
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 60"
+            },
+            "x": {
+              ".validate": "newData.isNumber() && newData.val() >= -1920 && newData.val() <= 1920"
+            },
+            "y": {
+              ".validate": "newData.isNumber() && newData.val() >= -1920 && newData.val() <= 1920"
+            },
+            "scale": {
+              ".validate": "newData.isNumber() && newData.val() >= 0.1 && newData.val() <= 4"
+            },
+            "seed": {
+              ".validate": "newData.isNumber()"
+            },
+            "ts": {
+              ".validate": "newData.isNumber() && newData.val() <= now"
+            },
+            "states": {
+              ".validate": "newData.hasChildren()"
+            },
+            "reaction": {
+              ".validate": "newData.hasChildren(['state', 'seq', 'ts'])",
+              "state": {
+                ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40"
+              },
+              "seq": {
+                ".validate": "newData.isNumber()"
+              },
+              "ts": {
+                ".validate": "newData.isNumber() && newData.val() <= now"
+              },
+              "texts": {
+                "$k": {
+                  ".validate": "newData.isString() && newData.val().length <= 500"
+                }
+              },
+              "$other": {
+                ".validate": false
+              }
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        }
+      },
       "rain": {
         "$actor": {
           ".read": true,

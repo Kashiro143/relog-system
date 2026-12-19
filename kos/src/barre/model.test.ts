@@ -117,7 +117,8 @@ test("isFresh et normalizeBarre", () => {
   assert.equal(isFresh(1000, 15_999), true);
   assert.equal(isFresh(1000, 16_001), false);
   assert.deepEqual(normalizeBarre(null), DEFAULT_BARRE);
-  assert.deepEqual(DEFAULT_BARRE, { current: { name: "", from: "dock" }, next: [], intensity: "normal", rewards: {} });
+  assert.deepEqual(DEFAULT_BARRE, { current: { name: "", from: "dock" }, next: [], intensity: "normal", rewards: {}, faults: [], defenseSeen: 0 });
+  assert.equal(normalizeBarre({ defense: { seen: 12 } }).defenseSeen, 12);
   const big = normalizeBarre({ next: Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`n${String(i).padStart(2, "0")}`, { name: `J${i}` }])), intensity: "max" });
   assert.equal(big.next.length, 20);
   assert.equal(big.next[0].name, "J0");
@@ -167,7 +168,7 @@ test("textes façon système : premier texte de chaque liste", () => {
 });
 
 test("BUGS : prix, notification et limites de récompense", () => {
-  assert.deepEqual(Object.fromEntries(BUGS.map((b) => [b.id, b.cost])), { fakead: 500, popups: 1000, crash: 750, projectile: 300, ecranbleu: 750, scan: 500 });
+  assert.deepEqual(Object.fromEntries(BUGS.map((b) => [b.id, b.cost])), { fakead: 500, popups: 1000, crash: 750, projectile: 300, ecranbleu: 750, scan: 500, captcha: 1000 });
   for (const b of BUGS) {
     assert.ok(isBug(b.id));
     assert.ok([...b.title].length <= 45 && [...b.prompt].length <= 200);

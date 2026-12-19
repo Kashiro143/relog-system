@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ADS, BLUE, Deck, PROJECTILE_MARGIN as M, SCAN_LINES, SCAN_RESULT, trajectory } from "./bugContent.ts";
+import { ADS, BLUE, Deck, POPUP_LINES, PROJECTILE_MARGIN as M, QUESTIONS, SCAN_LINES, SCAN_RESULT, trajectory } from "./bugContent.ts";
 
 test("Deck : tout passe une fois avant de revenir, jamais deux fois de suite", () => {
   for (const rng of [() => 0, () => 0.999, Math.random]) {
@@ -26,11 +26,19 @@ test("trajectory : d'un bord à l'opposé par le centre, jamais à l'envers", ()
   assert.equal(edges.size, 4);
 });
 
+test("captcha et pop-ups : assez de textes, réponses claires", () => {
+  assert.ok(QUESTIONS.length >= 12 && POPUP_LINES.length >= 8);
+  assert.equal(new Set(QUESTIONS.map((q) => q.q)).size, QUESTIONS.length);
+  assert.equal(new Set(POPUP_LINES).size, POPUP_LINES.length);
+  for (const q of QUESTIONS) assert.equal(new Set(q.choices.filter(Boolean)).size, 3);
+  assert.deepEqual([...new Set(QUESTIONS.map((q) => q.good))].sort(), [0, 1, 2]);
+});
+
 test("textes des effets : variés, et aucun mot de Twitch", () => {
   assert.ok(ADS.length >= 8);
   assert.equal(new Set(ADS.map((a) => a.title)).size, ADS.length);
   assert.equal(SCAN_RESULT, "97 % virus détecté : Kashiro");
   assert.match(BLUE.title, /^Kashiro\.exe a rencontré un problème/);
-  const all = [...ADS.flatMap((a) => [a.title, a.text, a.cta, a.small]), ...SCAN_LINES, SCAN_RESULT, BLUE.title, BLUE.text, ...BLUE.hints];
-  for (const t of all) assert.doesNotMatch(t, /\b(sub|subs|bits?|raid|lurk|prime|twitch|cheer|follow|stream|viewer|chat)s?\b/i);
+  const all = [...ADS.flatMap((a) => [a.title, a.text, a.cta, a.small]), ...SCAN_LINES, SCAN_RESULT, BLUE.title, BLUE.text, ...BLUE.hints, ...POPUP_LINES, ...QUESTIONS.flatMap((q) => [q.q, ...q.choices])];
+  for (const t of all) assert.doesNotMatch(t, /\b(sub|subs|bits?|raid|lurk|prime|twitch|cheer|follow|stream|viewer|chat|iel)s?\b/i);
 });

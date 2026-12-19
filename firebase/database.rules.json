@@ -1122,6 +1122,7 @@
             "projectile": { ".validate": "newData.isString() && newData.val().length <= 64" },
             "ecranbleu": { ".validate": "newData.isString() && newData.val().length <= 64" },
             "scan": { ".validate": "newData.isString() && newData.val().length <= 64" },
+            "captcha": { ".validate": "newData.isString() && newData.val().length <= 64" },
             "$other": { ".validate": false }
           },
           "event": {
@@ -1131,6 +1132,21 @@
             "text": { ".validate": "newData.isString() && newData.val().length <= 40" },
             "user": { ".validate": "newData.isString() && newData.val().length <= 40" },
             "at": { ".validate": "newData.isNumber() && newData.val() <= now" },
+            "$other": { ".validate": false }
+          },
+          "faults": {
+            "$id": {
+              ".validate": "$id.matches(/^f[01][0-9]$/) && newData.hasChildren(['kind', 'attack', 'user', 'at', 'n'])",
+              "kind": { ".validate": "newData.val() == 'popup' || newData.val() == 'captcha'" },
+              "attack": { ".validate": "newData.isString() && newData.val().length <= 40" },
+              "user": { ".validate": "newData.isString() && newData.val().length <= 40" },
+              "at": { ".validate": "newData.isNumber() && newData.val() <= now" },
+              "n": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() < 100 && newData.val() % 1 == 0" },
+              "$other": { ".validate": false }
+            }
+          },
+          "defense": {
+            "seen": { ".validate": "newData.isNumber() && newData.val() <= now" },
             "$other": { ".validate": false }
           },
           "$other": {

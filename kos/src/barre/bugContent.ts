@@ -48,6 +48,41 @@ export const BLUE = {
   hints: ["KASHIRO_NOT_LESS_OR_EQUAL", "SKILL_NOT_FOUND", "VIRUS_IS_FINE", "TROP_DE_CHARISME_EN_MEMOIRE", "CRITICAL_SOMMEIL_MISSING"],
 };
 
+export const POPUP_LINES = [
+  "Erreur 0x0042 : bonne humeur introuvable",
+  "Le pilote « sérieux.sys » a cessé de fonctionner",
+  "Mémoire pleine de memes",
+  "Mise à jour obligatoire (98 Go)",
+  "Impossible de fermer cette fenêtre",
+  "Le virus vous salue",
+  "Le bouton Démarrer a démarré sans vous",
+  "Kashiro.exe consomme 140 % de l'attention",
+  "Corbeille pleine. Elle demande une pause",
+  "Cette erreur n'a pas d'erreur",
+];
+
+export interface Question {
+  q: string;
+  choices: [string, string, string];
+  good: 0 | 1 | 2;
+}
+
+/** Captcha « Prouvez que vous n'êtes pas un virus ». */
+export const QUESTIONS: Question[] = [
+  { q: "Que fait un virus le dimanche ?", choices: ["Il se repose", "Il se réplique", "Il appelle sa mère"], good: 1 },
+  { q: "Combien de mises à jour faut-il pour changer une ampoule ?", choices: ["Une seule", "Redémarrez d'abord", "L'ampoule n'est plus compatible"], good: 2 },
+  { q: "Quel fichier contient l'innocence de Kashiro ?", choices: ["Fichier introuvable", "innocence.png", "preuve_finale_v7.docx"], good: 0 },
+  { q: "Vous trouvez une clé USB par terre. Que faites-vous ?", choices: ["Je la branche tout de suite", "Je la lèche", "Je la laisse tranquille"], good: 2 },
+  { q: "Que répondre à « Avez-vous essayé de redémarrer ? »", choices: ["Oui (c'est faux)", "Non, jamais", "Redémarrer quoi ?"], good: 0 },
+  { q: "Quel est le meilleur mot de passe ?", choices: ["motdepasse", "Celui que je ne dirai pas ici", "kashiro123"], good: 1 },
+  { q: "Combien d'onglets ouverts, c'est trop ?", choices: ["Douze", "Cent quatre", "Encore un et j'arrête"], good: 2 },
+  { q: "Pourquoi le ventilateur fait-il autant de bruit ?", choices: ["Il applaudit", "Il essaie de s'envoler", "Il fait sa part"], good: 1 },
+  { q: "Que contient le dossier « Nouveau dossier (7) » ?", choices: ["Toute ma vie", "Nouveau dossier (8)", "Rien d'important"], good: 1 },
+  { q: "Un cookie vous demande votre accord. Que dites-vous ?", choices: ["Tout refuser", "Avec du lait", "Il est trop tard, je l'ai mangé"], good: 0 },
+  { q: "Quelle est la capitale du K-OS ?", choices: ["La touche Verr. Maj", "C:\\", "Paris"], good: 0 },
+  { q: "Êtes-vous un virus ?", choices: ["Non", "Non, promis", "Définissez « virus »"], good: 2 },
+];
+
 /** Paquet mélangé : tout sort une fois avant qu'un élément revienne, jamais deux fois de suite. */
 export class Deck<T> {
   private left: T[] = [];

@@ -590,6 +590,32 @@ describe("Barre K-OS", () => {
     for (const bug of ["fakead", "popups", "crash", "projectile", "ecranbleu", "scan"]) await assertSucceeds(db.ref(`relog/barre/Reindal/rewards/${bug}`).set("abc"));
     await assertSucceeds(anon().ref("relog/barre/Reindal").get());
   });
+  const fault = (over = {}) => ({ kind: "popup", attack: "b1", user: "Bob", at: TS, n: 0, ...over });
+  test("pannes et Défense : le membre les écrit, sa source les lit", async () => {
+    const db = as("r", REINDAL);
+    const many = Object.fromEntries(Array.from({ length: 8 }, (_, i) => [`faults/f0${i}`, fault({ n: i })]));
+    await assertSucceeds(db.ref("relog/barre/Reindal").update({ event: { seq: 1, kind: "bug", text: "popups", user: "Bob", at: TS }, ...many }));
+    await assertSucceeds(db.ref("relog/barre/Reindal/faults/f19").set(fault({ kind: "captcha", n: 11 })));
+    await assertSucceeds(anon().ref("relog/barre/Reindal/faults").get());
+    await assertSucceeds(db.ref("relog/barre/Reindal/faults/f00").remove());
+    await assertSucceeds(db.ref("relog/barre/Reindal/faults").remove());
+    await assertSucceeds(db.ref("relog/barre/Reindal/defense/seen").set(TS));
+    await assertSucceeds(db.ref("relog/barre/Reindal/rewards/captcha").set("abc"));
+  });
+  test("pannes : refuse les inconnus, les places en trop et les valeurs fausses", async () => {
+    const db = as("r", REINDAL);
+    for (const who of [anon(), as("x", STRANGER)]) {
+      await assertFails(who.ref("relog/barre/Reindal/faults/f00").set(fault()));
+      await assertFails(who.ref("relog/barre/Reindal/defense/seen").set(TS));
+    }
+    await assertFails(db.ref("relog/barre/Titou/faults/f00").set(fault()));
+    for (const id of ["f20", "f1", "f001", "pirate"]) await assertFails(db.ref(`relog/barre/Reindal/faults/${id}`).set(fault()));
+    const { n: _n, ...partial } = fault();
+    const bad = [partial, { n: 1 }, fault({ kind: "virus" }), fault({ at: Date.now() + 3600000 }), fault({ n: -1 }), fault({ n: 1.5 }), fault({ n: 100 }), fault({ user: "x".repeat(41) }), fault({ attack: "x".repeat(41) }), fault({ pirate: 1 })];
+    for (const v of bad) await assertFails(db.ref("relog/barre/Reindal/faults/f00").set(v));
+    await assertFails(db.ref("relog/barre/Reindal/defense/seen").set(Date.now() + 3600000));
+    await assertFails(db.ref("relog/barre/Reindal/defense/pirate").set(1));
+  });
   test("refuse les valeurs inconnues, les champs en trop et la barre des autres", async () => {
     const db = as("r", REINDAL);
     await assertFails(db.ref("relog/barre/Reindal/current").set({ name: "x", from: "chat" }));

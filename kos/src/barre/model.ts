@@ -2,6 +2,7 @@
 // Logique pure, sans Firebase ni DOM (testée par model.test.ts).
 
 import type { ChatEvent, ChatMessage } from "../twitch/chat";
+import { normalizeFaults, type Fault } from "./faults.ts";
 
 export type NotifKind = "sub" | "gift" | "bits" | "lurk" | "raid" | "bug";
 
@@ -25,7 +26,7 @@ export interface ProgramItem {
   name: string;
 }
 
-export type BugId = "fakead" | "popups" | "crash" | "projectile" | "ecranbleu" | "scan";
+export type BugId = "fakead" | "popups" | "crash" | "projectile" | "ecranbleu" | "scan" | "captcha";
 
 export interface BarreEvent {
   seq: number;
@@ -43,6 +44,10 @@ export interface BarreState {
   /** Récompense Twitch créée pour chaque bug. */
   rewards: Partial<Record<BugId, string>>;
   event?: BarreEvent;
+  /** Pannes à réparer depuis K-OS Défense. */
+  faults: Fault[];
+  /** Dernier signal de K-OS Défense (0 = jamais). */
+  defenseSeen: number;
 }
 
 export type Program = Pick<BarreState, "current" | "next">;
@@ -72,11 +77,12 @@ export const BUGS: { id: BugId; title: string; prompt: string; cost: number }[] 
   { id: "projectile", title: "Projectile raté", prompt: "Une roquette traverse l'écran et rate Kashiro de peu.", cost: 300 },
   { id: "ecranbleu", title: "Écran bleu du K-OS", prompt: "Le K-OS plante en grand pendant quelques secondes.", cost: 750 },
   { id: "scan", title: "Scan antivirus", prompt: "Le K-OS lance une analyse et trouve le coupable.", cost: 500 },
+  { id: "captcha", title: "Captcha", prompt: "Kashiro doit prouver ne pas être un virus.", cost: 1000 },
 ];
 
 export const isBug = (v: unknown): v is BugId => BUGS.some((b) => b.id === v);
 
-export const DEFAULT_BARRE: BarreState = { current: { name: "", from: "dock" }, next: [], intensity: "normal", rewards: {} };
+export const DEFAULT_BARRE: BarreState = { current: { name: "", from: "dock" }, next: [], intensity: "normal", rewards: {}, faults: [], defenseSeen: 0 };
 
 export const cleanName = (s: string) => s.replace(/\s+/g, " ").trim().slice(0, MAX_NAME);
 
@@ -110,6 +116,8 @@ export function normalizeBarre(raw: unknown): BarreState {
     next,
     intensity: r.intensity === "reduced" ? "reduced" : "normal",
     rewards,
+    faults: normalizeFaults(r.faults),
+    defenseSeen: typeof r.defense?.seen === "number" ? r.defense.seen : 0,
   };
   if (ev && typeof ev.seq === "number" && (ev.kind === "bug" || ev.kind === "test") && typeof ev.text === "string")
     out.event = { seq: ev.seq, kind: ev.kind, text: ev.text, user: typeof ev.user === "string" ? ev.user : undefined, at: Number(ev.at) || 0 };
@@ -284,6 +292,11 @@ export const PHRASES = {
     P("ANALYSE PLANIFIÉE", "{u}", "lance l'antivirus"),
     P("MENACE POSSIBLE", "{u}", "demande une vérification"),
     P("SÉCURITÉ", "{u}.exe", "examine le système"),
+  ],
+  captcha: [
+    P("VÉRIFICATION REQUISE", "{u}", "doute de votre humanité"),
+    P("CONTRÔLE D'IDENTITÉ", "{u}.exe", "demande une preuve"),
+    P("ACCÈS SUSPENDU", "{u}", "a verrouillé la session"),
   ],
 } satisfies Record<string, Phrase[]>;
 export type PhraseKey = keyof typeof PHRASES;

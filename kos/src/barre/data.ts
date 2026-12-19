@@ -1,5 +1,6 @@
 import { ref, onValue, update, serverTimestamp, type Unsubscribe } from "firebase/database";
 import { db } from "../firebase";
+import type { NewFaults } from "./faults";
 import { normalizeBarre, type BarreState, type ProgramItem } from "./model";
 
 // Barre K-OS dans Firebase : relog/barre/{membre}. Lecture publique (la source
@@ -27,8 +28,10 @@ export function saveProgram(actorId: string, p: Pick<BarreState, "current" | "ne
   return saveBarre(actorId, { current: p.current, next: nextToDb(p.next) });
 }
 
-export function fireBarreEvent(actorId: string, prevSeq: number, kind: "bug" | "test", text: string, user?: string): Promise<void> {
+/** Envoie un événement et ses pannes d'un seul coup : la source reçoit toujours les deux ensemble. */
+export function fireBarreEvent(actorId: string, prevSeq: number, kind: "bug" | "test", text: string, user?: string, faults: NewFaults = {}): Promise<void> {
   const event: Record<string, unknown> = { seq: prevSeq + 1, kind, text: text.slice(0, 40), at: serverTimestamp() };
   if (user) event.user = user.slice(0, 40);
-  return saveBarre(actorId, { event });
+  const rows = Object.entries(faults).map(([id, f]) => [`faults/${id}`, { ...f, at: serverTimestamp() }]);
+  return saveBarre(actorId, { event, ...Object.fromEntries(rows) });
 }

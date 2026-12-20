@@ -3,10 +3,11 @@ import { db } from "../firebase";
 import { requireMember } from "../auth";
 import { appUrl } from "../appUrl";
 import { watchInbox } from "../directives/data";
-import { CATALOG, toolById, type ToolDef, type ToolId } from "../tools";
+import { CATALOG, TOOL_GROUPS, toolById, type ToolDef, type ToolGroup, type ToolId } from "../tools";
 import { watchMyTools, type MyTools } from "../toolsLive";
 
-// Cockpit : un seul dock OBS avec des onglets. Chaque outil est chargé dans un
+// Cockpit : un seul dock OBS avec les familles du menu, et les onglets de la
+// famille ouverte juste dessous. Chaque outil est chargé dans un
 // cadre qui reste ouvert quand on change d'onglet, pour que la lecture du chat
 // (K-NET), le virus automatique (Bureau) et les missions (Console) continuent
 // de tourner. Ces trois-là démarrent même si on n'ouvre jamais leur onglet.
@@ -23,12 +24,11 @@ interface Tab {
   tool: ToolId | null;
   /** Tourne en fond : chargé dès l'ouverture du Cockpit. */
   engine?: boolean;
-  /** Commence un nouveau groupe dans la barre. */
-  group?: boolean;
+  family: ToolGroup;
 }
 
-/** Onglets : Live, puis les outils du catalogue qui ont un onglet (chat et écran, puis le groupe). */
-const toolTab = (t: ToolDef, group = false): Tab => ({
+/** Onglets : le Tableau de bord, puis les outils du catalogue qui ont un onglet (déjà rangés par famille). */
+const toolTab = (t: ToolDef): Tab => ({
   id: t.id,
   page: (t.cockpit!.href.split("/").pop() ?? "").replace(/\.html$/, ""),
   href: t.cockpit!.href,
@@ -36,13 +36,11 @@ const toolTab = (t: ToolDef, group = false): Tab => ({
   label: t.label,
   tool: t.id,
   engine: t.cockpit!.engine,
-  group,
+  family: t.group,
 });
-const withTab = CATALOG.filter((t) => t.cockpit);
 const TABS: Tab[] = [
-  { id: "live", page: "master", href: "master.html", icon: "📊", label: "Live", tool: null },
-  ...withTab.filter((t) => t.group !== "groupe").map((t) => toolTab(t)),
-  ...withTab.filter((t) => t.group === "groupe").map((t, i) => toolTab(t, i === 0)),
+  { id: "live", page: "master", href: "master.html", icon: "📊", label: "Tableau de bord", tool: null, family: "live" },
+  ...CATALOG.filter((t) => t.cockpit).map(toolTab),
 ];
 
 const STORE = "kos.cockpit.tab";
@@ -51,6 +49,7 @@ const member = await requireMember();
 const me = member.actorId;
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+const famsEl = $("families");
 const tabsEl = $("tabs");
 const stage = $("stage");
 
@@ -66,15 +65,38 @@ const frames = new Map<string, HTMLIFrameElement>();
 const away = new Set<string>();
 let visible = new Set<string>();
 let current = "";
+/** Dernier onglet ouvert dans chaque famille. */
+const lastIn: Partial<Record<ToolGroup, string>> = {};
+
+const famButtons = new Map<ToolGroup, HTMLButtonElement>();
+for (const g of TOOL_GROUPS) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "ck-fam";
+  b.innerHTML = `<span class="i" aria-hidden="true">${g.icon}</span><span class="t">${g.label}</span><span class="n" hidden></span>`;
+  b.addEventListener("click", () => {
+    const shown = TABS.filter((t) => t.family === g.id && visible.has(t.id));
+    const t = shown.find((x) => x.id === lastIn[g.id]) ?? shown[0];
+    if (t) show(t.id);
+  });
+  famsEl.appendChild(b);
+  famButtons.set(g.id, b);
+}
+
+/** Familles qui ont au moins un outil allumé, et onglets de la famille ouverte seulement. */
+function renderBars() {
+  const open = TABS.find((t) => t.id === current)?.family;
+  for (const [id, b] of famButtons) {
+    const shown = TABS.filter((t) => t.family === id && visible.has(t.id));
+    b.hidden = !shown.length;
+    b.title = shown.map((t) => t.label).join(" · ");
+    b.setAttribute("aria-pressed", String(id === open));
+  }
+  for (const t of TABS) buttons.get(t.id)!.hidden = !visible.has(t.id) || t.family !== open;
+}
 
 const buttons = new Map<string, HTMLButtonElement>();
 for (const t of TABS) {
-  if (t.group) {
-    const sep = document.createElement("span");
-    sep.className = "ck-sep";
-    sep.dataset.before = t.id;
-    tabsEl.appendChild(sep);
-  }
   const b = document.createElement("button");
   b.type = "button";
   b.className = "ck-tab";
@@ -113,6 +135,8 @@ function show(id: string) {
   const t = TABS.find((x) => x.id === id && visible.has(x.id)) ?? TABS.find((x) => visible.has(x.id));
   if (!t) return;
   current = t.id;
+  lastIn[t.family] = t.id;
+  renderBars();
   frameOf(t);
   for (const [fid, f] of frames) f.classList.toggle("on", fid === t.id);
   for (const [bid, b] of buttons) b.setAttribute("aria-selected", String(bid === t.id));
@@ -131,7 +155,6 @@ function applyTools(tools: MyTools) {
   // Sans membre relié, seuls les outils du groupe ont un sens (les autres lisent ta chaîne).
   visible = new Set(TABS.filter((t) => !t.tool || (tools.active(t.tool) && (me || toolById(t.tool).group === "groupe"))).map((t) => t.id));
   for (const t of TABS) {
-    buttons.get(t.id)!.hidden = !visible.has(t.id);
     // Outil fermé : son cadre est retiré, ce qui arrête aussi ce qu'il faisait tourner.
     if (!visible.has(t.id) && frames.has(t.id)) {
       frames.get(t.id)!.remove();
@@ -140,12 +163,7 @@ function applyTools(tools: MyTools) {
       buttons.get(t.id)!.classList.remove("live");
     }
   }
-  tabsEl.querySelectorAll<HTMLElement>(".ck-sep").forEach((sep) => {
-    const i = TABS.findIndex((t) => t.id === sep.dataset.before);
-    const before = TABS.slice(0, i).some((t) => visible.has(t.id));
-    const after = TABS.slice(i).some((t) => visible.has(t.id));
-    sep.hidden = !(before && after);
-  });
+  renderBars();
 
   if (!current || !visible.has(current)) {
     let wanted = location.hash.slice(1);
@@ -216,20 +234,17 @@ $("popout").addEventListener("click", () => {
   window.open(url.pathname + url.search, "_blank", "noopener");
 });
 
-// Nombre de propositions en attente, affiché sur l'onglet Directives.
+// Nombre de propositions en attente : sur l'onglet Directives, et sur sa famille quand on est ailleurs.
 if (me)
   watchInbox(me, (inbox) => {
     const n = Object.keys(inbox).length;
-    const b = buttons.get("directives");
-    if (!b) return;
-    let badge = b.querySelector<HTMLElement>(".n");
-    if (!badge) {
-      badge = document.createElement("span");
-      badge.className = "n";
-      b.appendChild(badge);
+    const tab = buttons.get("directives")!;
+    if (!tab.querySelector(".n")) tab.insertAdjacentHTML("beforeend", `<span class="n"></span>`);
+    for (const b of [tab, famButtons.get(toolById("directives").group)!]) {
+      const badge = b.querySelector<HTMLElement>(".n")!;
+      badge.textContent = n ? String(n) : "";
+      badge.hidden = !n;
     }
-    badge.textContent = n ? String(n) : "";
-    badge.hidden = !n;
   });
 
 const net = $("net");

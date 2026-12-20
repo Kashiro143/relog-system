@@ -11,24 +11,23 @@
       .ck-bar { flex: none; display: flex; align-items: stretch; gap: 2px; height: 36px; padding: 0 6px 0 10px; background: var(--panel-strong, rgba(0, 0, 0, 0.78)); border-bottom: 1px solid rgba(var(--accent-rgb), 0.4); }
       .ck-brand { align-self: center; font: 400 12px var(--font-display); letter-spacing: 4px; color: var(--text-strong); padding-right: 8px; white-space: nowrap; }
       .ck-brand b { font-weight: 400; color: var(--accent-neon); letter-spacing: 1px; margin-left: 3px; }
-      .ck-tabs { flex: 1; min-width: 0; display: flex; align-items: stretch; gap: 2px; overflow-x: auto; scrollbar-width: none; }
+      .ck-fams { flex: 1; min-width: 0; display: flex; align-items: stretch; gap: 2px; }
+      .ck-fam { display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; border: 0; background: transparent; box-shadow: none; color: var(--text-dim); font-size: 12.5px; font-weight: 600; white-space: nowrap; clip-path: none; border-radius: 0; }
+      .ck-fam[hidden] { display: none; }
+      .ck-fam:hover { color: var(--text-strong); background: rgba(var(--accent-rgb), 0.14); }
+      .ck-fam[aria-pressed="true"] { color: var(--on-accent); background: var(--accent-neon); }
+      .ck-tabs { flex: none; height: 32px; display: flex; align-items: stretch; gap: 2px; padding: 0 6px; overflow-x: auto; scrollbar-width: none; background: var(--panel-strong, rgba(0, 0, 0, 0.6)); border-bottom: 1px solid var(--border); }
       .ck-tabs::-webkit-scrollbar { display: none; }
       .ck-tab { position: relative; display: inline-flex; align-items: center; gap: 6px; padding: 0 11px; border: 0; border-bottom: 2px solid transparent; background: transparent; box-shadow: none; color: var(--text-dim); font-size: 12.5px; font-weight: 600; white-space: nowrap; clip-path: none; border-radius: 0; }
       .ck-tab:hover { color: var(--text-strong); background: rgba(var(--accent-rgb), 0.12); }
       .ck-tab[aria-selected="true"] { color: var(--text-strong); border-bottom-color: var(--accent-neon); background: rgba(var(--accent-rgb), 0.16); }
       .ck-tab .i { font-size: 15px; }
-      /* Version condensée : icônes seules, le nom de l'onglet ouvert reste affiché. */
-      .ck-tab { padding: 0 10px; }
-      .ck-tab .t { display: none; }
-      .ck-tab[aria-selected="true"] .t { display: inline; }
       .ck-tab[hidden] { display: none; }
       /* Point vert : l'outil tourne en fond (il lit le chat ou lance des événements). */
       .ck-tab .run { position: absolute; top: 5px; right: 4px; width: 6px; height: 6px; border-radius: 50%; background: var(--status-online); box-shadow: 0 0 6px var(--status-online); display: none; }
       .ck-tab.live .run { display: block; }
-      .ck-tab .n { min-width: 16px; padding: 0 4px; border-radius: 8px; background: var(--status-offline); color: var(--text-strong); font: 700 11px/16px var(--font-mono); text-align: center; }
-      .ck-tab .n[hidden] { display: none; }
-      .ck-sep { flex: none; width: 1px; margin: 10px 4px; background: var(--border-strong); }
-      .ck-sep[hidden] { display: none; }
+      .ck-fam .n, .ck-tab .n { min-width: 16px; padding: 0 4px; border-radius: 8px; background: var(--status-offline); color: var(--text-strong); font: 700 11px/16px var(--font-mono); text-align: center; }
+      .ck-fam .n[hidden], .ck-tab .n[hidden] { display: none; }
       .ck-tools { flex: none; display: flex; align-items: center; gap: 2px; padding-left: 4px; }
       .ck-tools button { padding: 5px 8px; font-size: 14px; background: transparent; border: 0; box-shadow: none; color: var(--text-dim); }
       .ck-tools button:hover { color: var(--text-strong); background: rgba(var(--accent-rgb), 0.14); }
@@ -40,20 +39,22 @@
       .ck-stage iframe.on { visibility: visible; pointer-events: auto; }
       .ck-empty { position: absolute; inset: 0; display: grid; place-items: center; color: var(--text-dim); font-size: 13px; }
       @media (max-width: 760px) { .ck-brand b { display: none; } }
-      @media (max-width: 480px) { .ck-tab[aria-selected="true"] .t { display: none; } }
+      /* Dock étroit : familles en icônes, les onglets gardent leur nom et défilent. */
+      @media (max-width: 560px) { .ck-fam .t { display: none; } .ck-fam { font-size: 15px; } }
       @media (max-width: 420px) { .ck-brand { display: none; } }
     </style>
   </head>
   <body>
     <header class="ck-bar">
       <span class="ck-brand">K-OS<b>///</b></span>
-      <nav class="ck-tabs" id="tabs" role="tablist" aria-label="Outils du Cockpit"></nav>
+      <nav class="ck-fams" id="families" aria-label="Familles d'outils"></nav>
       <div class="ck-tools">
         <span class="ck-net" id="net" title="Connexion au K-OS"></span>
         <button id="reload" title="Recharger l'onglet affiché" aria-label="Recharger l'onglet affiché">↻</button>
         <button id="popout" title="Ouvrir l'onglet affiché dans une fenêtre à part" aria-label="Ouvrir dans une fenêtre à part">↗</button>
       </div>
     </header>
+    <div class="ck-tabs" id="tabs" role="tablist" aria-label="Outils de la famille"></div>
     <main class="ck-stage" id="stage"><div class="ck-empty">Chargement du Cockpit…</div></main>
     <script type="module" src="/src/pages/cockpit.ts"></script>
   </body>

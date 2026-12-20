@@ -71,10 +71,10 @@
       details.manual summary { cursor: pointer; color: var(--text-dim); font-size: 12px; }
       details.manual .docks { margin-top: 10px; }
       .docks { display: grid; gap: 8px; }
-      .dock-row { display: grid; grid-template-columns: 150px minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+      .dock-row { display: grid; grid-template-columns: 150px minmax(0, 1fr) auto auto; gap: 8px; align-items: center; }
       .dock-row b { font-size: 13px; }
       .dock-row input { font-family: var(--font-mono); font-size: 11px; }
-      @media (max-width: 560px) { .dock-row { grid-template-columns: 1fr auto; } .dock-row b { grid-column: 1 / -1; } }
+      @media (max-width: 560px) { .dock-row { grid-template-columns: 1fr auto auto; } .dock-row b { grid-column: 1 / -1; } }
     </style>
   </head>
   <body>

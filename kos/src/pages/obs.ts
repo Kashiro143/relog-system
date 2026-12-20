@@ -58,7 +58,15 @@ function linkRow(name: string, url: string) {
   });
   return row;
 }
-$("docks").appendChild(linkRow("K-OS Cockpit", COCKPIT_URL));
+const cockpitRow = linkRow("K-OS Cockpit", COCKPIT_URL);
+const openCockpit = document.createElement("a");
+openCockpit.className = "btn btn-sm";
+openCockpit.href = COCKPIT_URL;
+openCockpit.target = "_blank";
+openCockpit.rel = "noopener";
+openCockpit.textContent = "Ouvrir ↗";
+cockpitRow.appendChild(openCockpit);
+$("docks").appendChild(cockpitRow);
 
 let items: ObsItem[] = [];
 let toolsActive: (id: ToolId) => boolean = () => true;

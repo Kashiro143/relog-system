@@ -5,47 +5,22 @@ import { appUrl } from "../appUrl";
 import { watchActors } from "../registry";
 import type { Member } from "../auth";
 import { allowed, toolOfPage, watchAccess } from "../access";
-import { CATALOG, type ToolDef, type ToolId } from "../tools";
-import { watchMyTools } from "../toolsLive";
+import { watchMyTools, type MyTools } from "../toolsLive";
+import { familyTarget, navFamilies, navPlace, type NavFamily, type NavPage } from "../nav";
 
-// Barre de navigation commune à toutes les pages connectées du K-OS.
+// Barre de navigation commune à toutes les pages connectées du K-OS : 5 familles
+// (nav.ts), et les pages de la famille ouverte en onglets juste dessous.
 // En dock OBS étroit, elle se réduit aux icônes.
-
-interface NavItem {
-  page: string;
-  href: string;
-  icon: string;
-  label: string;
-  title: string;
-  /** Outil du catalogue : caché s'il est éteint ou fermé. */
-  tool?: ToolId;
-}
 
 const STYLE = `
 .kos-shell { position: sticky; top: 0; z-index: 50; display: flex; align-items: center; gap: 6px; padding: 0 14px; height: var(--shell-h); background: rgba(0, 0, 0, 0.72); backdrop-filter: blur(8px); border-bottom: 1px solid rgba(var(--accent-rgb), 0.35); }
 .kos-shell .brand { font: 400 13px var(--font-display); letter-spacing: 5px; color: var(--text-strong); text-decoration: none; padding: 6px 12px 6px 0; margin-right: 6px; white-space: nowrap; }
 .kos-shell .brand b { font-weight: 400; color: var(--accent-neon); letter-spacing: 1px; margin-left: 4px; }
 .kos-shell .links { display: flex; align-items: center; gap: 4px; flex: 1; min-width: 0; }
-.kos-shell .gm { position: relative; }
-.kos-shell .gm[hidden] { display: none; }
-.kos-shell .gm > button { display: inline-flex; align-items: center; gap: 7px; padding: 7px 12px 7px 14px; font-size: 12.5px; font-weight: 600; color: var(--text-dim); background: transparent; border: 0; box-shadow: none; white-space: nowrap; clip-path: polygon(7px 0, 100% 0, calc(100% - 7px) 100%, 0 100%); }
-.kos-shell .gm > button:hover, .kos-shell .gm.open > button { color: var(--text-strong); background: rgba(var(--accent-rgb), 0.14); }
-.kos-shell .gm.here > button { color: var(--on-accent); background: var(--accent-neon); }
-.kos-shell .gm > button .cur { font-weight: 400; opacity: 0.85; }
-.kos-shell .gm > button .cur:not(:empty)::before { content: "· "; }
-.kos-shell .gm > button .ch { font-size: 9px; opacity: 0.7; }
-.kos-shell .gm .drop { display: none; position: absolute; left: 0; top: calc(100% + 8px); min-width: 240px; padding: 6px; background: var(--panel-strong, rgba(2, 6, 40, 0.97)); border: 1px solid rgba(var(--accent-rgb), 0.45); box-shadow: 0 14px 40px rgba(0, 0, 0, 0.55); z-index: 60; }
-.kos-shell .gm.open .drop { display: grid; gap: 2px; }
-.kos-shell .gm .drop a { clip-path: none; padding: 9px 12px; font-size: 13px; }
-.kos-shell .gm .drop a[hidden] { display: none; }
-.kos-shell .gm .drop a small { display: block; font-weight: 400; font-size: 11px; color: var(--text-faint); margin-top: 1px; white-space: normal; }
-.kos-shell .gm .drop a[aria-current="page"] small { color: color-mix(in srgb, var(--on-accent) 70%, transparent); }
-.kos-shell .gm .drop a .t { display: block; }
 .kos-shell .links a { position: relative; display: inline-flex; align-items: center; gap: 7px; padding: 7px 14px; color: var(--text-dim); text-decoration: none; font-size: 12.5px; font-weight: 600; white-space: nowrap; clip-path: polygon(7px 0, 100% 0, calc(100% - 7px) 100%, 0 100%); transition: color .15s, background .15s; }
+.kos-shell .links a[hidden] { display: none; }
 .kos-shell .links a:hover { color: var(--text-strong); background: rgba(var(--accent-rgb), 0.14); }
 .kos-shell .links a[aria-current="page"] { color: var(--on-accent); background: var(--accent-neon); }
-.kos-shell .links .sep { width: 1px; height: 18px; background: var(--border-strong); margin: 0 8px; flex: none; }
-.kos-shell .links .grp { font: 400 9px var(--font-display); letter-spacing: 2px; text-transform: uppercase; color: var(--text-faint); padding: 0 4px 0 2px; white-space: nowrap; }
 .kos-shell .me { display: flex; align-items: center; gap: 8px; flex: none; font-size: 13px; }
 .kos-shell .me .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--c, var(--accent-neon)); box-shadow: 0 0 8px var(--c, var(--accent-neon)); }
 .kos-shell .me .acct { color: inherit; text-decoration: none; padding: 4px 6px; }
@@ -54,11 +29,17 @@ const STYLE = `
 .kos-shell .me .name { font-weight: 700; max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .kos-shell .me .role { font-size: 11px; color: var(--text-dim); }
 .kos-shell .me button { padding: 6px 10px; font-size: 12px; }
-@media (max-width: 1240px) { .kos-shell .links .grp, .kos-shell .me .role { display: none; } }
-@media (max-width: 1080px) {
-  .kos-shell .links > a .t, .kos-shell .gm > button .t, .kos-shell .gm > button .cur { display: none; }
-  .kos-shell .links > a, .kos-shell .gm > button { padding: 7px 11px; font-size: 16px; }
-  .kos-shell .gm:last-of-type .drop { left: auto; right: 0; }
+.kos-tabs { display: flex; align-items: stretch; gap: 2px; padding: 0 14px; background: var(--panel-strong, rgba(2, 6, 40, 0.94)); border-bottom: 1px solid var(--border); overflow-x: auto; scrollbar-width: none; }
+.kos-tabs[hidden] { display: none; }
+.kos-tabs::-webkit-scrollbar { display: none; }
+.kos-tabs a { display: inline-flex; align-items: center; gap: 7px; padding: 9px 13px; border-bottom: 2px solid transparent; color: var(--text-dim); text-decoration: none; font-size: 13px; font-weight: 600; white-space: nowrap; }
+.kos-tabs a[hidden] { display: none; }
+.kos-tabs a:hover { color: var(--text-strong); background: rgba(var(--accent-rgb), 0.12); }
+.kos-tabs a[aria-current="page"] { color: var(--text-strong); border-bottom-color: var(--accent-neon); background: rgba(var(--accent-rgb), 0.16); }
+@media (max-width: 1080px) { .kos-shell .me .role { display: none; } }
+@media (max-width: 860px) {
+  .kos-shell .links > a .t { display: none; }
+  .kos-shell .links > a { padding: 7px 11px; font-size: 16px; }
 }
 @media (max-width: 520px) {
   .kos-shell .me .name, .kos-shell .me .out-t { display: none; }
@@ -93,7 +74,7 @@ const STYLE = `
 .kos-closed .panel { max-width: 440px; text-align: center; display: grid; gap: 12px; justify-items: center; }
 .kos-closed p { margin: 0; color: var(--text-dim); }
 /* Page affichée dans un onglet du Cockpit : le Cockpit fournit déjà la navigation. */
-.kos-in-cockpit .kos-shell, .kos-in-cockpit .kos-status { display: none; }
+.kos-in-cockpit .kos-shell, .kos-in-cockpit .kos-tabs, .kos-in-cockpit .kos-status { display: none; }
 .kos-in-cockpit body { padding-bottom: 0; }
 .kos-in-cockpit .kos-closed { inset: 0; }
 `;
@@ -110,16 +91,11 @@ function injectStyleOnce() {
  * Accès réglés par le propriétaire (Tableau de bord → Accès) : les outils
  * fermés disparaissent du menu, et leur page affiche un écran « accès fermé ».
  */
-function guardAccess(member: Member, nav: HTMLElement, page: string): Promise<boolean> {
+function guardAccess(member: Member, page: string): Promise<boolean> {
   let screen: HTMLElement | null = null;
   let first: boolean | null = null;
   let resolveFirst!: (open: boolean) => void;
   const ready = new Promise<boolean>((r) => (resolveFirst = r));
-  // Liens d'outils : visibles seulement si l'outil est allumé (et ouvert).
-  watchMyTools(member, (tools) => {
-    nav.querySelectorAll<HTMLAnchorElement>("a[data-tool]").forEach((a) => (a.hidden = !tools.active(a.dataset.tool as ToolId)));
-    nav.querySelectorAll<HTMLElement>(".gm").forEach((g) => (g.hidden = !g.querySelector("a[data-page]:not([hidden])")));
-  });
   watchAccess((access) => {
     const tool = toolOfPage(page);
     const closed = !!tool && !allowed(access, member.actorId, "tools", tool.id, member.isOwner);
@@ -145,25 +121,59 @@ function guardAccess(member: Member, nav: HTMLElement, page: string): Promise<bo
   return ready;
 }
 
-/** Menus déroulants : un seul ouvert à la fois, fermés au clic dehors ou avec Échap. */
-function setupMenus(nav: HTMLElement) {
-  const close = () =>
-    nav.querySelectorAll(".gm.open").forEach((g) => {
-      g.classList.remove("open");
-      g.querySelector("button")!.setAttribute("aria-expanded", "false");
-    });
-  nav.querySelectorAll<HTMLElement>(".gm").forEach((g) => {
-    const btn = g.querySelector("button")!;
-    btn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      const open = !g.classList.contains("open");
-      close();
-      g.classList.toggle("open", open);
-      btn.setAttribute("aria-expanded", String(open));
-    });
-  });
-  document.addEventListener("click", close);
-  document.addEventListener("keydown", (e) => e.key === "Escape" && close());
+const LAST = "kos.nav.last";
+
+/** Dernière page ouverte dans chaque famille, retenue dans ce navigateur. */
+function readLast(): Partial<Record<string, string>> {
+  try {
+    return (JSON.parse(localStorage.getItem(LAST) ?? "{}") as Record<string, string> | null) ?? {};
+  } catch {
+    return {};
+  }
+}
+
+function saveLast(family: string, page: string) {
+  try {
+    localStorage.setItem(LAST, JSON.stringify({ ...readLast(), [family]: page }));
+  } catch {
+    /* stockage indisponible : la famille ouvrira sa première page */
+  }
+}
+
+function navLink(p: { href: string; icon: string; label: string; title: string }, current: boolean) {
+  const a = document.createElement("a");
+  a.href = appUrl(p.href);
+  a.title = p.title;
+  if (current) a.setAttribute("aria-current", "page");
+  a.innerHTML = `<span class="i" aria-hidden="true"></span><span class="t"></span>`;
+  a.querySelector(".i")!.textContent = p.icon;
+  a.querySelector(".t")!.textContent = p.label;
+  return a;
+}
+
+/** Remplit les familles et les onglets ; renvoie la mise à jour à appeler quand les outils changent. */
+function buildNav(families: NavFamily[], page: string, links: HTMLElement, tabs: HTMLElement) {
+  const place = navPlace(families, page);
+  const last = readLast();
+  const heads = families.map((f) => ({ f, a: navLink({ href: f.pages[0].href, icon: f.icon, label: f.label, title: f.label }, f === place?.family) }));
+  links.replaceChildren(...heads.map((h) => h.a));
+  const entries = (place?.family.pages ?? []).map((p) => ({ p, a: navLink(p, p === place?.entry) }));
+  tabs.replaceChildren(...entries.map((e) => e.a));
+  tabs.setAttribute("aria-label", place ? `Pages : ${place.family.label}` : "Pages");
+  tabs.hidden = !place;
+
+  return (tools: MyTools) => {
+    const isVisible = (p: NavPage) => !p.tool || tools.active(p.tool);
+    for (const { f, a } of heads) {
+      const target = familyTarget(f, isVisible, last[f.id]);
+      a.hidden = !target;
+      if (!target) continue;
+      a.href = appUrl(target.href);
+      a.title = f.pages.filter(isVisible).map((p) => p.label).join(" · ");
+    }
+    // La page ouverte garde son onglet même si son outil est éteint (ouverte par un lien direct).
+    for (const { p, a } of entries) a.hidden = !isVisible(p) && p !== place?.entry;
+  };
 }
 
 /** Vrai si la page est chargée dans un onglet du Cockpit (dock OBS unique). */
@@ -197,71 +207,18 @@ function currentPage(): string {
 export function mountShell(member: Member, onSignOut: () => void): Promise<boolean> {
   injectStyleOnce();
   const me = member.actorId;
-  // Trois groupes, selon le moment où on s'en sert. Les outils viennent du
-  // catalogue (tools.ts) et n'apparaissent que s'ils sont allumés.
-  const toolItem = (t: ToolDef): NavItem => ({ page: t.pages[0] ?? `tool-${t.id}`, href: t.href, icon: t.icon, label: t.label, title: t.line, tool: t.id });
-  const groups: { id: string; icon: string; label: string; items: NavItem[] }[] = [
-    {
-      id: "live",
-      icon: "🔴",
-      label: "En live",
-      items: [
-        { page: "master", href: "master.html", icon: "📊", label: "Tableau de bord", title: "Ton stream, ton bouton panique, les signaux" },
-        ...(me ? CATALOG.filter((t) => t.group !== "groupe").map(toolItem) : []),
-      ],
-    },
-    {
-      id: "ensemble",
-      icon: "🤝",
-      label: "Ensemble",
-      items: [
-        ...CATALOG.filter((t) => t.group === "groupe").map(toolItem),
-        ...(member.isOwner ? [{ page: "controle", href: "controle.html", icon: "🛰", label: "Salle de contrôle", title: "Page publique à partager : tous les streams du collectif en direct" }] : []),
-      ],
-    },
-    {
-      id: "reglages",
-      icon: "⚙",
-      label: "Réglages",
-      items: [
-        ...(me
-          ? [
-              { page: "cockpit", href: "cockpit.html", icon: "🎛", label: "Cockpit", title: "Tous tes outils du live dans un seul dock OBS, avec des onglets" },
-              { page: "obs", href: "obs.html", icon: "🧩", label: "Installer OBS", title: "Ajouter le K-OS dans tes scènes OBS automatiquement" },
-              { page: "disposition", href: "disposition.html", icon: "🧭", label: "Disposition", title: "Placer chaque bloc de l'overlay sur ton stream" },
-            ]
-          : []),
-        { page: "compte", href: "compte.html", icon: "👤", label: "Mon compte", title: "Profil, style du K-OS, préférences" },
-        ...(member.isOwner ? [{ page: "forge", href: "forge.html", icon: "👥", label: "Membres", title: "Membres, invitations, modes, clé GIPHY" }] : []),
-      ],
-    },
-  ];
-
   const page = currentPage();
   const embedded = inCockpit();
   if (embedded) {
     document.documentElement.classList.add("kos-in-cockpit");
     routeLinksToCockpit();
   }
-  const link = (item: NavItem) =>
-    `<a href="${appUrl(item.href)}" data-page="${item.page}"${item.tool ? ` data-tool="${item.tool}"` : ""} title="${item.title}"${item.page === page ? ' aria-current="page"' : ""}><span class="i" aria-hidden="true">${item.icon}</span><span class="t">${item.label}</span></a>`;
-  /** Dans un menu : le nom et une ligne d'explication. */
-  const dropLink = (item: NavItem) =>
-    `<a href="${appUrl(item.href)}" data-page="${item.page}"${item.tool ? ` data-tool="${item.tool}"` : ""}${item.page === page ? ' aria-current="page"' : ""}><span class="i" aria-hidden="true">${item.icon}</span><span class="t">${item.label}<small>${item.title}</small></span></a>`;
-  const groupHtml = (g: (typeof groups)[number]) => {
-    const here = g.items.find((i) => i.page === page);
-    return `<div class="gm${here ? " here" : ""}" data-g="${g.id}"><button type="button" aria-haspopup="true" aria-expanded="false" title="${g.label}"><span class="i" aria-hidden="true">${g.icon}</span><span class="t">${g.label}</span><span class="cur">${here ? here.label : ""}</span><span class="ch" aria-hidden="true">▾</span></button><div class="drop" role="menu">${g.items.map(dropLink).join("")}</div></div>`;
-  };
-
   const nav = document.createElement("nav");
   nav.className = "kos-shell";
   nav.setAttribute("aria-label", "Navigation K-OS");
   nav.innerHTML = `
     <a class="brand" href="${appUrl("")}" title="Accueil du K-OS">K-OS<b>///</b></a>
-    <div class="links">
-      ${link({ page: "index", href: "", icon: "🏠", label: "Accueil", title: "Accueil et liens OBS" })}
-      ${groups.filter((g) => g.items.length).map(groupHtml).join("")}
-    </div>
+    <div class="links"></div>
     <div class="me">
       <span class="dot"></span>
       <a class="acct" href="${appUrl("compte.html")}" title="Mon compte : profil, style du K-OS, préférences"><span class="name"></span> <span class="role"></span></a>
@@ -272,10 +229,16 @@ export function mountShell(member: Member, onSignOut: () => void): Promise<boole
   nav.querySelector(".me button")!.addEventListener("click", onSignOut);
   if (page === "compte") nav.querySelector(".acct")?.setAttribute("aria-current", "page");
   // Le Cockpit a ses propres onglets : la barre reste hors de la page (elle sert encore aux accès).
-  if (page !== "cockpit") document.body.prepend(nav);
-  setupMenus(nav);
+  const tabs = document.createElement("nav");
+  tabs.className = "kos-tabs";
+  const families = navFamilies({ linked: !!me, isOwner: member.isOwner });
+  const updateNav = buildNav(families, page, nav.querySelector<HTMLElement>(".links")!, tabs);
+  watchMyTools(member, updateNav);
+  if (page !== "cockpit") document.body.prepend(nav, tabs);
+  const here = navPlace(families, page);
+  if (here && !embedded) saveLast(here.family.id, here.entry.page);
   if (me) watchPrefs(me);
-  const access = guardAccess(member, nav, page);
+  const access = guardAccess(member, page);
   if (!embedded && page !== "cockpit") mountStatusBar(member);
   if (!embedded) bootSequence(member);
 

@@ -26,7 +26,7 @@ if (me) {
   for (const g of TOOL_GROUPS) {
     const head = document.createElement("div");
     head.className = "grp";
-    head.textContent = g.label;
+    head.textContent = `// ${g.label.toUpperCase()}`;
     const grid = document.createElement("div");
     grid.className = "tiles";
     for (const t of CATALOG.filter((x) => x.group === g.id)) {

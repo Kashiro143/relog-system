@@ -18,7 +18,7 @@ export type ToolId =
   | "startingsoon"
   | "barre";
 
-export type ToolGroup = "groupe" | "chat" | "ecran";
+export type ToolGroup = "live" | "creer" | "ecran" | "groupe";
 
 export interface ToolDef {
   id: ToolId;
@@ -41,27 +41,29 @@ export interface ToolDef {
   blocks?: string[];
 }
 
-export const TOOL_GROUPS: { id: ToolGroup; label: string }[] = [
-  { id: "groupe", label: "// AVEC LE GROUPE" },
-  { id: "chat", label: "// AVEC TON CHAT" },
-  { id: "ecran", label: "// SUR TON ÉCRAN" },
+/** Familles d'outils, dans l'ordre du menu, de l'Accueil et du Cockpit. */
+export const TOOL_GROUPS: { id: ToolGroup; icon: string; label: string }[] = [
+  { id: "live", icon: "🔴", label: "Live" },
+  { id: "creer", icon: "✨", label: "Créer" },
+  { id: "ecran", icon: "🖥", label: "Écran" },
+  { id: "groupe", icon: "🤝", label: "Groupe" },
 ];
 
 export const CATALOG: ToolDef[] = [
-  { id: "gif", icon: "💬", label: "GIF", line: "Envoyer un GIF chez les autres", group: "groupe", defaultOn: true, href: "relog.html", pages: ["relog"], cockpit: { href: "relog.html" }, layers: ["gif-layer"], blocks: ["gifs"] },
-  { id: "room", icon: "🎨", label: "Salons", line: "Dessiner ensemble", group: "groupe", defaultOn: true, href: "room.html", pages: ["room"], cockpit: { href: "room.html" }, layers: ["room-layer", "room-screen"] },
-  { id: "watch", icon: "📺", label: "Watch-party", line: "Regarder une vidéo ensemble", group: "groupe", defaultOn: false, href: "watch.html", pages: ["watch"], cockpit: { href: "watch.html" }, layers: ["video-layer"] },
-  { id: "reactions", icon: "😂", label: "Réactions", line: "Le chat lance des emojis", group: "chat", defaultOn: false, href: "master.html#rx-panel", pages: [], layers: ["react-layer"], blocks: ["reactions"] },
-  { id: "knet", icon: "📡", label: "K-NET", line: "Le chat poste, tu valides", group: "chat", defaultOn: false, href: "knet.html", pages: ["knet"], cockpit: { href: "knet.html", engine: true }, layers: ["knet-layer"], blocks: ["knet"] },
-  { id: "directives", icon: "📜", label: "Directives", line: "Le chat propose des défis", group: "chat", defaultOn: false, href: "directives.html", pages: ["directives"], cockpit: { href: "directives.html", engine: true }, layers: ["directives-layer"], blocks: ["directives"] },
-  { id: "console", icon: "🛰", label: "Console agent", line: "Le chat joue sur son téléphone", group: "chat", defaultOn: false, href: "console.html", pages: ["console"], cockpit: { href: "console.html", engine: true }, layers: ["console-layer"], blocks: ["console"] },
-  { id: "instances", icon: "🎟", label: "Instances", line: "Le chat paie pour agir sur le live", group: "chat", defaultOn: false, href: "instances.html", pages: ["instances"], cockpit: { href: "instances.html", engine: true }, layers: ["inst-layer", "inst-fx-layer", "inst-target-layer"], blocks: ["instances", "avatar"] },
-  { id: "protocoles", icon: "⚙", label: "Protocoles", line: "Commandes et mises en scène", group: "chat", defaultOn: false, href: "protocoles.html", pages: ["protocoles"], cockpit: { href: "protocoles.html" }, layers: ["stage-layer"] },
-  { id: "recompenses", icon: "🎁", label: "Récompenses", line: "Tes récompenses de points de chaîne", group: "chat", defaultOn: false, href: "recompenses.html", pages: ["recompenses"], cockpit: { href: "recompenses.html" } },
+  { id: "directives", icon: "📜", label: "Directives", line: "Le chat propose des défis", group: "live", defaultOn: false, href: "directives.html", pages: ["directives"], cockpit: { href: "directives.html", engine: true }, layers: ["directives-layer"], blocks: ["directives"] },
+  { id: "knet", icon: "📡", label: "K-NET", line: "Le chat poste, tu valides", group: "live", defaultOn: false, href: "knet.html", pages: ["knet"], cockpit: { href: "knet.html", engine: true }, layers: ["knet-layer"], blocks: ["knet"] },
+  { id: "instances", icon: "🎟", label: "Instances", line: "Le chat paie pour agir sur le live", group: "live", defaultOn: false, href: "instances.html", pages: ["instances"], cockpit: { href: "instances.html", engine: true }, layers: ["inst-layer", "inst-fx-layer", "inst-target-layer"], blocks: ["instances", "avatar"] },
+  { id: "console", icon: "🛰", label: "Console agent", line: "Le chat joue sur son téléphone", group: "live", defaultOn: false, href: "console.html", pages: ["console"], cockpit: { href: "console.html", engine: true }, layers: ["console-layer"], blocks: ["console"] },
+  { id: "reactions", icon: "😂", label: "Réactions", line: "Le chat lance des emojis", group: "live", defaultOn: false, href: "master.html#rx-panel", pages: [], layers: ["react-layer"], blocks: ["reactions"] },
+  { id: "protocoles", icon: "⚙", label: "Protocoles", line: "Commandes et mises en scène", group: "creer", defaultOn: false, href: "protocoles.html", pages: ["protocoles"], cockpit: { href: "protocoles.html" }, layers: ["stage-layer"] },
+  { id: "recompenses", icon: "🎁", label: "Récompenses", line: "Tes récompenses de points de chaîne", group: "creer", defaultOn: false, href: "recompenses.html", pages: ["recompenses"], cockpit: { href: "recompenses.html" } },
+  { id: "barre", icon: "▭", label: "Barre", line: "Le programme du stream et les notifications", group: "ecran", defaultOn: false, href: "barre-dock.html", pages: ["barre-dock", "notifs", "defense"], cockpit: { href: "barre-dock.html", engine: true } },
   { id: "bureau", icon: "🖥", label: "Bureau", line: "Fenêtres autour du jeu", group: "ecran", defaultOn: false, href: "bureau.html", pages: ["bureau"], cockpit: { href: "bureau.html", engine: true } },
   { id: "terminal", icon: "💻", label: "Terminal", line: "Messages du virus", group: "ecran", defaultOn: false, href: "kashiro-terminal.html", pages: ["kashiro-terminal"], cockpit: { href: "kashiro-terminal.html" }, layers: ["signal-layer"], blocks: ["signal"] },
   { id: "startingsoon", icon: "⏳", label: "Starting soon", line: "Écran d'attente", group: "ecran", defaultOn: false, href: "starting-soon/controller.html", pages: [], cockpit: { href: "starting-soon/controller.html" } },
-  { id: "barre", icon: "▭", label: "Barre", line: "Le programme du stream et les notifications", group: "ecran", defaultOn: false, href: "barre-dock.html", pages: ["barre-dock", "notifs", "defense"], cockpit: { href: "barre-dock.html", engine: true } },
+  { id: "gif", icon: "💬", label: "GIF", line: "Envoyer un GIF chez les autres", group: "groupe", defaultOn: true, href: "relog.html", pages: ["relog"], cockpit: { href: "relog.html" }, layers: ["gif-layer"], blocks: ["gifs"] },
+  { id: "room", icon: "🎨", label: "Salons", line: "Dessiner ensemble", group: "groupe", defaultOn: true, href: "room.html", pages: ["room"], cockpit: { href: "room.html" }, layers: ["room-layer", "room-screen"] },
+  { id: "watch", icon: "📺", label: "Watch-party", line: "Regarder une vidéo ensemble", group: "groupe", defaultOn: false, href: "watch.html", pages: ["watch"], cockpit: { href: "watch.html" }, layers: ["video-layer"] },
 ];
 
 /** null = aucun choix enregistré (ancien compte, ou overlay qui lit avant la première connexion). */

@@ -1,0 +1,17 @@
+/* Une panne, dans la page K-OS Défense ou dans sa propre fenêtre Windows. */
+.win { border: 2px solid #ff4757; background: var(--panel-bg); box-shadow: 0 14px 30px rgba(0, 0, 10, 0.45); }
+.win.busy { opacity: 0.55; }
+.win header { display: flex; align-items: center; min-height: 44px; padding-left: 12px; background: #ff4757; color: #000; font: 700 13px var(--font-mono); text-transform: uppercase; }
+.win header span { flex: 1; min-width: 0; }
+.win header time { padding: 0 12px; font-variant-numeric: tabular-nums; }
+.win header button { align-self: stretch; width: 60px; border: 0; background: #000; color: #fff; font: 700 20px var(--font-mono); cursor: pointer; }
+.win header button:hover, .win header button:focus-visible { background: #fff; color: #000; }
+.win .bd { padding: 14px; }
+.win .who { margin: 0 0 4px; color: var(--text-dim); font-size: 13px; overflow-wrap: anywhere; }
+.win .txt { margin: 0; font-weight: 700; font-size: 16px; line-height: 1.35; }
+.win.captcha .txt { font-size: 22px; }
+.win .fail { margin: 8px 0 0; color: #ff8a94; font-weight: 700; }
+.win .fail:empty { display: none; }
+.choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 10px; margin-top: 14px; }
+.choices button { min-height: 56px; padding: 10px 14px; text-align: left; white-space: normal; }
+.choices kbd { margin-right: 8px; color: var(--accent-neon); font-family: var(--font-mono); }

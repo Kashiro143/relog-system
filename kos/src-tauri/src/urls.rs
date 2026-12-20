@@ -11,7 +11,11 @@ pub fn is_kos(url: &Url) -> bool {
 
 /// Fenêtre de connexion Google ouverte par Firebase.
 pub fn is_sign_in(url: &Url) -> bool {
-    url.scheme() == "https" && matches!(url.host_str(), Some("relog-system.firebaseapp.com" | "accounts.google.com"))
+    url.scheme() == "https"
+        && matches!(
+            url.host_str(),
+            Some("relog-system.firebaseapp.com" | "accounts.google.com")
+        )
 }
 
 #[cfg(test)]
@@ -23,7 +27,9 @@ mod tests {
 
     #[test]
     fn pages_du_kos() {
-        assert!(is_kos(&u("https://kashiro143.github.io/relog-system/defense.html")));
+        assert!(is_kos(&u(
+            "https://kashiro143.github.io/relog-system/defense.html"
+        )));
         assert!(is_kos(&u("http://localhost:5173/defense.html")));
         for bad in [
             "https://kashiro143.github.io/autre/",
@@ -39,9 +45,15 @@ mod tests {
 
     #[test]
     fn connexion_google() {
-        assert!(is_sign_in(&u("https://relog-system.firebaseapp.com/__/auth/handler?x=1")));
+        assert!(is_sign_in(&u(
+            "https://relog-system.firebaseapp.com/__/auth/handler?x=1"
+        )));
         assert!(is_sign_in(&u("https://accounts.google.com/o/oauth2/auth")));
-        for bad in ["https://accounts.google.com.evil.com/", "http://accounts.google.com/", "https://evil.com/?accounts.google.com"] {
+        for bad in [
+            "https://accounts.google.com.evil.com/",
+            "http://accounts.google.com/",
+            "https://evil.com/?accounts.google.com",
+        ] {
             assert!(!is_sign_in(&u(bad)), "{bad}");
         }
     }

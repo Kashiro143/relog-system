@@ -1,8 +1,10 @@
 import "../theme.css";
+import { isTauri } from "@tauri-apps/api/core";
 import { onValue, ref } from "firebase/database";
 import { blockPage, requireMember } from "../auth";
 import { demoFaultStore, firebaseFaultStore, type FaultStore } from "../barre/faultStore";
-import { BEAT_MS, FAULT_MS, isLive, popupLineOf, questionOf, type Fault } from "../barre/faults";
+import { BEAT_MS, isLive, secondsLeft, type Fault } from "../barre/faults";
+import { createFaultView, type FaultView } from "../barre/faultView";
 import { startHeartbeat } from "../barre/heartbeat";
 import { GRACE_MS, flux, phase, type World } from "../barre/intrusion";
 import { db } from "../firebase";
@@ -24,7 +26,11 @@ async function openStore(): Promise<FaultStore> {
   }
   return firebaseFaultStore(member.actorId);
 }
+if (isTauri()) document.body.classList.add("native");
 const store = await openStore();
+const shell = isTauri() ? (await import("../barre/shell")).createShell(store, serverNow, () => render()) : null;
+// Démo : kosDefense.fire("popups", "Bob") et kosDefense.driver, sans ouvrir barre.html.
+if (demo) (window as unknown as { kosDefense: object }).kosDefense = store;
 
 function feedback(text: string) {
   $("fb").className = text ? "feedback err" : "feedback";
@@ -40,24 +46,17 @@ function pill(id: string, kind: "ok" | "bad" | "", text: string) {
 
 interface Win {
   f: Fault;
-  el: HTMLElement;
+  view: FaultView;
   busy: boolean;
 }
 const wins = new Map<string, Win>();
 let world: World = { faults: [], defenseSeen: 0 };
 const keyOf = (f: Fault) => `${f.id}:${f.attack}`;
 
-function el(cls: string, text = "", tag = "div"): HTMLElement {
-  const e = document.createElement(tag);
-  e.className = cls;
-  e.textContent = text;
-  return e;
-}
-
 async function act(w: Win, run: (f: Fault) => Promise<void>) {
   if (w.busy) return;
   w.busy = true;
-  w.el.classList.add("busy");
+  render();
   try {
     await run(w.f);
     feedback("");
@@ -65,41 +64,15 @@ async function act(w: Win, run: (f: Fault) => Promise<void>) {
     feedback(`Réparation non envoyée : ${(e as Error).message}. Réessaie.`);
   }
   w.busy = false;
-  w.el.classList.remove("busy");
-}
-
-function fillQuestion(w: Win) {
-  const q = questionOf(w.f.n);
-  w.el.querySelector(".txt")!.textContent = q.q;
-  w.el.querySelectorAll(".choices button").forEach((b, i) => b.replaceChildren(el("", String(i + 1), "kbd"), q.choices[i]));
+  render();
 }
 
 function build(f: Fault): Win {
-  const captcha = f.kind === "captcha";
-  const box = el(`win ${f.kind}`, "", "section");
-  const w: Win = { f, el: box, busy: false };
-  const head = el("", "", "header");
-  head.append(el("", captcha ? "Prouve que tu n'es pas un virus" : "Erreur système", "span"), el("", "", "time"));
-  const body = el("bd");
-  body.append(el("who", `Attaque de ${f.user}`, "p"), el("txt", captcha ? "" : popupLineOf(f.n), "p"));
-  if (captcha) {
-    const choices = el("choices");
-    for (let i = 0; i < 3; i++) {
-      const b = el("btn", "", "button");
-      b.addEventListener("click", () => act(w, (cur) => store.answer(cur, i)));
-      choices.append(b);
-    }
-    const fail = el("fail", "", "p");
-    fail.setAttribute("role", "alert");
-    body.append(fail, choices);
-  } else {
-    const x = el("", "✕", "button");
-    x.setAttribute("aria-label", "Fermer la fenêtre");
-    x.addEventListener("click", () => act(w, (cur) => store.close(cur)));
-    head.append(x);
-  }
-  box.append(head, body);
-  if (captcha) fillQuestion(w);
+  const w: Win = {
+    f,
+    busy: false,
+    view: createFaultView(f, { close: () => void act(w, (cur) => store.close(cur)), answer: (i) => void act(w, (cur) => store.answer(cur, i)) }),
+  };
   return w;
 }
 
@@ -124,23 +97,22 @@ function renderIntrusion(now: number): boolean {
 function render() {
   const now = serverNow();
   const live = world.faults.filter((f) => isLive(f, now));
-  const keys = new Set(live.map(keyOf));
+  // Dans la coque, chaque panne a sa fenêtre ; la page garde celles qui n'ont pas pu s'ouvrir.
+  const inPage = shell ? shell.sync(live) : live;
+  const keys = new Set(inPage.map(keyOf));
   for (const [k, w] of wins)
     if (!keys.has(k)) {
-      w.el.remove();
+      w.view.el.remove();
       wins.delete(k);
     }
-  for (const f of live) {
+  for (const f of inPage) {
     let w = wins.get(keyOf(f));
     if (!w) {
       wins.set(keyOf(f), (w = build(f)));
-      $("wins").append(w.el);
-    } else if (w.f.n !== f.n) {
-      w.f = f;
-      fillQuestion(w);
-      w.el.querySelector(".fail")!.textContent = "ÉCHEC. Nouvelle question.";
-    } else w.f = f;
-    w.el.querySelector("time")!.textContent = `${Math.min(FAULT_MS / 1000, Math.ceil((f.at + FAULT_MS - now) / 1000))} s`;
+      $("wins").append(w.view.el);
+    }
+    w.f = f;
+    w.view.update(f, secondsLeft(f, now), w.busy, "");
   }
   const intrusion = renderIntrusion(now);
   $("calm").hidden = live.length > 0 || intrusion;
@@ -151,7 +123,8 @@ store.watch((s) => {
   world = s;
   render();
 });
-setInterval(render, 1000);
+// Depuis un Web Worker : cachée derrière le jeu, la page doit quand même retirer une panne à 60 s.
+startHeartbeat(render, 1000);
 
 // Touches 1 à 3 : réponse au captcha le plus ancien.
 addEventListener("keydown", (e) => {

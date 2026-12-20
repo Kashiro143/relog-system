@@ -3,19 +3,25 @@
 //! K-OS Défense : une petite fenêtre qui affiche defense.html. La page ouvre
 //! elle-même une fenêtre par panne ; ici, seulement les fenêtres et les adresses.
 
-#[cfg(feature = "essai")]
-mod essai;
 mod urls;
 
 use std::sync::atomic::{AtomicUsize, Ordering};
-use tauri::{webview::NewWindowResponse, AppHandle, Manager, Url, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+use tauri::{
+    webview::{NewWindowResponse, PageLoadEvent},
+    AppHandle, Manager, Url, WebviewUrl, WebviewWindowBuilder, WindowEvent,
+};
 
 fn start_url() -> Url {
-    #[cfg(feature = "essai")]
-    if let Some(url) = essai::start_url() {
+    // En développement : KOS_URL=http://localhost:5173/defense.html?demo=1
+    #[cfg(debug_assertions)]
+    if let Some(url) = std::env::var("KOS_URL").ok().and_then(|u| u.parse().ok()) {
         return url;
     }
-    let base = if cfg!(debug_assertions) { urls::DEV } else { urls::SITE };
+    let base = if cfg!(debug_assertions) {
+        urls::DEV
+    } else {
+        urls::SITE
+    };
     format!("{base}defense.html").parse().unwrap()
 }
 
@@ -26,22 +32,33 @@ fn open_main(app: &AppHandle) -> tauri::Result<()> {
         .title("K-OS Défense")
         .inner_size(420.0, 260.0)
         .min_inner_size(340.0, 200.0)
-        .on_document_title_changed(|w, t| {
-            let _ = w.set_title(&t);
+        // Rechargement, déconnexion : les fenêtres de la page d'avant n'ont plus personne pour les gérer.
+        .on_page_load(|w, p| {
+            if p.event() == PageLoadEvent::Started {
+                for (label, fault) in w.app_handle().webview_windows() {
+                    if label.starts_with("fault-") {
+                        let _ = fault.destroy();
+                    }
+                }
+            }
         })
         .on_new_window(move |url, features| {
             if !urls::is_sign_in(&url) {
                 return NewWindowResponse::Deny;
             }
             let label = format!("signin-{}", SIGN_IN.fetch_add(1, Ordering::Relaxed));
-            match WebviewWindowBuilder::new(&handle, label, WebviewUrl::External("about:blank".parse().unwrap()))
-                .window_features(features)
-                .title("Connexion au K-OS")
-                // L'adresse dans le titre : on voit que c'est bien Google.
-                .on_page_load(|w, p| {
-                    let _ = w.set_title(p.url().host_str().unwrap_or("Connexion au K-OS"));
-                })
-                .build()
+            match WebviewWindowBuilder::new(
+                &handle,
+                label,
+                WebviewUrl::External("about:blank".parse().unwrap()),
+            )
+            .window_features(features)
+            .title("Connexion au K-OS")
+            // L'adresse dans le titre : on voit que c'est bien Google.
+            .on_page_load(|w, p| {
+                let _ = w.set_title(p.url().host_str().unwrap_or("Connexion au K-OS"));
+            })
+            .build()
             {
                 Ok(window) => NewWindowResponse::Create { window },
                 Err(_) => NewWindowResponse::Deny,
@@ -75,8 +92,6 @@ fn main() {
             #[cfg(debug_assertions)]
             app.add_capability(include_str!("../dev-capability.json"))?;
             open_main(app.handle())?;
-            #[cfg(feature = "essai")]
-            essai::run(app.handle().clone());
             Ok(())
         })
         .run(tauri::generate_context!())

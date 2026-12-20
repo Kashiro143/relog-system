@@ -4,10 +4,6 @@ version = "0.1.0"
 description = "K-OS Défense : les pannes du stream en vraies fenêtres"
 edition = "2021"
 
-[features]
-# Mesures de l'essai court (tranche 4, tâche 1). Jamais dans l'installateur.
-essai = []
-
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 

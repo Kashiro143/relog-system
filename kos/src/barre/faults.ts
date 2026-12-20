@@ -43,6 +43,8 @@ export function normalizeFaults(raw: unknown): Fault[] {
 }
 
 export const isLive = (f: FaultData, now: number) => now - f.at < FAULT_MS;
+/** Secondes avant la réparation automatique, pour l'affichage. */
+export const secondsLeft = (f: FaultData, now: number) => Math.max(0, Math.min(FAULT_MS / 1000, Math.ceil((f.at + FAULT_MS - now) / 1000)));
 export const defensePresent = (seen: number, now: number) => seen > 0 && now - seen <= DEFENSE_LOST_MS;
 
 /** Pannes à écrire pour un bug. Vide : Défense absente, bug sans panne, ou plus de place. */

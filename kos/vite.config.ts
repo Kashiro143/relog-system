@@ -40,6 +40,7 @@ export default defineConfig({
         barre: resolve(root, "barre.html"),
         barreDock: resolve(root, "barre-dock.html"),
         defense: resolve(root, "defense.html"),
+        defenseFault: resolve(root, "defense-fault.html"),
         notifs: resolve(root, "notifs.html"),
         kashiroTerminal: resolve(root, "kashiro-terminal.html"),
         terminalOverlay: resolve(root, "modules/terminal/overlay.html"),

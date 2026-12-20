@@ -5,8 +5,9 @@ import { appUrl } from "../appUrl";
 import { watchActors } from "../registry";
 import type { Member } from "../auth";
 import { allowed, toolOfPage, watchAccess } from "../access";
-import { watchMyTools, type MyTools } from "../toolsLive";
-import { familyTarget, navFamilies, navPlace, type NavFamily, type NavPage } from "../nav";
+import { watchMyTools } from "../toolsLive";
+import { CATALOG, type ToolId } from "../tools";
+import { familyTarget, navFamilies, navPlace, type NavFamily, type NavPage, type NavViewer } from "../nav";
 
 // Barre de navigation commune à toutes les pages connectées du K-OS : 5 familles
 // (nav.ts), et les pages de la famille ouverte en onglets juste dessous.
@@ -73,6 +74,15 @@ const STYLE = `
 .kos-closed { position: fixed; inset: var(--shell-h) 0 var(--status-h); z-index: 40; display: grid; place-items: center; padding: 16px; background: var(--panel-strong, rgba(2, 6, 40, 0.94)); backdrop-filter: blur(6px); }
 .kos-closed .panel { max-width: 440px; text-align: center; display: grid; gap: 12px; justify-items: center; }
 .kos-closed p { margin: 0; color: var(--text-dim); }
+/* D'une page à l'autre, les barres restent en place : seul le contenu glisse, et la
+   place de l'ascenseur est toujours gardée pour que rien ne se décale de côté. */
+.kos-framed { scrollbar-gutter: stable; }
+.kos-shell { view-transition-name: kos-shell; }
+.kos-tabs { view-transition-name: kos-tabs; }
+.kos-status { view-transition-name: kos-status; }
+::view-transition-group(kos-shell), ::view-transition-group(kos-tabs), ::view-transition-group(kos-status) { z-index: 2; animation-duration: 0s; }
+::view-transition-old(kos-shell), ::view-transition-old(kos-tabs), ::view-transition-old(kos-status) { display: none; }
+::view-transition-new(kos-shell), ::view-transition-new(kos-tabs), ::view-transition-new(kos-status) { animation: none; }
 /* Page affichée dans un onglet du Cockpit : le Cockpit fournit déjà la navigation. */
 .kos-in-cockpit .kos-shell, .kos-in-cockpit .kos-tabs, .kos-in-cockpit .kos-status { display: none; }
 .kos-in-cockpit body { padding-bottom: 0; }
@@ -151,19 +161,99 @@ function navLink(p: { href: string; icon: string; label: string; title: string }
   return a;
 }
 
+/** Ce que le menu montrait la dernière fois, pour l'afficher avant la réponse du compte. */
+interface NavMemo extends NavViewer {
+  member: string | null;
+  on: ToolId[];
+  name: string;
+  color: string;
+}
+const MEMO = "kos.nav.memo";
+
+function readMemo(): NavMemo | null {
+  try {
+    const m = JSON.parse(localStorage.getItem(MEMO) ?? "null") as NavMemo | null;
+    return m && Array.isArray(m.on) ? m : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveMemo(part: Partial<NavMemo>) {
+  try {
+    const base: NavMemo = readMemo() ?? { member: null, linked: false, isOwner: false, on: [], name: "", color: "" };
+    localStorage.setItem(MEMO, JSON.stringify({ ...base, ...part }));
+  } catch {
+    /* stockage indisponible : le menu se remplira après la connexion */
+  }
+}
+
+function clearMemo() {
+  try {
+    localStorage.removeItem(MEMO);
+  } catch {
+    /* rien à effacer */
+  }
+}
+
+let bars: { nav: HTMLElement; tabs: HTMLElement } | null = null;
+
+/**
+ * Pose les barres du haut tout de suite, avant la connexion, avec le menu de la
+ * dernière visite : le contenu ne descend pas quand le compte répond.
+ */
+export function mountBars() {
+  if (bars) return bars;
+  injectStyleOnce();
+  const nav = document.createElement("nav");
+  nav.className = "kos-shell";
+  nav.setAttribute("aria-label", "Navigation K-OS");
+  nav.innerHTML = `
+    <a class="brand" href="${appUrl("")}" title="Accueil du K-OS">K-OS<b>///</b></a>
+    <div class="links"></div>
+    <div class="me">
+      <span class="dot"></span>
+      <a class="acct" href="${appUrl("compte.html")}" title="Mon compte : profil, style du K-OS, préférences"><span class="name"></span> <span class="role"></span></a>
+      <button title="Se déconnecter"><span aria-hidden="true">⏻</span> <span class="out-t">Déconnexion</span></button>
+    </div>`;
+  const tabs = document.createElement("nav");
+  tabs.className = "kos-tabs";
+  bars = { nav, tabs };
+  const page = currentPage();
+  // Le Cockpit a sa propre barre, et la fournit aux pages de ses onglets.
+  if (page === "cockpit") return bars;
+  if (inCockpit()) document.documentElement.classList.add("kos-in-cockpit");
+  else document.documentElement.classList.add("kos-framed");
+  const memo = readMemo();
+  if (memo) {
+    buildNav(navFamilies(memo), page, bars)((id) => memo.on.includes(id));
+    nav.querySelector(".name")!.textContent = memo.name;
+    nav.querySelector(".role")!.textContent = roleText(memo.isOwner);
+    if (memo.color) nav.querySelector<HTMLElement>(".me")!.style.setProperty("--c", memo.color);
+  } else {
+    // Première visite : la place des onglets est gardée, sans rien annoncer.
+    tabs.hidden = !navPlace(navFamilies({ linked: true, isOwner: true }), page);
+    tabs.innerHTML = `<a aria-hidden="true">&nbsp;</a>`;
+  }
+  document.body.prepend(nav, tabs);
+  return bars;
+}
+
+const roleText = (isOwner: boolean) => `· ${isOwner ? "propriétaire" : "membre"}`;
+
 /** Remplit les familles et les onglets ; renvoie la mise à jour à appeler quand les outils changent. */
-function buildNav(families: NavFamily[], page: string, links: HTMLElement, tabs: HTMLElement) {
+function buildNav(families: NavFamily[], page: string, { nav, tabs }: { nav: HTMLElement; tabs: HTMLElement }) {
   const place = navPlace(families, page);
   const last = readLast();
   const heads = families.map((f) => ({ f, a: navLink({ href: f.pages[0].href, icon: f.icon, label: f.label, title: f.label }, f === place?.family) }));
-  links.replaceChildren(...heads.map((h) => h.a));
+  nav.querySelector(".links")!.replaceChildren(...heads.map((h) => h.a));
   const entries = (place?.family.pages ?? []).map((p) => ({ p, a: navLink(p, p === place?.entry) }));
   tabs.replaceChildren(...entries.map((e) => e.a));
   tabs.setAttribute("aria-label", place ? `Pages : ${place.family.label}` : "Pages");
   tabs.hidden = !place;
 
-  return (tools: MyTools) => {
-    const isVisible = (p: NavPage) => !p.tool || tools.active(p.tool);
+  return (active: (id: ToolId) => boolean) => {
+    const isVisible = (p: NavPage) => !p.tool || active(p.tool);
     for (const { f, a } of heads) {
       const target = familyTarget(f, isVisible, last[f.id]);
       a.hidden = !target;
@@ -205,38 +295,33 @@ function currentPage(): string {
 }
 
 export function mountShell(member: Member, onSignOut: () => void): Promise<boolean> {
-  injectStyleOnce();
+  const { nav, tabs } = mountBars();
   const me = member.actorId;
   const page = currentPage();
   const embedded = inCockpit();
-  if (embedded) {
-    document.documentElement.classList.add("kos-in-cockpit");
-    routeLinksToCockpit();
-  }
-  const nav = document.createElement("nav");
-  nav.className = "kos-shell";
-  nav.setAttribute("aria-label", "Navigation K-OS");
-  nav.innerHTML = `
-    <a class="brand" href="${appUrl("")}" title="Accueil du K-OS">K-OS<b>///</b></a>
-    <div class="links"></div>
-    <div class="me">
-      <span class="dot"></span>
-      <a class="acct" href="${appUrl("compte.html")}" title="Mon compte : profil, style du K-OS, préférences"><span class="name"></span> <span class="role"></span></a>
-      <button title="Se déconnecter"><span aria-hidden="true">⏻</span> <span class="out-t">Déconnexion</span></button>
-    </div>`;
-  const role = member.isOwner ? "propriétaire" : "membre";
-  nav.querySelector(".role")!.textContent = `· ${role}`;
-  nav.querySelector(".me button")!.addEventListener("click", onSignOut);
-  if (page === "compte") nav.querySelector(".acct")?.setAttribute("aria-current", "page");
-  // Le Cockpit a ses propres onglets : la barre reste hors de la page (elle sert encore aux accès).
-  const tabs = document.createElement("nav");
-  tabs.className = "kos-tabs";
-  const families = navFamilies({ linked: !!me, isOwner: member.isOwner });
-  const updateNav = buildNav(families, page, nav.querySelector<HTMLElement>(".links")!, tabs);
-  watchMyTools(member, updateNav);
-  if (page !== "cockpit") document.body.prepend(nav, tabs);
+  if (embedded) routeLinksToCockpit();
+
+  const viewer: NavViewer = { linked: !!me, isOwner: member.isOwner };
+  const memo = readMemo();
+  // Un autre compte s'est connecté dans ce navigateur : on oublie le menu du précédent.
+  const known = memo && memo.member === me && memo.isOwner === viewer.isOwner;
+  if (!known) saveMemo({ ...viewer, member: me, name: "", color: "" });
+  const families = navFamilies(viewer);
+  const updateNav = buildNav(families, page, { nav, tabs });
+  if (known) updateNav((id) => memo.on.includes(id));
+  watchMyTools(member, (tools) => {
+    updateNav(tools.active);
+    saveMemo({ on: CATALOG.filter((t) => tools.active(t.id)).map((t) => t.id) });
+  });
   const here = navPlace(families, page);
   if (here && !embedded) saveLast(here.family.id, here.entry.page);
+
+  nav.querySelector(".role")!.textContent = roleText(member.isOwner);
+  nav.querySelector(".me button")!.addEventListener("click", () => {
+    clearMemo();
+    onSignOut();
+  });
+  if (page === "compte") nav.querySelector(".acct")?.setAttribute("aria-current", "page");
   if (me) watchPrefs(me);
   const access = guardAccess(member, page);
   if (!embedded && page !== "cockpit") mountStatusBar(member);
@@ -244,13 +329,16 @@ export function mountShell(member: Member, onSignOut: () => void): Promise<boole
 
   const name = nav.querySelector<HTMLElement>(".name")!;
   // Jamais l'adresse e-mail à l'écran : elle pourrait passer en stream.
-  name.textContent = me ?? "compte non relié";
+  if (!me) name.textContent = "compte non relié";
+  else if (!known || !memo.name) name.textContent = me;
   if (me) {
     watchActors((actors) => {
       const a = actors[me];
       if (!a) return;
       name.textContent = a.name;
-      nav.querySelector<HTMLElement>(".me")!.style.setProperty("--c", a.color || "#00d4ff");
+      const color = a.color || "#00d4ff";
+      nav.querySelector<HTMLElement>(".me")!.style.setProperty("--c", color);
+      saveMemo({ name: a.name, color });
     });
   }
   /** true si l'outil de cette page est ouvert au membre (connu au premier chargement des accès). */

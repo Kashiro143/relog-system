@@ -8,7 +8,7 @@ import {
 import { ref, get, set, remove, update, onValue, serverTimestamp, type Unsubscribe } from "firebase/database";
 import { auth, db } from "./firebase";
 import { appUrl } from "./appUrl";
-import { mountShell } from "./ui/shell";
+import { mountBars, mountShell } from "./ui/shell";
 
 // Connexion par compte Google : l'adresse vérifiée est liée au membre.
 // Kashiro invite une adresse depuis la page Membres : auth/invites/{emailKey} = { actorId, email }.
@@ -144,6 +144,7 @@ export function blockPage(title: string, message: string, withSignOut = true) {
  * (premier passage de Kashiro dans la page Membres).
  */
 export async function requireMember(opts: { ownerOnly?: boolean } = {}): Promise<Member> {
+  mountBars();
   const user = await currentUser();
   if (!user) {
     window.location.replace(loginUrl());

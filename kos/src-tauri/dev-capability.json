@@ -1,0 +1,15 @@
+{
+  "identifier": "defense-dev",
+  "description": "Le site K-OS peut ouvrir, montrer et fermer ses fenêtres de panne, rien d'autre. Tauri ne compare que le domaine : le chemin est tenu par le garde de main.rs.",
+  "local": false,
+  "remote": { "urls": ["http://localhost:5173"] },
+  "windows": ["main", "fault-*"],
+  "permissions": [
+    "core:event:default",
+    "core:window:default",
+    "core:webview:default",
+    "core:webview:allow-create-webview-window",
+    "core:window:allow-show",
+    "core:window:allow-destroy"
+  ]
+}

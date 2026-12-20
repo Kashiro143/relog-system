@@ -80,6 +80,12 @@ winget install --id Rustlang.Rustup -e
 | C. 8 fenêtres d'un coup, c'est léger ? | mesurer le temps et la mémoire de `msedgewebview2.exe` | 8 visibles en moins de 3 s, moins de 500 Mo de plus | réserve de 8 fenêtres créées au démarrage, cachées puis réutilisées |
 | D. Par-dessus le jeu, sans voler le clavier ? | Kashiro, jeu en plein écran fenêtré, tape pendant l'ouverture, puis clique ✕ | fenêtres visibles, aucune touche perdue, le clic marche | si le clic ne passe pas avec `focusable: false`, garder `focus: false` seul et le dire à Kashiro |
 
+**Résultats (2026-12-20)**
+- **A : en attente de Kashiro.**
+- **B : oui.** Tauri ne compare que le domaine d'une page distante, jamais son chemin : la capacité vise `https://kashiro143.github.io`, et un garde de navigation dans `main.rs` tient toutes les fenêtres (sauf `signin-*`, sans droits) sous `/relog-system/`. Vérifié : une navigation vers un autre chemin est refusée.
+- **C : oui.** 8 fenêtres créées en 1,4 s, +231 Mo (95 → 326). Mais chaque page animée coûte du processeur (environ 1,2 s par seconde pour 9 pages `defense.html` entières, chargement compris) : les fenêtres de panne n'importent pas le fond animé de `theme.css`, à remesurer en tâche 2.
+- **D : à moitié.** La fenêtre active ne change pas à l'ouverture. Reste à voir avec un vrai jeu ; le clic sur ✕ se vérifie en tâche 2, avec de vraies pannes.
+
 - [ ] **Step 6 :** commit (`kos/src-tauri` sans `target` ni `gen`, `package.json`, `package-lock.json`, `.gitignore`). **Arrêt : dire les quatre résultats à Kashiro** avant de continuer.
 
 ### Task 2 : Une vraie fenêtre par panne

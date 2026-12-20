@@ -1,0 +1,22 @@
+[package]
+name = "kos-defense"
+version = "0.1.0"
+description = "K-OS Défense : les pannes du stream en vraies fenêtres"
+edition = "2021"
+
+[features]
+# Mesures de l'essai court (tranche 4, tâche 1). Jamais dans l'installateur.
+essai = []
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-single-instance = "2"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true

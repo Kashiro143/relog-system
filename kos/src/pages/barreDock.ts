@@ -222,8 +222,10 @@ $("intensity").addEventListener("click", (ev) => {
 // ---------- Source OBS ----------
 
 const obsUrl = `${appUrl("barre.html")}?u=${encodeURIComponent(me)}`;
-$<HTMLInputElement>("url").value = obsUrl;
-$("copy").addEventListener("click", () => navigator.clipboard.writeText(obsUrl).then(() => ($("copy").textContent = "Copié ✓")));
+for (const [input, button, url] of [["url", "copy", obsUrl], ["url-jeu", "copy-jeu", `${obsUrl}&jeu=1`]]) {
+  $<HTMLInputElement>(input).value = url;
+  $(button).addEventListener("click", () => navigator.clipboard.writeText(url).then(() => ($(button).textContent = "Copié ✓")));
+}
 $("open-notifs").addEventListener("click", (e) => {
   e.preventDefault();
   window.open(`${appUrl("notifs.html")}?u=${encodeURIComponent(me)}`, "kos-notifs", "width=380,height=560");

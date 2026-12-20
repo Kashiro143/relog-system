@@ -88,6 +88,11 @@ const STYLE = `
 .kb .veil { position: absolute; inset: 0; background: #ff4757; opacity: 0; }
 .kb .veil.on { opacity: .22; }
 .kb .veil.fade { transition: opacity .4s; }
+/* Scène de jeu : pas de barre. Le coin glisse depuis la droite pour annoncer, la barre ne monte que pour planter. */
+.kb.jeu .bar::before, .kb.jeu .pw, .kb.jeu .tabs { transform: translateY(${BAR_H + 4}px); transition: transform .4s cubic-bezier(.2,.8,.3,1); }
+.kb.jeu .bar.up::before, .kb.jeu .bar.up .pw, .kb.jeu .bar.up .tabs, .kb.jeu .bar.up .corner { transform: none; }
+.kb.jeu .corner { transform: translateX(101%); transition: transform .35s .3s cubic-bezier(.2,.8,.3,1); }
+.kb.jeu .corner.on { transform: none; transition-delay: 0s; }
 /* Intensité réduite : ni tremblements ni glitchs. */
 .kb.reduced .pop.shake, .kb.reduced .corner.glitch, .kb.reduced .bar.glitch { animation: none; }
 `;
@@ -187,9 +192,11 @@ export interface BarreDisplay {
 
 const POWER = `<svg viewBox="0 0 24 24"><path d="M12 3v8"/><path d="M6.4 6.6a8 8 0 1 0 11.2 0"/></svg>`;
 
-export function mountBarre(root: HTMLElement, actorId: string, opts: { live?: boolean; onNotif?: (n: Notif) => void } = {}): BarreDisplay {
+/** `jeu` : scène de jeu en plein écran, sans la barre ; le reste ne change pas. */
+export function mountBarre(root: HTMLElement, actorId: string, opts: { live?: boolean; jeu?: boolean; onNotif?: (n: Notif) => void } = {}): BarreDisplay {
   injectStyleOnce();
   root.classList.add("kb");
+  root.classList.toggle("jeu", !!opts.jeu);
   const bar = document.createElement("div");
   bar.className = "bar";
   bar.innerHTML = `<div class="pw">${POWER}</div><div class="tabs"></div><div class="corner"><div class="fill"></div><div class="msg"></div></div><div class="reboot">K-OS REDÉMARRE…</div>`;
@@ -338,6 +345,8 @@ export function mountBarre(root: HTMLElement, actorId: string, opts: { live?: bo
   const crash = async () => {
     crashes++;
     const names = programNames();
+    bar.classList.add("up");
+    if (opts.jeu) await wait(500);
     if (!reduced()) bar.classList.add("glitch");
     for (let i = 0; i < 6 && names.length > 1; i++) {
       renderTabs([...names].sort(() => Math.random() - 0.5), false);
@@ -349,6 +358,7 @@ export function mountBarre(root: HTMLElement, actorId: string, opts: { live?: bo
     if (--crashes) return;
     bar.classList.remove("glitch");
     reboot.classList.remove("on");
+    bar.classList.remove("up");
     renderTabs(programNames());
   };
 

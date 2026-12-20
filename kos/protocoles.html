@@ -9,7 +9,15 @@
       .page { max-width: 1280px; }
       .layout { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 22px; align-items: start; }
       @media (max-width: 1000px) { .layout { grid-template-columns: 1fr; } }
+      .layout[hidden] { display: none; }
       .stack { display: grid; gap: 22px; }
+      .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+      .bar button.pill { background: none; cursor: pointer; text-transform: none; letter-spacing: 0; }
+      .bar button.pill:hover { border-color: var(--accent-neon); }
+      .bar-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+      .tabs { display: flex; flex-wrap: wrap; gap: 6px; border-bottom: 1px solid var(--border-strong); }
+      .tabs button { border-bottom-width: 3px; }
+      .tabs button[aria-selected="true"] { color: var(--accent-neon); border-color: var(--accent-neon); }
       .warn { padding: 10px 12px; border-left: 2px solid var(--warn); background: rgba(255, 204, 51, 0.08); font-size: 13px; }
       .warn[hidden] { display: none; }
       .status-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
@@ -39,6 +47,8 @@
       .proto .nm { font-weight: 700; font-size: 15px; }
       .proto .tr { grid-column: 2; font: 12px var(--font-mono); color: var(--text-dim); }
       .proto .tr.missing { color: var(--warn); }
+      .proto .off-air { grid-column: 2; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 12px; color: var(--warn); }
+      #phrase[hidden] { display: none; }
       .proto .acts { grid-row: span 2; display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
       .proto .sw { grid-row: span 2; }
       .editor { display: grid; gap: 14px; padding: 16px; border: 1px dashed var(--border-strong); }
@@ -82,21 +92,35 @@
         <p>Tes automatisations : une récompense ou une commande du chat déclenche une mise en scène sur ton overlay. Garde cette page ouverte pendant ton live : c'est elle qui joue tout et lit les voix (Microsoft Edge a les voix les plus naturelles).</p>
       </header>
 
-      <div class="layout">
+      <div class="bar">
+        <button type="button" class="pill" id="chat-pill" title="Régler ta chaîne">chat : —</button>
+        <button type="button" class="pill" id="voice-pill" title="Régler la voix">voix : —</button>
+        <button type="button" class="pill" id="obs-pill" title="Régler OBS">OBS : non connecté</button>
+        <span class="bar-acts"><button id="pause">⏸ Mettre en pause</button><button class="danger" id="stop">■ Tout couper</button></span>
+      </div>
+      <div class="warn" id="edge-warn" hidden>Ce navigateur n'a pas les voix naturelles « Online (Natural) ». Ouvre cette page dans <b>Microsoft Edge</b> pour avoir la voix Henri, comme avec SAMMI.</div>
+      <div class="tabs" role="tablist" aria-label="Parties de la page">
+        <button type="button" role="tab" id="tabbtn-reactions" data-tab="reactions" aria-controls="tab-reactions">Réactions</button>
+        <button type="button" role="tab" id="tabbtn-ecran" data-tab="ecran" aria-controls="tab-ecran">À l'écran</button>
+        <button type="button" role="tab" id="tabbtn-reglages" data-tab="reglages" aria-controls="tab-reglages">Réglages</button>
+      </div>
+
+      <div class="layout" id="tab-reactions" role="tabpanel" aria-labelledby="tabbtn-reactions" data-tabpanel="reactions">
         <div class="stack">
           <section class="panel">
-            <h4>Mes protocoles</h4>
+            <h4>Mes réactions</h4>
             <div class="plist" id="plist"></div>
             <div class="btn-row" style="margin-top:14px">
-              <select id="new-tpl" aria-label="Modèle du nouveau protocole">
-                <option value="cookie">Cookie TTS (récompense)</option>
-                <option value="tts">TTS par commande (!tts)</option>
-                <option value="tir">Tir (timeout 5 s, récompense)</option>
-                <option value="tir-surcharge">Tir surchargé (cri + explosion, récompense)</option>
-                <option value="empty">Protocole vide</option>
+              <button class="primary btn-sm" id="new-proto">+ Ajouter</button>
+              <span class="feedback" id="list-fb" aria-live="polite"></span>
+              <select id="new-tpl" class="push" aria-label="Ajouter autre chose">
+                <option value="tir">Tir (timeout 5 s)</option>
+                <option value="tir-surcharge">Tir surchargé (cri + explosion)</option>
+                <option value="empty">Recette détaillée</option>
               </select>
-              <button class="primary btn-sm" id="new-proto">+ Nouveau protocole</button>
+              <button class="btn-sm" id="new-other" title="Ouvrir ce modèle dans l'éditeur détaillé">+ Autre</button>
             </div>
+            <div id="phrase" hidden></div>
             <p class="hint" id="tir-help" hidden>Crée la récompense sur Twitch avec texte obligatoire, sans « ignorer la file », puis lie-la. Le viewer écrit le pseudo visé en premier (puis son cri pour le tir surchargé).</p>
 
             <form class="editor" id="editor" hidden>
@@ -153,63 +177,91 @@
               </div>
             </form>
           </section>
+        </div>
 
+        <div class="stack">
           <section class="panel">
-            <h4>🎬 Scènes</h4>
-            <p class="hint" style="margin:0 0 10px">Tes mises en scène du studio. Une scène peut servir dans plusieurs protocoles (bloc « Jouer une scène »).</p>
-            <div class="plist" id="slist"></div>
-            <div class="btn-row" style="margin-top:12px"><input id="new-scene-name" maxlength="60" placeholder="Nom de la scène" aria-label="Nom de la nouvelle scène" /><button class="btn-sm primary" id="new-scene">+ Nouvelle scène</button><span class="feedback" id="scene-fb" aria-live="polite"></span></div>
+            <h4>Texte de test</h4>
+            <div class="stack" style="gap:10px">
+              <div class="test-row"><input id="test-text" value="Ceci est un test du K-OS, le virus Kashiro vous salue." aria-label="Texte de test" /></div>
+              <p class="hint">Les boutons ▶ jouent la réaction sur ton overlay OBS, avec ce texte à la place du message.</p>
+            </div>
           </section>
 
           <section class="panel">
+            <h4>File d'attente</h4>
+            <div class="queue" id="queue"><span class="hint">Vide.</span></div>
+          </section>
+
+          <section class="panel">
+            <h4>Journal</h4>
+            <div class="log" id="log"></div>
+          </section>
+        </div>
+      </div>
+
+      <div class="layout" id="tab-ecran" role="tabpanel" aria-labelledby="tabbtn-ecran" data-tabpanel="ecran" hidden>
+        <div class="stack">
+          <section class="panel">
             <h4>🌱 Éléments</h4>
-            <p class="hint" style="margin:0 0 10px">Un élément reste à l'écran, vit tout seul (ses repos passent au hasard) et réagit quand un protocole lance « Faire réagir ». 6 à l'écran au plus.</p>
+            <p class="hint" style="margin:0 0 10px">Un élément reste à l'écran, vit tout seul et bouge quand une réaction le demande. Glisse-le ici pour le placer. 6 à l'écran au plus.</p>
+            <div id="screen-map"></div>
             <div id="elements"></div>
           </section>
 
           <section class="panel">
-            <h4>🔢 Variables</h4>
-            <p class="hint" style="margin:0 0 10px">Utilise {var:nom} dans un texte. Une variable non gardée revient à sa valeur de départ à chaque lancement du moteur.</p>
-            <div class="vlist" id="vlist"></div>
-            <div class="btn-row" style="margin-top:12px"><input id="new-var-name" maxlength="24" placeholder="nom (ex. morts)" aria-label="Nom de la nouvelle variable" /><button class="btn-sm" id="new-var">+ Nouvelle variable</button><span class="feedback" id="var-fb" aria-live="polite"></span></div>
-          </section>
-
-          <section class="panel">
-            <h4>Filtre des messages</h4>
-            <div class="field"><label for="banned">Mots remplacés par « [DONNÉES CORROMPUES] » (un par ligne)</label><textarea id="banned" class="mono" rows="4"></textarea></div>
-            <p class="hint">Les liens sont toujours remplacés par « lien ». Chaque protocole coupe aussi les messages trop longs.</p>
-            <div class="btn-row"><button class="btn-sm" id="banned-save">Enregistrer le filtre</button><span class="feedback" id="banned-fb"></span></div>
-          </section>
-
-          <section class="panel">
-            <h4>Tir (timeout)</h4>
-            <p class="feedback err" id="kill-scope" hidden>Reconnecte Twitch dans Mon compte pour autoriser les timeouts.</p>
-            <p><span class="pill" id="kill-es">demandes : lues dans le chat</span></p>
-            <div class="field"><label for="kill-window">Cible : a parlé dans le chat depuis (min)</label><input id="kill-window" type="number" min="1" max="60" step="1" value="10" /></div>
-            <div class="field"><label for="kill-protected">Pseudos jamais visés (un par ligne). Modos, VIP et toi le sont toujours.</label><textarea id="kill-protected" class="mono" rows="4"></textarea></div>
-            <p class="hint">Un tir refusé (cible absente, protégée…) est remboursé tout seul si la récompense a été créée dans K-OS (outil Récompenses) et que les demandes arrivent en direct. Sinon, il est noté « à rembourser » dans le journal : rembourse à la main sur Twitch.</p>
-            <div class="btn-row"><button class="btn-sm" id="kill-save">Enregistrer</button><span class="feedback" id="kill-fb"></span></div>
+            <h4>🎬 Scènes</h4>
+            <p class="hint" style="margin:0 0 10px">Tes mises en scène du studio. Une scène peut servir dans plusieurs réactions.</p>
+            <div class="plist" id="slist"></div>
+            <div class="btn-row" style="margin-top:12px"><input id="new-scene-name" maxlength="60" placeholder="Nom de la scène" aria-label="Nom de la nouvelle scène" /><button class="btn-sm primary" id="new-scene">+ Nouvelle scène</button><span class="feedback" id="scene-fb" aria-live="polite"></span></div>
           </section>
         </div>
 
         <div class="stack">
           <section class="panel">
-            <h4>Moteur</h4>
-            <div class="stack" style="gap:12px">
-              <div class="warn" id="edge-warn" hidden>Ce navigateur n'a pas les voix naturelles « Online (Natural) ». Ouvre cette page dans <b>Microsoft Edge</b> pour avoir la voix Henri, comme avec SAMMI.</div>
-              <div class="field"><label for="chan">Ta chaîne Twitch</label><div class="chan"><input id="chan" placeholder="kashiro143" autocomplete="off" /><button class="btn-sm" id="chan-save">Connecter</button></div></div>
-              <div class="status-row"><span class="pill" id="chat-pill">chat : —</span><span class="pill" id="voice-pill">voix : —</span><button class="btn-sm" id="run-here" hidden title="Seulement si la page Protocoles n'est pas ouverte dans Edge : sinon chaque message serait lu deux fois">Lancer ici quand même</button></div>
-              <div class="field"><div class="field-row"><label class="field-label" for="vol">Volume de la voix</label><output id="vol-out"></output></div><input type="range" id="vol" min="0" max="100" step="5" value="100" /></div>
-              <div class="btn-row"><button id="pause">⏸ Mettre en pause</button><button class="danger push" id="stop">■ Tout couper</button></div>
-              <div class="field"><span class="field-label">File d'attente</span><div class="queue" id="queue"><span class="hint">Vide.</span></div></div>
-            </div>
-          </section>
-
-          <section class="panel">
             <h4>Mode</h4>
             <div class="stack" style="gap:8px">
               <div id="mode-list" class="stack" style="gap:6px"><span class="hint">Aucune scène en boucle.</span></div>
               <p class="hint">Un mode est une scène en boucle (case « Boucle (mode) » dans le studio). Il tourne à côté de la file : un TTS passe par-dessus sans le couper. « Tout couper » l'éteint aussi.</p>
+            </div>
+          </section>
+
+          <section class="panel">
+            <h4>Médiathèque</h4>
+            <div class="stack" style="gap:10px">
+              <span class="field-label">Sons</span>
+              <div class="media-list" id="sound-list"></div>
+              <div class="btn-row"><button class="btn-sm" id="sound-import">+ Importer un son</button><input type="file" id="sound-file" accept="audio/*,.ogg,.mp3,.wav" hidden /></div>
+              <p class="hint">Gardés dans ce navigateur (Edge), jamais en ligne. 20 Mo maximum.</p>
+              <span class="field-label">Images et GIF</span>
+              <div class="media-list" id="image-list"></div>
+              <div class="btn-row"><button class="btn-sm" id="image-import">+ Importer une image</button><input type="file" id="image-file" accept="image/png,image/jpeg,image/gif,image/webp" hidden /></div>
+              <p class="hint">Mises en ligne pour qu'OBS puisse les afficher (2 Mo maximum) : publiques, comme tout ce qui passe en live.</p>
+              <span class="feedback" id="media-fb" aria-live="polite"></span>
+            </div>
+          </section>
+        </div>
+      </div>
+
+      <div class="layout" id="tab-reglages" role="tabpanel" aria-labelledby="tabbtn-reglages" data-tabpanel="reglages" hidden>
+        <div class="stack">
+          <section class="panel">
+            <h4>OBS</h4>
+            <form id="obs-form" class="stack" style="gap:10px" autocomplete="off">
+              <div class="grid2">
+                <div class="field"><label for="obs-port">Port</label><input id="obs-port" type="number" min="1" max="65535" value="4455" /></div>
+                <div class="field"><label for="obs-pass">Mot de passe</label><input id="obs-pass" type="password" autocomplete="off" /></div>
+              </div>
+              <label class="row" style="gap:6px;font-size:13px" title="Le mot de passe reste dans ce navigateur, sur ce PC. Décoche pour l'effacer."><input type="checkbox" id="obs-remember" /> Se souvenir sur ce PC (reconnexion automatique)</label>
+              <div class="status-row"><button class="btn-sm" id="obs-connect">Connecter OBS</button></div>
+              <p class="hint">Pour les actions OBS (scène, source, filtre). Mot de passe : OBS → Outils → Paramètres du serveur WebSocket. Sans la case « Se souvenir », il n'est pas gardé : à retaper à chaque fois.</p>
+            </form>
+            <div class="stack" style="gap:8px;margin-top:14px" id="club-box">
+              <span class="field-label">Scène « K-OS Club » (DJ set, caméra)</span>
+              <div class="field"><label for="club-vtuber">Ton vtuber (une scène, comme « VTUBER », garde tes cosmétiques partout)</label><select id="club-vtuber"><option value="">— connecte OBS —</option></select></div>
+              <div class="btn-row"><button class="btn-sm" id="club-create" type="button">Créer le Club dans OBS</button><button class="btn-sm" id="club-check" type="button">Vérifier</button></div>
+              <p class="hint" id="club-state">Crée la scène « K-OS Club » : overlay du fond, ton vtuber, overlay de devant. Rien n'est supprimé. Ensuite, ajoute la scène « K-OS Club » en plein écran dans ta scène de stream : la caméra du studio la déplace.</p>
+              <span class="feedback" id="club-fb" aria-live="polite"></span>
             </div>
           </section>
 
@@ -228,52 +280,38 @@
           </section>
 
           <section class="panel">
-            <h4>OBS</h4>
-            <form id="obs-form" class="stack" style="gap:10px" autocomplete="off">
-              <div class="grid2">
-                <div class="field"><label for="obs-port">Port</label><input id="obs-port" type="number" min="1" max="65535" value="4455" /></div>
-                <div class="field"><label for="obs-pass">Mot de passe</label><input id="obs-pass" type="password" autocomplete="off" /></div>
-              </div>
-              <label class="row" style="gap:6px;font-size:13px" title="Le mot de passe reste dans ce navigateur, sur ce PC. Décoche pour l'effacer."><input type="checkbox" id="obs-remember" /> Se souvenir sur ce PC (reconnexion automatique)</label>
-              <div class="status-row"><button class="btn-sm" id="obs-connect">Connecter OBS</button><span class="pill" id="obs-pill">OBS : non connecté</span></div>
-              <p class="hint">Pour les actions OBS (scène, source, filtre). Mot de passe : OBS → Outils → Paramètres du serveur WebSocket. Sans la case « Se souvenir », il n'est pas gardé : à retaper à chaque fois.</p>
-            </form>
-            <div class="stack" style="gap:8px;margin-top:14px" id="club-box">
-              <span class="field-label">Scène « K-OS Club » (DJ set, caméra)</span>
-              <div class="field"><label for="club-vtuber">Ton vtuber (une scène, comme « VTUBER », garde tes cosmétiques partout)</label><select id="club-vtuber"><option value="">— connecte OBS —</option></select></div>
-              <div class="btn-row"><button class="btn-sm" id="club-create" type="button">Créer le Club dans OBS</button><button class="btn-sm" id="club-check" type="button">Vérifier</button></div>
-              <p class="hint" id="club-state">Crée la scène « K-OS Club » : overlay du fond, ton vtuber, overlay de devant. Rien n'est supprimé. Ensuite, ajoute la scène « K-OS Club » en plein écran dans ta scène de stream : la caméra du studio la déplace.</p>
-              <span class="feedback" id="club-fb" aria-live="polite"></span>
+            <h4>🔢 Variables</h4>
+            <p class="hint" style="margin:0 0 10px">Utilise {var:nom} dans un texte. Une variable non gardée revient à sa valeur de départ à chaque lancement du moteur.</p>
+            <div class="vlist" id="vlist"></div>
+            <div class="btn-row" style="margin-top:12px"><input id="new-var-name" maxlength="24" placeholder="nom (ex. morts)" aria-label="Nom de la nouvelle variable" /><button class="btn-sm" id="new-var">+ Nouvelle variable</button><span class="feedback" id="var-fb" aria-live="polite"></span></div>
+          </section>
+        </div>
+
+        <div class="stack">
+          <section class="panel">
+            <h4>Chaîne et voix</h4>
+            <div class="stack" style="gap:12px">
+              <div class="field"><label for="chan">Ta chaîne Twitch</label><div class="chan"><input id="chan" placeholder="kashiro143" autocomplete="off" /><button class="btn-sm" id="chan-save">Connecter</button></div></div>
+              <div class="status-row"><button class="btn-sm" id="run-here" hidden title="Seulement si la page Protocoles n'est pas ouverte dans Edge : sinon chaque message serait lu deux fois">Lancer ici quand même</button></div>
+              <div class="field"><div class="field-row"><label class="field-label" for="vol">Volume de la voix</label><output id="vol-out"></output></div><input type="range" id="vol" min="0" max="100" step="5" value="100" /></div>
             </div>
           </section>
 
           <section class="panel">
-            <h4>Médiathèque</h4>
-            <div class="stack" style="gap:10px">
-              <span class="field-label">Sons</span>
-              <div class="media-list" id="sound-list"></div>
-              <div class="btn-row"><button class="btn-sm" id="sound-import">+ Importer un son</button><input type="file" id="sound-file" accept="audio/*,.ogg,.mp3,.wav" hidden /></div>
-              <p class="hint">Gardés dans ce navigateur (Edge), jamais en ligne. 20 Mo maximum.</p>
-              <span class="field-label">Images et GIF</span>
-              <div class="media-list" id="image-list"></div>
-              <div class="btn-row"><button class="btn-sm" id="image-import">+ Importer une image</button><input type="file" id="image-file" accept="image/png,image/jpeg,image/gif,image/webp" hidden /></div>
-              <p class="hint">Mises en ligne pour qu'OBS puisse les afficher (2 Mo maximum) : publiques, comme tout ce qui passe en live.</p>
-              <span class="feedback" id="media-fb" aria-live="polite"></span>
-            </div>
+            <h4>Filtre des messages</h4>
+            <div class="field"><label for="banned">Mots remplacés par « [DONNÉES CORROMPUES] » (un par ligne)</label><textarea id="banned" class="mono" rows="4"></textarea></div>
+            <p class="hint">Les liens sont toujours remplacés par « lien ». Chaque réaction coupe aussi les messages trop longs.</p>
+            <div class="btn-row"><button class="btn-sm" id="banned-save">Enregistrer le filtre</button><span class="feedback" id="banned-fb"></span></div>
           </section>
 
           <section class="panel">
-            <h4>Tester</h4>
-            <div class="stack" style="gap:10px">
-              <select id="test-proto" aria-label="Protocole à tester"></select>
-              <div class="test-row"><input id="test-text" value="Ceci est un test du K-OS, le virus Kashiro vous salue." aria-label="Texte de test" /><button class="primary btn-sm" id="test-go">▶ Tester</button></div>
-              <p class="hint">Le test joue la mise en scène sur ton overlay OBS, comme une vraie récompense.</p>
-            </div>
-          </section>
-
-          <section class="panel">
-            <h4>Journal</h4>
-            <div class="log" id="log"></div>
+            <h4>Tir (timeout)</h4>
+            <p class="feedback err" id="kill-scope" hidden>Reconnecte Twitch dans Mon compte pour autoriser les timeouts.</p>
+            <p><span class="pill" id="kill-es">demandes : lues dans le chat</span></p>
+            <div class="field"><label for="kill-window">Cible : a parlé dans le chat depuis (min)</label><input id="kill-window" type="number" min="1" max="60" step="1" value="10" /></div>
+            <div class="field"><label for="kill-protected">Pseudos jamais visés (un par ligne). Modos, VIP et toi le sont toujours.</label><textarea id="kill-protected" class="mono" rows="4"></textarea></div>
+            <p class="hint">Un tir refusé (cible absente, protégée…) est remboursé tout seul si la récompense a été créée dans K-OS (outil Récompenses) et que les demandes arrivent en direct. Sinon, il est noté « à rembourser » dans le journal : rembourse à la main sur Twitch.</p>
+            <div class="btn-row"><button class="btn-sm" id="kill-save">Enregistrer</button><span class="feedback" id="kill-fb"></span></div>
           </section>
         </div>
       </div>

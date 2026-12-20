@@ -22,6 +22,7 @@ import { dispatchLive, resetLive } from "../modules/terminal/data";
 import { runObsAction } from "./obsActions";
 import { playSound, stopAllSounds } from "./sounds";
 import { ElementRunner } from "./elementRunner";
+import { MAX_ELEMENTS, type LivingElement } from "./elements";
 import { publishElement, publishReaction, unpublishElement } from "./elementStore";
 import { eventMessage, isTextless, normalizeEventRule } from "./eventTrigger";
 import { GiftBombFilter } from "../barre/model";
@@ -60,6 +61,8 @@ interface Job {
   shot?: { userId: string; impact: number; reason: string; done: boolean };
   /** Demande Twitch (EventSub) : validée si le tir part, remboursée s'il est refusé. */
   redemption?: { id: string; rewardId: string; resolved: boolean };
+  /** « Essayer » : éléments dont une version pas enregistrée est à l'écran. */
+  trial?: string[];
   /** Déclencheur « Emote spammée » : l'emote (nom pour {emote}, identifiant pour la pluie). */
   emote?: { id: string; name: string };
 }
@@ -405,6 +408,7 @@ export class ProtocolEngine {
     } catch (e) {
       this.log("error", `Erreur dans « ${job.protocol.name} » : ${(e as Error).message}`);
     } finally {
+      for (const id of job.trial ?? []) this.elements.endTrial(id);
       // Demande Twitch jamais traitée (Timeout pas atteint, erreur…) : points rendus.
       if (job.redemption && !job.redemption.resolved) this.settle(job, "CANCELED");
       if (token === this.runToken) {
@@ -694,7 +698,7 @@ export class ProtocolEngine {
       case "obs-scene":
       case "obs-source":
       case "obs-filter": {
-        if (!this.obs?.connected) return this.log("error", "OBS non connecté : action OBS ignorée (connecte OBS à droite).");
+        if (!this.obs?.connected) return this.log("error", "OBS non connecté : action OBS ignorée (connecte OBS dans l'onglet Réglages).");
         try {
           const done = await runObsAction(this.obs, a);
           this.log("info", `OBS : ${done}`);
@@ -768,6 +772,7 @@ export class ProtocolEngine {
     this.matcher.clear();
     this.runToken++;
     this.sceneToken++;
+    for (const j of this.queue) for (const id of j.trial ?? []) this.elements.endTrial(id);
     this.queue = [];
     this.running = null;
     speechSynthesis.cancel();
@@ -933,6 +938,19 @@ export class ProtocolEngine {
     }
     this.startMode(scene.id, { ...this.scenes, [scene.id]: { ...scene, loop: true } }, true);
     return "on";
+  }
+
+  /** « Essayer » : joue un protocole même pas enregistré, sans délai. Ses éléments sont mis à l'écran. */
+  tryProtocol(p: Protocol, message: string, scenes: Record<string, Scene>, elements: LivingElement[]): "ok" | "full" {
+    // Compté d'abord : pas d'élément mis à l'écran pour un essai refusé.
+    const live = this.elements.live;
+    if (Object.keys(live).length + elements.filter((e) => !live[e.id]).length > MAX_ELEMENTS) return "full";
+    for (const e of elements) this.elements.preview(e);
+    this.queue.push({ protocol: { ...p, cooldown: 0 }, user: "Test", message: this.clean(message, p.maxChars), extraScenes: scenes, trial: elements.map((e) => e.id) });
+    this.log("trigger", `« ${p.name} » essayé`);
+    this.emitQueue();
+    this.pump();
+    return "ok";
   }
 
   /** Teste une scène (même pas encore enregistrée). */

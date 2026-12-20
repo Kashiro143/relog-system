@@ -7,6 +7,10 @@ import { watchActors } from "../registry";
 import { connectChat, type ChatConnection } from "../twitch/chat";
 import { ProtocolEngine, type EngineLog } from "../protocols/engine";
 import { normalizeTimeline } from "../protocols/timeline";
+import { elementsWithMoves, missing, phraseName, phraseOf, usesState, type PhraseBlock, type PhraseNames } from "../protocols/phrase";
+import { mountPhrase, phraseLine, type PhraseContext, type PhraseDraft } from "../protocols/phraseView";
+import type { NewElementContext } from "../protocols/newElementForm";
+import { listRewards } from "../twitch/rewards";
 import { cleanVarName, migrateProtocol, sceneIdsUsed, toNumber, type Scene, type VarDef } from "../protocols/recipe";
 import { mountRecipe } from "../protocols/recipeView";
 import { deleteScene, deleteVar, newSceneId, saveScene, saveVar, watchScenes, watchVars } from "../protocols/scenes";
@@ -18,13 +22,17 @@ import { DEFAULT_DETECT, TempoTracker, levelOf } from "../protocols/beats";
 import { normalizeSpamRule } from "../protocols/emoteSpam";
 import { serverNow } from "../relog/serverTime";
 import { normalizeEventRule } from "../protocols/eventTrigger";
-import { newElement, type LivingElement } from "../protocols/elements";
+import { moveStateId } from "../protocols/moves";
+import { mountTabs } from "../protocols/protoTabs";
+import { newElement, resetMove, type LivingElement } from "../protocols/elements";
 import { deleteElement, newElementId, saveElement, watchElements, watchLive } from "../protocols/elementStore";
+import { mountScreenMap } from "../protocols/screenMap";
 import { mountElements } from "../protocols/elementsView";
 import type { FieldContext } from "../protocols/actionFields";
 import { addSound, deleteSound, listSounds, playSound, type SoundMeta } from "../protocols/sounds";
 import { deleteMedia, mediaUrl, uploadMedia, watchMedia, type MediaMeta } from "../protocols/media";
-import { DEFAULT_VOICE, cookieTtsProtocol, tirTemplate, ttsCommandProtocol, type Protocol, type Trigger } from "../protocols/model";
+import { RAIN_DEFAULTS } from "../protocols/rain";
+import { AVATARS, avatarUrl, DEFAULT_VOICE, tirTemplate, type Protocol, type Trigger } from "../protocols/model";
 import { BAN_SCOPE, killSettingsToDb, parseKillSettings } from "../protocols/kill";
 import { current, onTwitchChange } from "../twitch/auth";
 import { onEventSubStatus, onRedemption, type EventSubStatus } from "../twitch/eventsub";
@@ -60,9 +68,12 @@ function fb(id: string, kind: "ok" | "err", text: string) {
 let voices: SpeechSynthesisVoice[] = [];
 /** Protocole ouvert dans l'éditeur (copie de travail). */
 let editing: Protocol | null = null;
-/** Scène issue de la conversion d'un ancien protocole, enregistrée avec lui. */
-let pendingScene: Scene | null = null;
+/** Déjà enregistré à l'ouverture : supprimé entre-temps, il n'est pas recréé. */
+let editingExisted = false;
+/** Scènes pas encore enregistrées (ancien protocole converti, modèle, phrase) : elles le sont avec la recette. */
+let pendingScenes: Record<string, Scene> = {};
 let recipeView: { refresh(): void } | null = null;
+let phraseView: { refresh(): void; destroy(): void } | null = null;
 /** Bibliothèque de scènes et noms des variables du membre. */
 let scenes: Record<string, Scene> = {};
 let varNames: string[] = [];
@@ -75,6 +86,7 @@ function loadVoices() {
   pill.className = `pill ${henri ? "ok" : natural ? "" : "bad"}`;
   pill.textContent = henri ? "voix : Henri prête" : natural ? "voix naturelles (sans Henri)" : voices.length ? "voix : système" : "voix : chargement…";
   recipeView?.refresh();
+  phraseView?.refresh();
 }
 speechSynthesis.addEventListener?.("voiceschanged", loadVoices);
 loadVoices();
@@ -223,7 +235,6 @@ onEventSubStatus((s) => {
   $("kill-es").textContent = ES_TEXT[s][1];
 });
 onRedemption((r) => engine.handleRedemption(r));
-$("new-tpl").addEventListener("change", () => ($("tir-help").hidden = !$<HTMLSelectElement>("new-tpl").value.startsWith("tir")));
 $("banned-save").addEventListener("click", () => {
   const words = $<HTMLTextAreaElement>("banned").value.split("\n").map((w) => w.trim()).filter(Boolean).slice(0, 200);
   update(settingsRef, { banned: words }).then(() => fb("banned-fb", "ok", "Filtre enregistré ✓")).catch(() => fb("banned-fb", "err", "Filtre non enregistré."));
@@ -300,6 +311,12 @@ engine.onSlow = () => obsStatus("OBS : moteur ralenti", "warn");
     void connectObs(saved.port, saved.password, true);
   }
 }
+
+// ---------- Onglets ----------
+const tabs = mountTabs(document, keyStore);
+$("chat-pill").addEventListener("click", () => tabs.open("reglages", "chan"));
+$("voice-pill").addEventListener("click", () => tabs.open("reglages", "vol"));
+$("obs-pill").addEventListener("click", () => tabs.open("reglages", "obs-port"));
 
 // ---------- Scène « K-OS Club » ----------
 const CLUB_VTUBER_KEY = "kos.club.vtuber";
@@ -419,6 +436,8 @@ async function refreshSounds() {
   const box = $("sound-list");
   box.replaceChildren(...sounds.map((s) => mediaRow(s.name, kb(s.size), [["▶", "Écouter", () => playSound(s.id, engine.settings.volume)], ["✕", "Supprimer (cliquer deux fois)", () => deleteSound(s.id).then(refreshSounds)]])));
   if (!sounds.length) box.innerHTML = `<span class="hint">Aucun son.</span>`;
+  renderList();
+  phraseView?.refresh();
 }
 refreshSounds();
 $("sound-import").addEventListener("click", () => $("sound-file").click());
@@ -476,23 +495,13 @@ const stepFieldCtx: FieldContext = {
 // ---------- Liste des protocoles ----------
 
 let protocols: Record<string, Protocol> = {};
-
-function triggerText(t: Trigger) {
-  if (t.kind === "reward") return t.rewardId ? `🎯 récompense « ${t.label || "liée"} »` : "🎯 récompense pas encore liée";
-  if (t.kind === "command") return `⌨ ${t.command || "(commande vide)"} · ${({ all: "tout le monde", subs: "abonnés+", vip: "VIP+", mods: "modos", broadcaster: "toi seul" } as const)[t.who]}`;
-  if (t.kind === "emote-spam") return `🌧 ${t.emote || "une emote"} spammée par ${t.people} personnes en ${t.seconds} s`;
-  if (t.kind === "event") {
-    const r = normalizeEventRule(t);
-    return `🎉 ${[r.sub && "abonnement", r.gift && "cadeau", r.raid && "raid"].filter(Boolean).join(", ") || "rien de coché"}`;
-  }
-  return `👤 messages de ${t.users.join(", ") || "personne"}`;
-}
+const names = (): PhraseNames => ({ scenes, elements, sounds });
 
 function renderList() {
   const box = $("plist");
   box.replaceChildren();
   const list = Object.values(protocols).sort((a, b) => a.name.localeCompare(b.name));
-  if (!list.length) box.innerHTML = `<p class="empty">Aucun protocole : crée ton Cookie TTS avec le bouton ci-dessous.</p>`;
+  if (!list.length) box.innerHTML = `<p class="empty">Aucune réaction : crée la première avec « + Ajouter ».</p>`;
   for (const p of list) {
     const row = document.createElement("div");
     row.className = `proto${p.enabled ? "" : " off"}`;
@@ -501,11 +510,31 @@ function renderList() {
     sw.checked = p.enabled;
     sw.setAttribute("aria-label", `Activer ${p.name}`);
     sw.addEventListener("change", () => update(ref(db, `relog/protocols/${me}/list/${p.id}`), { enabled: sw.checked }));
-    row.querySelector(".nm")!.textContent = p.name;
+    const { recipe, scene } = migrateProtocol(p);
+    const n = names();
+    if (scene && !scenes[scene.id]) n.scenes = { ...scenes, [scene.id]: scene };
+    const phrase = phraseOf(recipe);
+    row.querySelector(".nm")!.textContent = phraseLine(p.trigger, phrase, n, recipe.length);
     const tr = row.querySelector<HTMLElement>(".tr")!;
-    const n = migrateProtocol(p).recipe.length;
-    tr.textContent = `${triggerText(p.trigger)} · ${n} bloc${n > 1 ? "s" : ""}`;
-    if (p.trigger.kind === "reward" && !p.trigger.rewardId) tr.classList.add("missing");
+    const wrong = missing(p.trigger, phrase ?? [{ type: "emote-rain", ...RAIN_DEFAULTS }], n, true);
+    // Le nom proposé répète la phrase : seul un nom choisi s'affiche.
+    const own = phrase && p.name === phraseName(p.trigger, phrase, n) ? "" : p.name;
+    tr.textContent = [own, wrong?.text].filter(Boolean).join(" · ");
+    tr.classList.toggle("missing", !!wrong);
+    const away = [...new Set((phrase ?? []).flatMap((b) => (b.type === "element-react" && elements[b.element] && !engine.elements.live[b.element] ? [b.element] : [])))];
+    for (const id of away) {
+      const d = document.createElement("div");
+      d.className = "off-air";
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "btn-sm";
+      b.textContent = "Mettre à l'écran";
+      b.addEventListener("click", () => {
+        if (engine.elements.show(id) === "full") fb("list-fb", "err", FULL_SCREEN);
+      });
+      d.append(`« ${elements[id].name} » n'est pas à l'écran.`, b);
+      row.appendChild(d);
+    }
     const acts = row.querySelector(".acts")!;
     const mk = (label: string, cls = "") => {
       const b = document.createElement("button");
@@ -515,8 +544,15 @@ function renderList() {
       acts.appendChild(b);
       return b;
     };
-    mk("▶ Tester").addEventListener("click", () => engine.trigger(p, "Test", $<HTMLInputElement>("test-text").value));
-    mk("✎ Modifier").addEventListener("click", () => openEditor(p));
+    const play = mk("▶");
+    play.title = "Essayer avec le texte de test";
+    play.setAttribute("aria-label", `Essayer ${p.name}`);
+    play.addEventListener("click", () => {
+      if (!phrase) return engine.trigger(p, "Test", $<HTMLInputElement>("test-text").value);
+      const t = tryPhrase(p, phrase, scene ? { [scene.id]: n.scenes[scene.id] } : {});
+      fb("list-fb", t.ok ? "ok" : "err", t.text);
+    });
+    mk("Modifier").addEventListener("click", () => openReaction(p));
     let armed = false;
     const del = mk("✕", "danger");
     del.title = "Supprimer (cliquer deux fois)";
@@ -531,58 +567,149 @@ function renderList() {
     });
     box.appendChild(row);
   }
-  const sel = $<HTMLSelectElement>("test-proto");
-  const prev = sel.value;
-  sel.replaceChildren(...list.map((p) => new Option(p.name, p.id)));
-  if (protocols[prev]) sel.value = prev;
   renderScenes();
 }
 
 onValue(listRef, (snap) => {
   const raw = (snap.val() ?? {}) as Record<string, Protocol>;
   protocols = {};
-  for (const [id, p] of Object.entries(raw)) protocols[id] = { ...p, id, steps: Array.isArray(p.steps) ? p.steps : [] };
+  for (const [id, p] of Object.entries(raw)) protocols[id] = {
+    ...p,
+    id,
+    steps: Array.isArray(p.steps) ? p.steps : [],
+    // Firebase n'enregistre pas une liste vide.
+    ...(p.trigger?.kind === "users" ? { trigger: { kind: "users", users: Object.values(p.trigger.users ?? {}) } } : {}),
+  };
   engine.protocols = Object.values(protocols);
   renderList();
+  phraseView?.refresh();
 });
 
-$("new-proto").addEventListener("click", async () => {
-  const id = push(listRef).key!;
-  const tpl = $<HTMLSelectElement>("new-tpl").value;
-  if (tpl === "tir" || tpl === "tir-surcharge") {
-    const { protocol, scene } = tirTemplate(id, tpl === "tir" ? "feed" : "surcharge");
-    await saveScene(me, scene);
-    await set(ref(db, `relog/protocols/${me}/list/${id}`), JSON.parse(JSON.stringify(protocol)));
-    openEditor(protocol);
-    return;
+const FULL_SCREEN = "6 éléments sont déjà à l'écran : retires-en un dans l'onglet « À l'écran ».";
+const REFUSED = "Transmission refusée : rien n'est enregistré.";
+
+/** Joue une phrase, enregistrée ou non ; renvoie ce qu'il faut dire. */
+function tryPhrase(p: Protocol, blocks: PhraseBlock[], extra: Record<string, Scene>): { ok: boolean; text: string } {
+  const moves = elementsWithMoves(blocks, elements);
+  if ("full" in moves) return { ok: false, text: fullElement(moves.full) };
+  const used = [...new Set(blocks.flatMap((b) => (b.type === "element-react" ? [b.element] : [])))].flatMap((id) => elements[id] ?? []);
+  const away = used.filter((e) => !engine.elements.live[e.id]);
+  const show = used.map((e) => moves.changed.find((c) => c.id === e.id) ?? e).filter((e) => moves.changed.includes(e) || away.some((a) => a.id === e.id));
+  if (engine.tryProtocol(p, $<HTMLInputElement>("test-text").value, extra, show) === "full") return { ok: false, text: FULL_SCREEN };
+  if (engine.settings.paused) return { ok: true, text: "La file est en pause : l'essai partira quand tu la relances." };
+  return { ok: true, text: away.length ? `Essai lancé. ${away.map((e) => `« ${e.name} »`).join(" et ")} : mis à l'écran, et y reste.` : "Essai lancé." };
+}
+const fullElement = (name: string) => `« ${name} » a déjà 10 états : retires-en un dans l'onglet « À l'écran ».`;
+
+/** Enregistre les mouvements et les scènes utilisés, puis le protocole au format recette. */
+async function writeProtocol(p: Protocol, newScenes: Record<string, Scene>, existed: boolean) {
+  const cur = protocols[p.id];
+  if (existed && !cur) throw new Error("Cette réaction a été supprimée entre-temps : annule, puis crée-en une nouvelle.");
+  const recipe = p.recipe ?? [];
+  const moves = elementsWithMoves(recipe, elements);
+  if ("full" in moves) throw new Error(fullElement(moves.full));
+  // L'ancienne liste d'étapes et l'ancienne timeline ne servent plus (leur scène est enregistrée juste avant).
+  const clean: Record<string, unknown> = { ...p, steps: [], format: 2, enabled: cur?.enabled ?? p.enabled }; // l'interrupteur de la liste a pu changer
+  delete clean.timeline;
+  delete clean.mode;
+  const used = sceneIdsUsed(recipe);
+  try {
+    for (const e of moves.changed) await storeElement(e);
+    for (const s of Object.values(newScenes)) if (used.includes(s.id)) await saveScene(me, s);
+    await set(ref(db, `relog/protocols/${me}/list/${p.id}`), JSON.parse(JSON.stringify(clean)));
+  } catch {
+    throw new Error(REFUSED);
   }
-  const base =
-    tpl === "cookie"
-      ? cookieTtsProtocol(id)
-      : tpl === "tts"
-        ? ttsCommandProtocol(id)
-        : ({ id, name: "Nouveau protocole", enabled: true, trigger: { kind: "command", command: "!", who: "broadcaster" }, steps: [], cooldown: 0, maxChars: 250 } as Protocol);
-  const { recipe, scene } = migrateProtocol(base);
-  if (scene) await saveScene(me, scene);
-  const p: Protocol = { ...base, steps: [], recipe, format: 2 };
-  await set(ref(db, `relog/protocols/${me}/list/${id}`), JSON.parse(JSON.stringify(p)));
-  openEditor(p);
+}
+
+const blank = (): Protocol => ({ id: push(listRef).key!, name: "", enabled: true, trigger: { kind: "command", command: "", who: "all" }, steps: [], cooldown: 5, maxChars: 250, format: 2 });
+
+$("new-proto").addEventListener("click", () => {
+  const all = Object.keys(elements);
+  openPhrase(blank(), [{ type: "element-react", element: all.length === 1 ? all[0] : "", state: all.length === 1 ? moveStateId("saute") : "", wait: false }], true);
+});
+$("new-other").addEventListener("click", () => {
+  const tpl = $<HTMLSelectElement>("new-tpl").value;
+  const p = blank();
+  if (tpl === "empty") return openEditor({ ...p, name: "Nouvelle réaction", trigger: { kind: "command", command: "!", who: "all" }, recipe: [] });
+  const { protocol, scene } = tirTemplate(p.id, tpl === "tir" ? "feed" : "surcharge");
+  openEditor(protocol, { [scene.id]: scene });
+  $("tir-help").hidden = false;
 });
 
-$("test-go").addEventListener("click", () => {
-  const p = protocols[$<HTMLSelectElement>("test-proto").value];
-  if (p) engine.trigger(p, "Test", $<HTMLInputElement>("test-text").value);
-});
+/** Ouvre une réaction : en phrase si sa recette le permet, sinon en recette détaillée. */
+function openReaction(p: Protocol) {
+  const { recipe, scene } = migrateProtocol(p);
+  const phrase = phraseOf(recipe);
+  if (phrase) openPhrase(p, phrase, false, scene && !scenes[scene.id] ? { [scene.id]: scene } : {});
+  else openEditor(p);
+}
+
+const stateUsage = (id: string, state: string) => Object.values(protocols).filter((q) => usesState(migrateProtocol(q).recipe, id, state)).length;
+
+// ---------- Phrase ----------
+
+function closePhrase() {
+  phraseView?.destroy();
+  phraseView = null;
+  $("phrase").hidden = true;
+}
+function openPhrase(p: Protocol, blocks: PhraseBlock[], fresh: boolean, extra: Record<string, Scene> = {}) {
+  closeEditor();
+  closePhrase();
+  $("phrase").hidden = false;
+  const existed = !!protocols[p.id];
+  const ctx: PhraseContext = {
+    names,
+    voices: () => voices,
+    rewards: async () => (current() ? (await listRewards()).all.map((r) => ({ id: r.id, title: r.title, unseen: !r.is_user_input_required && r.should_redemptions_skip_request_queue })) : null),
+    capture: (on) => {
+      if (!chat) return null;
+      engine.captureReward = (rewardId) => (stopCapture(), on(rewardId, ""));
+      engine.captureRedemption = (r) => (stopCapture(), on(r.rewardId, r.rewardTitle));
+      return stopCapture;
+    },
+    importSound: async (f) => {
+      const s = await addSound(f);
+      await refreshSounds();
+      return s;
+    },
+    newSceneId: () => newSceneId(me),
+    sceneShared: (id) => Object.values(protocols).some((q) => q.id !== p.id && sceneIdsUsed(migrateProtocol(q).recipe).includes(id)),
+    openScene: openSceneStudio,
+    newElement: newElementCtx,
+    customize: async (id, state) => {
+      const r = elementsWithMoves([{ type: "element-react", element: id, state, wait: false }], elements);
+      if ("full" in r) throw new Error(fullElement(r.full));
+      for (const e of r.changed) await storeElement(e);
+      openElementState(id, state);
+    },
+    resetMove: (id, state) => (elements[id] ? storeElement(resetMove(elements[id], state)) : Promise.resolve()),
+    usage: stateUsage,
+    save: async (d: PhraseDraft) => {
+      await writeProtocol(d.protocol, d.scenes, existed);
+      fb("list-fb", "ok", "Réaction enregistrée ✓");
+    },
+    tryOut: (d) => tryPhrase(d.protocol, phraseOf(d.protocol.recipe ?? []) ?? [], d.scenes),
+    openRecipe: (d) => openEditor(d.protocol, d.scenes),
+    close: closePhrase,
+  };
+  phraseView = mountPhrase($("phrase"), p, blocks, fresh, extra, ctx);
+  $("phrase").scrollIntoView({ block: "nearest", behavior: "smooth" });
+}
 
 // ---------- Éditeur ----------
 
 const form = $<HTMLFormElement>("editor");
 
-function openEditor(p: Protocol) {
+function openEditor(p: Protocol, extra: Record<string, Scene> = {}) {
+  closePhrase();
+  closeEditor();
   editing = structuredClone(p);
+  editingExisted = !!protocols[p.id];
   const { recipe, scene } = migrateProtocol(editing);
   editing.recipe = recipe;
-  pendingScene = scene && !scenes[scene.id] ? scene : null;
+  pendingScenes = { ...extra, ...(scene && !scenes[scene.id] ? { [scene.id]: scene } : {}) };
   form.hidden = false;
   $<HTMLInputElement>("e-name").value = editing.name;
   $<HTMLSelectElement>("e-trigger").value = editing.trigger.kind;
@@ -603,10 +730,20 @@ function openEditor(p: Protocol) {
   form.scrollIntoView({ block: "nearest", behavior: "smooth" });
 }
 
-/** Scènes visibles dans l'éditeur : la bibliothèque + la scène convertie en attente. */
-const allScenes = () => (pendingScene ? { ...scenes, [pendingScene.id]: pendingScene } : scenes);
+/** Ferme l'éditeur de recette sans enregistrer. */
+function closeEditor() {
+  editing = null;
+  pendingScenes = {};
+  recipeView = null;
+  stopCapture();
+  form.hidden = true;
+  $("tir-help").hidden = true;
+}
 
-/** Ouvre le studio sur une scène (la scène en attente est enregistrée au premier « Enregistrer »). */
+/** Scènes visibles dans l'éditeur : la bibliothèque + celles en attente. */
+const allScenes = () => ({ ...scenes, ...pendingScenes });
+
+/** Ouvre le studio sur une scène (une scène en attente est enregistrée au premier « Enregistrer »). */
 function openSceneStudio(id: string) {
   const scene = allScenes()[id];
   if (!scene) return;
@@ -628,7 +765,7 @@ function openSceneStudio(id: string) {
     onSave: async (t, loop) => {
       const { loop: _old, ...cur } = allScenes()[id] ?? scene;
       await saveScene(me, { ...cur, timeline: t, ...(loop ? { loop: true } : {}) });
-      if (pendingScene?.id === id) pendingScene = null;
+      delete pendingScenes[id];
     },
   });
 }
@@ -644,7 +781,11 @@ const recipeCtx = {
   ...stepFieldCtx,
   voices: () => voices,
   scenes: allScenes,
-  elements: () => elements,
+  // Un mouvement tout prêt choisi dans une phrase n'est ajouté à l'élément qu'à l'enregistrement.
+  elements: () => {
+    const m = elementsWithMoves(editing?.recipe ?? [], elements);
+    return "full" in m ? elements : { ...elements, ...Object.fromEntries(m.changed.map((e) => [e.id, e])) };
+  },
   varNames: () => varNames,
   openScene: openSceneStudio,
   createScene,
@@ -653,8 +794,8 @@ const recipeCtx = {
 watchScenes(me, (s) => {
   scenes = s;
   engine.scenes = s;
-  if (pendingScene && s[pendingScene.id]) pendingScene = null;
   recipeView?.refresh();
+  phraseView?.refresh();
   renderList();
   renderModes();
 });
@@ -666,6 +807,56 @@ async function storeElement(e: LivingElement) {
   await saveElement(me, e);
   engine.elements.refresh(e.id);
 }
+/** Crée un élément et le met à l'écran. */
+const newElementCtx: NewElementContext = {
+  media: () => media,
+  upload: (f) => uploadMedia(me, f),
+  create: async (name, look) => {
+    const e = newElement(newElementId(me), name, "media" in look ? { src: look.media.id, ratio: look.media.h / look.media.w } : look);
+    await saveElement(me, e).catch(() => {
+      throw new Error("Transmission refusée : élément non créé.");
+    });
+    elements = { ...elements, [e.id]: e };
+    engine.elements.library = elements;
+    engine.elements.show(e.id);
+    return e.id;
+  },
+};
+/** Ouvre un repos ou un mouvement dans le studio. */
+function openElementState(id: string, state: string) {
+  const e = elements[id];
+  const st = e?.states.find((s) => s.id === state);
+  if (!st) return;
+  openStudio({
+    title: `${e.name} · ${st.name}`,
+    timeline: normalizeTimeline(st.timeline),
+    voices: () => voices,
+    testText: () => $<HTMLInputElement>("test-text").value,
+    actor: me,
+    media: () => media,
+    sounds: () => sounds,
+    onSoundAdded: () => refreshSounds(),
+    obs: () => obs,
+    onTest: () => {
+      if (st.kind === "idle") return "L'état au repos se joue tout seul : enregistre et regarde l'écran";
+      const r = engine.testReaction(id, state, $<HTMLInputElement>("test-text").value);
+      return r === "ok" ? "Mouvement joué (version enregistrée)" : r === "off" ? "Mets l'élément à l'écran pour l'essayer" : "Mouvement pas joué : regarde le journal";
+    },
+    onSave: async (t) => {
+      const cur = elements[id];
+      if (!cur?.states.some((s) => s.id === state)) throw new Error("État supprimé");
+      // Modifié à la main : il ne suit plus le premier repos (« move » enlevé).
+      await storeElement({
+        ...cur,
+        states: cur.states.map((s) => {
+          if (s.id !== state) return s;
+          const { move: _base, ...own } = s;
+          return { ...own, timeline: t };
+        }),
+      });
+    },
+  });
+}
 const elementsView = mountElements($("elements"), {
   elements: () => elements,
   live: () => engine.elements.live,
@@ -674,43 +865,32 @@ const elementsView = mountElements($("elements"), {
     engine.elements.hide(id);
     await deleteElement(me, id);
   },
-  create: (name) => saveElement(me, newElement(newElementId(me), name)),
+  newElement: newElementCtx,
   show: (id) => engine.elements.show(id),
   hide: (id) => engine.elements.hide(id),
   rest: (id) => engine.elements.rest(id),
   play: (id, state) => engine.testReaction(id, state, $<HTMLInputElement>("test-text").value),
-  openState: (id, state) => {
-    const e = elements[id];
-    const st = e?.states.find((s) => s.id === state);
-    if (!st) return;
-    openStudio({
-      title: `${e.name} · ${st.name}`,
-      timeline: normalizeTimeline(st.timeline),
-      voices: () => voices,
-      testText: () => $<HTMLInputElement>("test-text").value,
-      actor: me,
-      media: () => media,
-      sounds: () => sounds,
-      onSoundAdded: () => refreshSounds(),
-      obs: () => obs,
-      onTest: () => {
-        if (st.kind === "idle") return "Un repos se joue tout seul : enregistre et regarde l'écran";
-        const r = engine.testReaction(id, state, $<HTMLInputElement>("test-text").value);
-        return r === "ok" ? "Réaction jouée (version enregistrée)" : r === "off" ? "Mets l'élément à l'écran pour l'essayer" : "Réaction pas jouée : regarde le journal";
-      },
-      onSave: async (t) => {
-        const cur = elements[id];
-        if (!cur?.states.some((s) => s.id === state)) throw new Error("État supprimé");
-        await storeElement({ ...cur, states: cur.states.map((s) => (s.id === state ? { ...s, timeline: t } : s)) });
-      },
-    });
+  openState: openElementState,
+  usage: stateUsage,
+});
+const screenMap = mountScreenMap($("screen-map"), {
+  elements: () => elements,
+  live: () => engine.elements.live,
+  image: async (e) => {
+    const l = (e.states.find((s) => s.kind === "idle") ?? e.states[0]).timeline.layers.find((x) => x.keys.length);
+    if (l?.kind === "avatar" && l.src && AVATARS[l.src]) return avatarUrl(AVATARS[l.src].idle);
+    return l?.kind === "image" && l.src ? mediaUrl(me, l.src) : "";
   },
+  save: storeElement,
 });
 watchElements(me, (e) => {
   elements = e;
   engine.elements.library = e;
   elementsView.refresh();
+  screenMap.refresh();
   recipeView?.refresh();
+  phraseView?.refresh();
+  renderList();
 });
 let shownIds = "";
 watchLive(me, (live) => {
@@ -720,6 +900,8 @@ watchLive(me, (live) => {
   if (ids(live) === shownIds) return;
   shownIds = ids(live);
   elementsView.refresh();
+  screenMap.refresh();
+  renderList();
 });
 
 // ---------- Mode (scène en boucle) ----------
@@ -929,7 +1111,7 @@ function renderScenes() {
   box.replaceChildren();
   const list = Object.values(scenes).sort((a, b) => a.name.localeCompare(b.name));
   if (!list.length) {
-    box.innerHTML = `<p class="empty">Aucune scène enregistrée. Tes anciens protocoles en créent une quand tu les enregistres.</p>`;
+    box.innerHTML = `<p class="empty">Aucune scène enregistrée. Crée-en une avec le champ ci-dessous.</p>`;
     return;
   }
   for (const sc of list) {
@@ -957,7 +1139,7 @@ function renderScenes() {
       inp.addEventListener("blur", done, { once: true });
       inp.addEventListener("keydown", (e) => e.key === "Enter" && inp.blur());
     });
-    row.querySelector(".tr")!.textContent = used ? `utilisée par ${used} protocole${used > 1 ? "s" : ""}` : "utilisée par aucun protocole";
+    row.querySelector(".tr")!.textContent = used ? `utilisée par ${used} réaction${used > 1 ? "s" : ""}` : "utilisée par aucune réaction";
     const acts = row.querySelector(".acts")!;
     const mk = (label: string, title: string, cls = "") => {
       const b = document.createElement("button");
@@ -1016,7 +1198,7 @@ $("e-trigger").addEventListener("change", () => {
 });
 
 $("reward-link").addEventListener("click", () => {
-  if (!chat) return fb("e-fb", "err", "Connecte d'abord ta chaîne Twitch (à droite).");
+  if (!chat) return fb("e-fb", "err", "Connecte d'abord ta chaîne Twitch (onglet Réglages).");
   $("capture").hidden = false;
   const link = (rewardId: string, user: string, title = "") => {
     stopCapture();
@@ -1035,19 +1217,13 @@ function stopCapture() {
 }
 $("capture-cancel").addEventListener("click", stopCapture);
 
-$("e-cancel").addEventListener("click", () => {
-  editing = null;
-  pendingScene = null;
-  recipeView = null;
-  stopCapture();
-  form.hidden = true;
-});
+$("e-cancel").addEventListener("click", closeEditor);
 
 form.addEventListener("submit", async (e) => {
   e.preventDefault();
   if (!editing) return;
   const kind = $<HTMLSelectElement>("e-trigger").value as Trigger["kind"];
-  const name = $<HTMLInputElement>("e-name").value.trim().slice(0, 40) || "Protocole";
+  const name = $<HTMLInputElement>("e-name").value.trim().slice(0, 40) || "Réaction";
   let trigger: Trigger;
   if (kind === "reward") trigger = editing.trigger.kind === "reward" ? { ...editing.trigger, label: editing.trigger.label || name } : { kind: "reward", rewardId: "", label: name };
   else if (kind === "command") trigger = { kind: "command", command: $<HTMLInputElement>("e-cmd").value.trim().split(/\s+/)[0] || "!", who: $<HTMLSelectElement>("e-who").value as any };
@@ -1064,20 +1240,10 @@ form.addEventListener("submit", async (e) => {
     maxChars: Math.max(10, Math.min(500, Number($<HTMLInputElement>("e-max").value) || 250)),
   };
   try {
-    if (pendingScene && !scenes[pendingScene.id]) await saveScene(me, pendingScene);
-    // Format recette : l'ancienne liste d'étapes et l'ancienne timeline ne servent plus
-    // (la scène convertie vient d'être enregistrée) ; on ne les garde pas dans Firebase.
-    const clean: Record<string, unknown> = { ...p, steps: [] };
-    delete clean.timeline;
-    delete clean.mode;
-    await set(ref(db, `relog/protocols/${me}/list/${p.id}`), JSON.parse(JSON.stringify(clean)));
-    fb("e-fb", "ok", "Protocole enregistré ✓");
-    stopCapture();
-    editing = null;
-    pendingScene = null;
-    recipeView = null;
-    form.hidden = true;
-  } catch {
-    fb("e-fb", "err", "Transmission refusée : protocole non enregistré.");
+    await writeProtocol(p, pendingScenes, editingExisted);
+    fb("list-fb", "ok", "Réaction enregistrée ✓");
+    closeEditor();
+  } catch (err) {
+    fb("e-fb", "err", (err as Error).message);
   }
 });

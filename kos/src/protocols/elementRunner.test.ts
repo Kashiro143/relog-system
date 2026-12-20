@@ -226,3 +226,67 @@ test("hide avant que la liste à l'écran soit chargée : retiré quand même", 
   await s.advance(0);
   assert.deepEqual(s.server, {});
 });
+
+const withNew = (id = "p") => {
+  const e = plante(id);
+  return { ...e, states: [...e.states, { ...e.states[2], id: "n", name: "Saute", stay: false }] };
+};
+
+test("preview : met à l'écran une version pas enregistrée et la fait réagir", async () => {
+  const { run, published, react, advance, sent } = setup();
+  assert.equal(run.preview(withNew()), "ok");
+  assert.deepEqual(published, [{ id: "p", ts: undefined, seed: 42 }]);
+  assert.equal(react("n").result, "ok");
+  await advance(1000);
+  assert.equal(sent[0].r?.state, "n");
+  assert.equal(run.library.p.states.length, 3, "la bibliothèque n'a pas changé");
+});
+
+test("preview : déjà à l'écran, le repos et la réaction en cours continuent", async () => {
+  const { run, published, react, advance, server } = setup();
+  run.show("p");
+  await advance(500);
+  react("r");
+  await advance(500);
+  const { ts, reaction } = server.p;
+  run.preview(withNew());
+  assert.deepEqual(published[1], { id: "p", ts, seed: 42 });
+  assert.deepEqual(server.p.reaction, reaction);
+});
+
+test("preview : une mise à jour de la bibliothèque ne perd pas l'essai en attente", async () => {
+  const { run, react, advance, sent } = setup();
+  run.preview(withNew());
+  react("r");
+  const r = react("n");
+  run.library = { p: plante() };
+  await advance(3000);
+  assert.equal(sent[1].r?.state, "n");
+  await advance(1000);
+  assert.equal(r.ended, true);
+  assert.equal(react("n").result, "ok", "la recette essayée n'est pas finie");
+  run.endTrial("p");
+  await advance(1000);
+  assert.equal(react("n").result, "missing", "l'essai fini est oublié");
+});
+
+test("preview : oublié après un enregistrement, refusé si l'écran est plein", () => {
+  const { run, react, published } = setup();
+  run.preview(withNew());
+  run.refresh("p");
+  assert.equal(react("n").result, "missing");
+  for (let i = 1; i < MAX_ELEMENTS; i++) run.preview(plante(`x${i}`));
+  const n = published.length;
+  assert.equal(run.preview(plante("trop")), "full");
+  assert.equal(published.length, n);
+});
+
+test("preview : deux essais qui se suivent gardent leurs mouvements", () => {
+  const { run, react, server } = setup();
+  const other = withNew();
+  run.preview(withNew());
+  run.preview({ ...other, states: other.states.map((s) => (s.id === "n" ? { ...s, id: "n2" } : s)) });
+  assert.deepEqual(server.p.states.map((s) => s.id), ["a", "r", "s", "n2", "n"]);
+  run.endTrial("p");
+  assert.equal(react("n").result, "ok", "le deuxième essai tourne encore");
+});

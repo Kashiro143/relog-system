@@ -37,6 +37,8 @@ interface Slot {
 export class ElementRunner {
   library: Record<string, LivingElement> = {};
   live: Record<string, PublicElement> = {};
+  /** Versions essayées avant d'être enregistrées ; oubliées quand les recettes essayées (`runs`) et leurs mouvements sont finis. */
+  private trials = new Map<string, { e: LivingElement; runs: number }>();
   private slots = new Map<string, Slot>();
   private deps: RunnerDeps;
 
@@ -56,7 +58,40 @@ export class ElementRunner {
       this.deps.log("error", "Élément introuvable : rien n'est mis à l'écran.");
       return "missing";
     }
-    if (this.live[id]) return "ok";
+    return this.live[id] ? "ok" : this.put(e);
+  }
+
+  /** Essai : met à l'écran (ou met à jour) cette version, sans toucher à la bibliothèque. */
+  preview(next: LivingElement): "ok" | "full" {
+    const old = this.trials.get(next.id);
+    // Un essai précédent peut encore jouer : ses mouvements restent.
+    const e = old ? { ...next, states: [...next.states, ...old.e.states.filter((s) => !next.states.some((x) => x.id === s.id))] } : next;
+    const on = this.live[e.id];
+    if (!on && this.put(e) === "full") return "full";
+    this.trials.set(e.id, { e, runs: (old?.runs ?? 0) + 1 });
+    if (on) {
+      const p = toPublic(e, on.seed);
+      this.live = { ...this.live, [e.id]: { ...on, ...p } };
+      this.send(this.deps.publish(e.id, p, on.ts), e.name);
+    }
+    return "ok";
+  }
+
+  /** La recette essayée est finie ; ses mouvements encore en attente se jouent quand même. */
+  endTrial(id: string) {
+    const t = this.trials.get(id);
+    if (!t) return;
+    t.runs--;
+    this.forget(id);
+  }
+
+  private forget(id: string) {
+    const s = this.slots.get(id);
+    if ((this.trials.get(id)?.runs ?? 1) <= 0 && !s?.cur && !s?.queue.length) this.trials.delete(id);
+  }
+
+  private put(e: LivingElement): "ok" | "full" {
+    const id = e.id;
     if (Object.keys(this.live).length >= MAX_ELEMENTS) {
       this.deps.log("error", `« ${e.name} » pas affiché : ${MAX_ELEMENTS} éléments sont déjà à l'écran.`);
       return "full";
@@ -69,6 +104,7 @@ export class ElementRunner {
 
   hide(id: string) {
     this.drop(id);
+    this.trials.delete(id);
     const name = this.live[id]?.name ?? this.library[id]?.name ?? "Élément";
     const { [id]: _gone, ...rest } = this.live;
     this.live = rest;
@@ -78,6 +114,7 @@ export class ElementRunner {
 
   /** Republie un élément à l'écran après une modification, sans relancer ses repos. */
   refresh(id: string) {
+    this.trials.delete(id);
     const e = this.library[id];
     const on = this.live[id];
     if (e && on) this.send(this.deps.publish(id, toPublic(e, on.seed), on.ts), e.name);
@@ -89,13 +126,13 @@ export class ElementRunner {
       this.deps.log("error", text);
       return { result, done: Promise.resolve() };
     };
-    const e = this.library[id];
-    if (!e) return refuse("missing", "Faire réagir : élément introuvable.");
+    const e = this.version(id);
+    if (!e) return refuse("missing", "Faire bouger : élément introuvable.");
     const st = this.find(id, state);
-    if (!st) return refuse("missing", `Faire réagir « ${e.name} » : réaction introuvable.`);
-    if (!this.live[id]) return refuse("off", `« ${e.name} » n'est pas à l'écran : réaction « ${st.name} » ignorée.`);
+    if (!st) return refuse("missing", `Faire bouger « ${e.name} » : mouvement introuvable.`);
+    if (!this.live[id]) return refuse("off", `« ${e.name} » n'est pas à l'écran : mouvement « ${st.name} » ignoré.`);
     const slot = this.slot(id);
-    if (slot.queue.length >= MAX_WAITING) return refuse("full", `« ${e.name} » a déjà ${MAX_WAITING} réactions en attente : « ${st.name} » ignorée.`);
+    if (slot.queue.length >= MAX_WAITING) return refuse("full", `« ${e.name} » a déjà ${MAX_WAITING} mouvements en attente : « ${st.name} » ignoré.`);
     const done = new Promise<void>((end) => slot.queue.push({ state, fill, end }));
     this.pump(id);
     return { result: "ok", done };
@@ -118,8 +155,12 @@ export class ElementRunner {
     }
   }
 
+  private version(id: string): LivingElement | undefined {
+    return this.trials.get(id)?.e ?? this.library[id];
+  }
+
   private find(id: string, state: string) {
-    return this.library[id]?.states.find((s) => s.id === state && s.kind === "reaction");
+    return this.version(id)?.states.find((s) => s.id === state && s.kind === "reaction");
   }
 
   private slot(id: string): Slot {
@@ -147,7 +188,7 @@ export class ElementRunner {
     const job = s.queue.shift()!;
     const st = this.find(id, job.state);
     if (!st) {
-      this.deps.log("error", `« ${on.name} » : réaction supprimée entre-temps, sautée.`);
+      this.deps.log("error", `« ${on.name} » : mouvement supprimé entre-temps, sauté.`);
       job.end();
       return this.pump(id);
     }
@@ -169,6 +210,7 @@ export class ElementRunner {
         s.cur = null;
         s.cancels = [];
         job.end();
+        this.forget(id);
         this.pump(id);
       }, stateMs(tl)),
     );
@@ -194,6 +236,7 @@ export class ElementRunner {
     s.cur = null;
     s.queue = [];
     for (const j of ends) j.end();
+    this.forget(id);
   }
 
   private send(p: Promise<void>, name: string) {

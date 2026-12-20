@@ -1,19 +1,23 @@
-import { MAX_STATES, stateWarnings, type ElementState, type LivingElement, type PublicElement } from "./elements";
+import { MAX_STATES, stateWarnings, withMove, type ElementState, type LivingElement, type PublicElement } from "./elements";
+import { MOVES, moveStateId, type MoveId } from "./moves";
+import { mountNewElement, type NewElementContext } from "./newElementForm";
 
-// Carte « Éléments » de la page Protocoles : créer un élément, ses repos, ses
-// réactions, sa place, et le mettre à l'écran. Chaque état s'ouvre dans le studio.
+// Carte « Éléments » de la page Protocoles : créer un élément, le mettre à
+// l'écran, essayer ses mouvements. Le reste (repos, studio) est sous « Détails ».
 
 export interface ElementsContext {
   elements(): Record<string, LivingElement>;
   live(): Record<string, PublicElement>;
   save(e: LivingElement): Promise<void>;
   remove(id: string): Promise<void>;
-  create(name: string): Promise<void>;
+  newElement: NewElementContext;
   show(id: string): void;
   hide(id: string): void;
   rest(id: string): void;
   play(id: string, state: string): void;
   openState(id: string, state: string): void;
+  /** Réactions enregistrées qui jouent ce mouvement. */
+  usage(id: string, state: string): number;
 }
 
 const STYLE = `
@@ -23,11 +27,12 @@ const STYLE = `
 .elv .elv-row { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; font-size: 13px; }
 .elv .elv-row > .name { flex: 1 1 130px; min-width: 0; }
 .elv input.nm { width: 100%; box-sizing: border-box; min-width: 0; }
-.elv input[type="number"] { width: 84px; }
 .elv .elv-row label { display: inline-flex; align-items: center; gap: 6px; color: var(--text-dim); font-size: 12px; }
 .elv h5 { margin: 4px 0 0; display: flex; gap: 10px; align-items: center; font: 400 11px var(--font-display, sans-serif); letter-spacing: 2px; color: var(--text-dim); text-transform: uppercase; }
 .elv .elv-state { display: grid; gap: 4px; padding-left: 10px; border-left: 1px dashed var(--border-strong); }
 .elv .elv-warn { font-size: 12px; color: var(--warn); }
+.elv summary { cursor: pointer; font-size: 12px; color: var(--text-dim); }
+.elv .elv-more { display: grid; gap: 10px; margin-top: 10px; }
 .elv .elv-live { font: 12px var(--font-mono); color: var(--accent-neon); }
 `;
 
@@ -55,12 +60,12 @@ function button(text: string, title: string, fn: () => void, cls = "") {
 }
 
 /** Bouton de suppression : deux clics. */
-function removeButton(what: string, fn: () => void) {
+function removeButton(what: string, fn: () => void, ask = "Sûr ?") {
   let armed = false;
   const b = button("✕", `Supprimer ${what} (cliquer deux fois)`, () => {
     if (armed) return fn();
     armed = true;
-    b.textContent = "Sûr ?";
+    b.textContent = ask;
     setTimeout(() => ((armed = false), (b.textContent = "✕")), 2500);
   }, "danger");
   return b;
@@ -85,22 +90,19 @@ export function mountElements(box: HTMLElement, ctx: ElementsContext): { refresh
   };
   const run = (p: Promise<void>, ok = "") => p.then(() => ok && say(true, ok)).catch(() => say(false, "Transmission refusée : rien n'est enregistré."));
 
-  const adder = h("div", "btn-row");
+  const adder = h("div");
   adder.style.marginTop = "12px";
-  const newName = h("input");
-  newName.maxLength = 60;
-  newName.placeholder = "Nom de l'élément";
-  newName.setAttribute("aria-label", "Nom du nouvel élément");
-  adder.append(
-    newName,
-    button("+ Nouvel élément", "Créer un élément", () => {
-      const n = newName.value.trim();
-      if (!n) return say(false, "Donne un nom à l'élément.");
-      newName.value = "";
-      void run(ctx.create(n), "Élément créé ✓");
-    }, "primary"),
-    feedback,
-  );
+  const form = h("div");
+  const add = button("+ Élément", "Créer un élément avec un nom et une image", () => {
+    add.hidden = true;
+    mountNewElement(form, ctx.newElement, (id) => {
+      form.replaceChildren();
+      add.hidden = false;
+      add.focus();
+      if (id) say(true, "Élément créé et mis à l'écran ✓");
+    });
+  }, "primary");
+  adder.append(add, form, feedback);
   box.replaceChildren(list, adder);
 
   /** Change la version la plus récente de l'élément, puis l'enregistre. */
@@ -133,27 +135,25 @@ export function mountElements(box: HTMLElement, ctx: ElementsContext): { refresh
     return w;
   }
 
-  function numberInput(label: string, value: number, min: number, max: number, step: string, onValue: (v: number) => void) {
-    const l = h("label", "", label);
-    const i = h("input");
-    Object.assign(i, { type: "number", min: String(min), max: String(max), step, value: String(value) });
-    i.addEventListener("change", () => {
-      const v = Number(i.value);
-      if (i.value.trim() === "" || !Number.isFinite(v)) return void (i.value = String(value));
-      i.value = String(Math.max(min, Math.min(max, v)));
-      onValue(Number(i.value));
-    });
-    l.appendChild(i);
-    return l;
-  }
-
   function addState(e: LivingElement, kind: "idle" | "reaction") {
     edit(e.id, (c) => {
       if (c.states.length >= MAX_STATES) return;
       const base = c.states.find((s) => s.kind === "idle")!;
       const n = c.states.filter((s) => s.kind === kind).length + 1;
-      c.states.push({ id: freeId(c), name: `${kind === "idle" ? "Repos" : "Réaction"} ${n}`, kind, stay: false, timeline: structuredClone(base.timeline) });
+      c.states.push({ id: freeId(c), name: `${kind === "idle" ? "Au repos" : "Mouvement"} ${n}`, kind, stay: false, timeline: structuredClone(base.timeline) });
     });
+  }
+  /** Mouvements tout prêts pas encore ajoutés, ou un mouvement à faire soi-même. */
+  function addMove(e: LivingElement) {
+    const s = h("select");
+    s.setAttribute("aria-label", `Ajouter un mouvement à ${e.name}`);
+    const left = (Object.keys(MOVES) as MoveId[]).filter((m) => !e.states.some((x) => x.id === moveStateId(m)));
+    s.append(...left.map((m) => new Option(MOVES[m], m)), new Option("À faire dans le studio", "own"));
+    const add = button("+ Mouvement", "Ajouter le mouvement choisi", () => {
+      if (s.value === "own") addState(e, "reaction");
+      else edit(e.id, (c) => Object.assign(c, withMove(c, s.value as MoveId) ?? {}));
+    });
+    return [s, add];
   }
 
   function stateRow(e: LivingElement, s: ElementState, on: boolean) {
@@ -167,7 +167,7 @@ export function mountElements(box: HTMLElement, ctx: ElementsContext): { refresh
       sel.value = s.stay ? "stay" : "";
       sel.addEventListener("change", () => editState(e.id, s.id, (x) => (x.stay = sel.value === "stay")));
       l.appendChild(sel);
-      const play = button("▶", on ? "Jouer cette réaction" : "Mets l'élément à l'écran d'abord", () => ctx.play(e.id, s.id));
+      const play = button("▶", on ? "Jouer ce mouvement" : "Mets l'élément à l'écran d'abord", () => ctx.play(e.id, s.id));
       play.disabled = !on;
       row.append(l, play);
     }
@@ -176,37 +176,53 @@ export function mountElements(box: HTMLElement, ctx: ElementsContext): { refresh
     dup.disabled = e.states.length >= MAX_STATES;
     row.append(dup);
     const lastIdle = s.kind === "idle" && e.states.filter((x) => x.kind === "idle").length === 1;
-    const del = removeButton("cet état", () => edit(e.id, (c) => (c.states = c.states.filter((x) => x.id !== s.id))));
-    if (lastIdle) Object.assign(del, { disabled: true, title: "Un élément garde toujours au moins un repos" });
+    const used = s.kind === "reaction" ? ctx.usage(e.id, s.id) : 0;
+    const del = removeButton("cet état", () => edit(e.id, (c) => (c.states = c.states.filter((x) => x.id !== s.id))), used ? `Utilisé par ${used} réaction${used > 1 ? "s" : ""} : sûr ?` : undefined);
+    if (lastIdle) Object.assign(del, { disabled: true, title: "Un élément garde toujours au moins un état au repos" });
     row.append(del);
     wrap.append(row, ...stateWarnings(s).map((w) => h("div", "elv-warn", `⚠ ${w}`)));
     return wrap;
   }
+
+  /** Cartes dont les détails sont ouverts : gardées d'un dessin à l'autre. */
+  const opened = new Set<string>();
 
   function card(e: LivingElement) {
     const on = !!ctx.live()[e.id];
     const c = h("div", `elv-card${on ? " on" : ""}`);
     const head = h("div", "elv-row");
     head.append(nameInput(e.name, "Nom de l'élément", (v) => edit(e.id, (x) => (x.name = v))));
-    if (on) head.append(h("span", "elv-live", "◉ à l'écran"), button("Remettre au repos", "Arrête la réaction et vide l'attente", () => ctx.rest(e.id)), button("Retirer", "Enlever de l'écran", () => ctx.hide(e.id)));
+    if (on) head.append(h("span", "elv-live", "◉ à l'écran"), button("Remettre au repos", "Arrête le mouvement et vide l'attente", () => ctx.rest(e.id)), button("Retirer", "Enlever de l'écran", () => ctx.hide(e.id)));
     else head.append(button("Mettre à l'écran", "Afficher sur ton overlay", () => ctx.show(e.id), "primary"));
     head.append(removeButton("cet élément", () => void run(ctx.remove(e.id))));
 
-    const place = h("div", "elv-row");
-    place.append(
-      numberInput("Décaler X", e.x, -1920, 1920, "10", (v) => edit(e.id, (x) => (x.x = v))),
-      numberInput("Décaler Y", e.y, -1920, 1920, "10", (v) => edit(e.id, (x) => (x.y = v))),
-      numberInput("Taille", e.scale, 0.1, 4, "0.1", (v) => edit(e.id, (x) => (x.scale = v))),
-    );
-    const section = (title: string, kind: "idle" | "reaction", add: string, empty: string) => {
+    const moves = h("div", "elv-row");
+    const own = e.states.filter((s) => s.kind === "reaction");
+    for (const s of own) {
+      const b = button(`▶ ${s.name}`, on ? "Essayer ce mouvement" : "Mets l'élément à l'écran d'abord", () => ctx.play(e.id, s.id));
+      b.disabled = !on;
+      moves.append(b);
+    }
+    if (!own.length) moves.append(h("span", "hint", "Aucun mouvement."));
+    if (e.states.length < MAX_STATES) moves.append(...addMove(e));
+
+    const more = h("details");
+    more.open = opened.has(e.id);
+    more.addEventListener("toggle", () => (more.open ? opened.add(e.id) : opened.delete(e.id)));
+    const section = (title: string, kind: "idle" | "reaction") => {
       const t = h("h5", "", title);
-      const b = button(add, "Copie le premier repos comme départ", () => addState(e, kind));
-      if (e.states.length >= MAX_STATES) Object.assign(b, { disabled: true, title: `${MAX_STATES} états au plus` });
-      t.appendChild(b);
+      if (kind === "idle") {
+        const b = button("+ Au repos", "Copie le premier comme départ", () => addState(e, kind));
+        if (e.states.length >= MAX_STATES) Object.assign(b, { disabled: true, title: `${MAX_STATES} au plus, repos et mouvements ensemble` });
+        t.appendChild(b);
+      }
       const rows = e.states.filter((s) => s.kind === kind).map((s) => stateRow(e, s, on));
-      return [t, ...(rows.length ? rows : [h("span", "hint", empty)])];
+      return rows.length ? [t, ...rows] : [];
     };
-    c.append(head, place, ...section("Repos (au hasard)", "idle", "+ Repos", ""), ...section("Réactions", "reaction", "+ Réaction", "Aucune réaction : ajoutes-en une, puis lance-la avec le bloc « Faire réagir » d'un protocole."));
+    const inner = h("div", "elv-more");
+    inner.append(...section("Au repos (au hasard)", "idle"), ...section("Mouvements", "reaction"));
+    more.append(h("summary", "", "Détails"), inner);
+    c.append(head, moves, more);
     return c;
   }
 
@@ -221,7 +237,7 @@ export function mountElements(box: HTMLElement, ctx: ElementsContext): { refresh
       return;
     }
     const all = Object.values(ctx.elements()).sort((x, y) => x.name.localeCompare(y.name));
-    list.replaceChildren(...(all.length ? all.map(card) : [h("p", "empty", "Aucun élément. Crée-en un : il reste à l'écran, vit tout seul et réagit à ton chat.")]));
+    list.replaceChildren(...(all.length ? all.map(card) : [h("p", "empty", "Aucun élément. Crée-en un : il reste à l'écran, vit tout seul et bouge quand ton chat le demande.")]));
   }
   refresh();
   return { refresh };

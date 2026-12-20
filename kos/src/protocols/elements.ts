@@ -1,3 +1,4 @@
+import { isMove, moveStateId, moveTimeline, MOVES, type MoveId } from "./moves.ts";
 import { normalizeTimeline, publicTimeline, type Timeline } from "./timeline.ts";
 
 // Éléments vivants : un élément reste à l'écran, joue ses repos au hasard et
@@ -17,6 +18,8 @@ export interface ElementState {
   /** Réaction : garde sa dernière image au lieu de revenir au repos. */
   stay: boolean;
   timeline: Timeline;
+  /** Mouvement tout prêt, recalculé depuis le premier repos ; absent = fait ou modifié à la main. */
+  move?: MoveId;
 }
 export interface LivingElement {
   id: string;
@@ -60,13 +63,16 @@ const text = (v: unknown, max: number, d: string) => (typeof v === "string" ? v.
 
 const place = (r: Record<string, unknown>) => ({ x: bound(r.x, -1920, 1920, 0), y: bound(r.y, -1920, 1920, 0), scale: bound(r.scale, 0.1, 4, 1) });
 
-/** Élément de départ : un cookie en bas à droite, qui se balance. */
-export function newElement(id: string, name: string): LivingElement {
+/** Élément de départ : un cookie ou une image, en bas à droite, qui se balance. */
+export function newElement(id: string, name: string, look: { src: string; ratio: number } | { avatar: string } = { avatar: "cookie-sub" }): LivingElement {
+  const ratio = "ratio" in look && look.ratio > 0 ? look.ratio : 1;
+  const width = Math.min(360, 900 / ratio);
+  const y = Math.min(850, 1080 - (width * ratio) / 2);
   const timeline = normalizeTimeline({
     length: 4000,
-    layers: [{ id: "l0", name: "Cookie", kind: "avatar", src: "cookie-sub", width: 360, groove: { kind: "sway", amount: 1, mult: 0.5 }, keys: [{ t: 0, x: 1650, y: 850 }] }],
+    layers: [{ id: "l0", ...("avatar" in look ? { name: "Cookie", kind: "avatar", src: look.avatar } : { name: "Image", kind: "image", src: look.src, ratio }), width, groove: { kind: "sway", amount: 1, mult: 0.5 }, keys: [{ t: 0, x: 1650, y }] }],
   });
-  return { id, name: text(name, 60, "Élément"), x: 0, y: 0, scale: 1, states: [{ id: "repos", name: "Repos", kind: "idle", stay: false, timeline }] };
+  return { id, name: text(name, 60, "Élément"), x: 0, y: 0, scale: 1, states: [{ id: "repos", name: "Au repos", kind: "idle", stay: false, timeline }] };
 }
 
 /** Remet d'aplomb un élément lu dans Firebase : il a toujours au moins un repos. */
@@ -76,11 +82,32 @@ export function normalizeElement(id: string, raw: unknown): LivingElement {
     .slice(0, MAX_STATES)
     .map((s, i): ElementState => {
       const kind = s.kind === "reaction" ? "reaction" : "idle";
-      return { id: text(s.id, 40, `s${i}`), name: text(s.name, 60, kind === "idle" ? "Repos" : "Réaction"), kind, stay: kind === "reaction" && s.stay === true, timeline: normalizeTimeline(s.timeline) };
+      return { id: text(s.id, 40, `s${i}`), name: text(s.name, 60, kind === "idle" ? "Au repos" : "Mouvement"), kind, stay: kind === "reaction" && s.stay === true, timeline: normalizeTimeline(s.timeline), ...(kind === "reaction" && isMove(s.move) ? { move: s.move } : {}) };
     });
   if (!states.length) states.push(...newElement(id, "").states);
   if (!states.some((s) => s.kind === "idle")) Object.assign(states[0], { kind: "idle", stay: false });
+  const base = states.find((s) => s.kind === "idle")!.timeline;
+  for (const s of states) {
+    if (s.kind === "idle") delete s.move;
+    else if (s.move) s.timeline = moveTimeline(base, s.move);
+  }
   return { id, name: text(r.name, 60, "Élément"), ...place(r), states };
+}
+
+const firstIdle = (e: LivingElement) => (e.states.find((s) => s.kind === "idle") ?? e.states[0]).timeline;
+
+/** Ajoute un mouvement tout prêt s'il manque (un mouvement personnalisé est gardé) ; null = plus de place. */
+export function withMove(e: LivingElement, m: MoveId): LivingElement | null {
+  const id = moveStateId(m);
+  if (e.states.some((s) => s.id === id)) return e;
+  if (e.states.length >= MAX_STATES) return null;
+  return { ...e, states: [...e.states, { id, name: MOVES[m], kind: "reaction", stay: false, move: m, timeline: moveTimeline(firstIdle(e), m) }] };
+}
+
+/** Remet un mouvement personnalisé (« mv-… ») à sa version de base. */
+export function resetMove(e: LivingElement, state: string): LivingElement {
+  const m = (Object.keys(MOVES) as MoveId[]).find((x) => moveStateId(x) === state);
+  return m ? { ...e, states: e.states.map((s) => (s.id === state ? { ...s, move: m, timeline: moveTimeline(firstIdle(e), m) } : s)) } : e;
 }
 
 /** Ce qu'un état sait jouer : sans source OBS, caméra, kill ni parole. */
@@ -94,10 +121,10 @@ export function stateWarnings(s: ElementState): string[] {
   const out: string[] = [];
   const has = (t: string) => s.timeline.actions.some((a) => a.type === t);
   if (s.timeline.layers.some((l) => l.kind === "obs" || l.kind === "camera")) out.push("Les sources OBS et la caméra ne s'affichent pas dans un élément.");
-  if (has("speak")) out.push("La parole ne se joue pas ici : utilise le bloc « Parler » dans le protocole.");
+  if (has("speak")) out.push("La parole ne se joue pas ici : utilise le bloc « Parler » dans la réaction.");
   if (has("kill")) out.push("L'effet kill ne se joue pas dans un élément.");
   if (s.kind === "idle" && s.timeline.actions.some((a) => a.type !== "smoke" && a.type !== "kill" && a.type !== "speak")) out.push("Au repos, les sons et les actions ne se jouent pas (seulement les fumigènes).");
-  if (s.kind === "idle" && s.timeline.layers.some((l) => l.kind === "text" && /\{[a-z:]/i.test(l.text ?? ""))) out.push("Au repos, les textes à trous ({pseudo}…) s'affichent tels quels : garde-les pour les réactions.");
+  if (s.kind === "idle" && s.timeline.layers.some((l) => l.kind === "text" && /\{[a-z:]/i.test(l.text ?? ""))) out.push("Au repos, les textes à trous ({pseudo}…) s'affichent tels quels : garde-les pour les mouvements.");
   return out;
 }
 
@@ -200,4 +227,17 @@ export function elementClock(e: PublicElement, now: number): ElementClock | null
 export function anchorOf(e: PublicElement): { x: number; y: number } {
   const k = e.states.find((s) => s.kind === "idle")?.tl.layers.find((l) => l.keys.length)?.keys[0];
   return { x: k?.x ?? 960, y: k?.y ?? 540 };
+}
+
+/** Centre à l'écran et largeur d'un élément (premier calque du premier repos). */
+export function placeOf(e: LivingElement): { x: number; y: number; w: number } {
+  const l = firstIdle(e).layers.find((x) => x.keys.length);
+  const k = l?.keys[0];
+  return { x: (k?.x ?? 960) + e.x, y: (k?.y ?? 540) + e.y, w: (l ? l.width * (k?.scale ?? 1) : 300) * e.scale };
+}
+
+/** Le même élément, centré là, sans sortir de l'écran. */
+export function movedTo(e: LivingElement, x: number, y: number): LivingElement {
+  const p = placeOf(e);
+  return { ...e, x: e.x + bound(x, 0, 1920, p.x) - p.x, y: e.y + bound(y, 0, 1080, p.y) - p.y };
 }

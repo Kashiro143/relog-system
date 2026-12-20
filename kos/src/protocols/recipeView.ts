@@ -334,14 +334,14 @@ export function mountRecipe(box: HTMLElement, blocks: Block[], ctx: RecipeContex
         });
         if (b.type === "element-react" && b.element) {
           const reactions = ctx.elements()[b.element]?.states.filter((s) => s.kind === "reaction") ?? [];
-          pick("Réaction", "— choisir une réaction —", reactions, b.state, (v) => ((b.state = v), upd()));
+          pick("Mouvement", "— choisir un mouvement —", reactions, b.state, (v) => ((b.state = v), upd()));
           const wait = el("input");
           wait.type = "checkbox";
           wait.checked = b.wait;
           wait.addEventListener("change", () => ((b.wait = wait.checked), upd()));
           fields.append(labelled("Attendre la fin", wait));
         }
-        if (!all.length) fields.appendChild(el("span", "hint", "Aucun élément : crée-en un dans la carte « Éléments »."));
+        if (!all.length) fields.appendChild(el("span", "hint", "Aucun élément : crée-en un dans l'onglet « À l'écran »."));
         break;
       }
       case "emote-rain": {
@@ -366,7 +366,7 @@ export function mountRecipe(box: HTMLElement, blocks: Block[], ctx: RecipeContex
           labelled("Quantité", nums(b.count, 1, 150, "1", (v) => (b.count = Math.round(v)))),
           labelled("Durée (s)", nums(b.durationMs / 1000, 1, 15, "0.5", (v) => (b.durationMs = Math.round(v * 1000)))),
           labelled("Taille", nums(b.size, 0.5, 3, "0.1", (v) => (b.size = v))),
-          el("span", "hint", "Tombe sur l'overlay écran. Vide : l'emote qui a déclenché le protocole (déclencheur « Emote spammée »)."),
+          el("span", "hint", "Tombe sur l'overlay écran. Vide : l'emote qui a déclenché la réaction (déclencheur « Emote spammée »)."),
         );
         break;
       }

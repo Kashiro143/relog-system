@@ -91,7 +91,7 @@ export const BLOCK_LABELS: Record<Block["type"], string> = {
   timeout: "Twitch : timeout (tir)",
   mode: "Mode",
   "emote-rain": "Pluie d'emotes",
-  "element-react": "Faire réagir (élément)",
+  "element-react": "Faire bouger un élément",
   element: "Élément : afficher / retirer",
   stop: "Arrêter",
 };
@@ -329,12 +329,12 @@ export function blockSummary(b: Block, sceneName: (id: string) => string | null,
     case "emote-rain":
       return `Pluie d'emotes (${b.count})`;
     case "element-react": {
-      if (!b.element) return "Faire réagir (à choisir)";
+      if (!b.element) return "Faire bouger un élément (à choisir)";
       const n = elementName(b.element);
-      if (!n) return "Faire réagir : élément introuvable";
-      if (!b.state) return `Faire réagir « ${n} » (à choisir)`;
+      if (!n) return "Faire bouger : élément introuvable";
+      if (!b.state) return `Faire bouger « ${n} » (à choisir)`;
       const r = elementName(b.element, b.state);
-      return r ? `Faire réagir « ${n} » → « ${r} »${b.wait ? " (attendre la fin)" : ""}` : `Faire réagir « ${n} » : réaction introuvable`;
+      return r ? `Faire bouger « ${n} » → « ${r} »${b.wait ? " (attendre la fin)" : ""}` : `Faire bouger « ${n} » : mouvement introuvable`;
     }
     case "element": {
       if (!b.element) return "Élément (à choisir)";

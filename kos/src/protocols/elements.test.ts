@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { anchorOf, elementClock, idleOrder, newElement, normalizeElement, parsePublicElement, reactionEnd, stateTimeline, stateWarnings, toPublic, type PublicElement, type Reaction } from "./elements.ts";
+import { anchorOf, elementClock, idleOrder, MAX_STATES, movedTo, newElement, placeOf, resetMove, withMove, normalizeElement, parsePublicElement, reactionEnd, stateTimeline, stateWarnings, toPublic, type PublicElement, type Reaction } from "./elements.ts";
 import { normalizeTimeline } from "./timeline.ts";
 
 const st = (id: string, length: number, kind: "idle" | "reaction" = "idle", stay = false) => ({ id, kind, stay, tl: normalizeTimeline({ length }) });
@@ -106,4 +106,52 @@ test("stateWarnings : texte à trous dans un repos", () => {
 test("deux repos : celui qui suit une réaction change aussi", () => {
   const states = [st("a", 1000), st("b", 1000), st("r", 1000, "reaction")];
   assert.deepEqual([1, 2, 3].map((seq) => elementClock(pub(states, { state: "r", seq, ts: 5000 }), 6100)!.state).join(""), "aba");
+});
+
+test("un mouvement de base suit le premier repos ; personnalisé, il ne change plus", () => {
+  const e = withMove(newElement("e", "Cookie"), "saute")!;
+  assert.deepEqual(e.states.map((s) => [s.id, s.name, s.kind, s.move]), [["repos", "Au repos", "idle", undefined], ["mv-saute", "Saute", "reaction", "saute"]]);
+  const moved = structuredClone(e);
+  moved.states[0].timeline.layers[0].src = "cookie-girly";
+  assert.equal(normalizeElement("e", moved).states[1].timeline.layers[0].src, "cookie-girly");
+  delete moved.states[1].move;
+  assert.equal(normalizeElement("e", moved).states[1].timeline.layers[0].src, "cookie-sub");
+  assert.equal(resetMove(moved, "mv-saute").states[1].timeline.layers[0].src, "cookie-girly");
+  assert.equal(resetMove(moved, "mv-saute").states[1].move, "saute");
+});
+
+test("un mouvement inconnu ou sur un repos est ignoré", () => {
+  const e = withMove(newElement("e", "Cookie"), "saute")!;
+  const odd = { ...e, states: [{ ...e.states[0], move: "saute" }, { ...e.states[1], move: "zz" }] };
+  assert.deepEqual(normalizeElement("e", odd).states.map((s) => "move" in s), [false, false]);
+});
+
+test("withMove n'ajoute pas deux fois et respecte la limite d'états", () => {
+  const e = withMove(newElement("e", "Cookie"), "saute")!;
+  assert.equal(withMove(e, "saute"), e);
+  const full = { ...e, states: Array.from({ length: MAX_STATES }, (_, i) => ({ ...e.states[0], id: `s${i}` })) };
+  assert.equal(withMove(full, "saute"), null);
+});
+
+test("placeOf et movedTo : le centre visible, gardé dans l'écran", () => {
+  const e = newElement("e", "C");
+  assert.deepEqual(placeOf(e), { x: 1650, y: 850, w: 360 });
+  assert.deepEqual(placeOf({ ...e, scale: 2 }), { x: 1650, y: 850, w: 720 });
+  const at = (x: number, y: number) => (({ x, y }) => [x, y])(placeOf(movedTo(e, x, y)));
+  assert.deepEqual(at(400, 300), [400, 300]);
+  assert.deepEqual(at(-50, 5000), [0, 1080]);
+  assert.deepEqual(placeOf({ ...e, states: [{ ...e.states[0], timeline: normalizeTimeline({}) }] }), { x: 960, y: 540, w: 300 });
+});
+
+test("newElement avec une image : entière à l'écran", () => {
+  const box = (ratio: number) => {
+    const l = newElement("e", "C", { src: "i1", ratio }).states[0].timeline.layers[0];
+    return { ...l, bottom: l.keys[0].y + (l.width * ratio) / 2, top: l.keys[0].y - (l.width * ratio) / 2 };
+  };
+  const wide = box(0.5);
+  assert.deepEqual([wide.kind, wide.src, wide.ratio, wide.width, wide.keys[0].y], ["image", "i1", 0.5, 360, 850]);
+  const tall = box(5);
+  assert.ok(tall.bottom <= 1080 && tall.top >= 0);
+  assert.equal(newElement("e", "C", { src: "i1", ratio: NaN }).states[0].timeline.layers[0].ratio, 1);
+  assert.equal(newElement("e", "C", { avatar: "cookie-girly" }).states[0].timeline.layers[0].src, "cookie-girly");
 });

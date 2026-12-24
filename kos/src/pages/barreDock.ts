@@ -6,12 +6,23 @@ import { appUrl } from "../appUrl";
 import { connectChat } from "../twitch/chat";
 import { current as twitchSession, onTwitchChange } from "../twitch/auth";
 import { onEventSubStatus, onRedemption, type EventSubStatus } from "../twitch/eventsub";
-import { createReward, resolveRedemption } from "../twitch/rewards";
-import { EMPTY_FORM, toBody } from "../twitch/rewardsModel";
+import { createReward, deleteReward, listWaiting, pauseReward, resolveRedemption } from "../twitch/rewards";
+import { EMPTY_FORM, LIMITS, toBody } from "../twitch/rewardsModel";
+import { firebaseAtelier } from "../atelier/data";
+import { pickCreation, type AtelierSettings, type Pool } from "../atelier/model";
+import { mountAtelierPanel } from "../atelier/panel";
+import { AtelierRedeemer } from "../atelier/redeem";
+import { setBan } from "../instances/data";
 import { mountBarre } from "../barre/barreDisplay";
+import { barreUrl } from "../barre/visages";
+import { loadMyVisages } from "../barre/visagesData";
 import { fireBarreEvent, saveBarre, saveProgram, watchBarre } from "../barre/data";
 import { firebaseFaultStore } from "../barre/faultStore";
-import { defensePresent, isLive, planFaults } from "../barre/faults";
+import { FaultDriver } from "../barre/faultDriver";
+import { attackOf, defensePresent, planFaults } from "../barre/faults";
+import { END_LABELS } from "../barre/bugContent";
+import { createSon, type SonName } from "../barre/son";
+import { drawVariant, isBugId, isFull, lasting } from "../barre/variants";
 import { startHeartbeat } from "../barre/heartbeat";
 import { IntrusionDriver } from "../barre/intrusion";
 import { serverNow } from "../relog/serverTime";
@@ -37,11 +48,13 @@ let loaded = false;
 // Numéro du dernier événement envoyé : deux envois rapprochés ne partagent pas le même numéro.
 let lastSeq = 0;
 const nextSeq = () => (lastSeq = Math.max(lastSeq, state.event?.seq ?? 0) + 1);
-/** `faults` : le bug a créé des pannes, qui s'affichent par l'état au lieu de se refermer seules. */
-const fire = (kind: "test" | "bug", text: string, user?: string): { faults: boolean; sent: Promise<void> } => {
+/** `faults` : le bug a créé des pannes, qui s'affichent par l'état au lieu de se refermer seules. `variant` absente : tirée au sort. */
+const fire = (kind: "test" | "bug", text: string, user?: string, variant = isBugId(text) ? drawVariant(text) : 0, creation?: string) => {
   const seq = nextSeq();
-  const faults = planFaults(text, user ?? "Agent_Test", seq, state, serverNow());
-  return { faults: Object.keys(faults).length > 0, sent: fireBarreEvent(me, seq - 1, kind, text, user, faults) };
+  const now = serverNow();
+  const faults = planFaults(text, user ?? "Agent_Test", seq, state, now, Math.random, false, variant);
+  const extra = isBugId(text) ? lasting(text, variant, now) : {};
+  return { faults: Object.values(faults).some((f) => f.kind !== "bouton"), variant, attack: attackOf(seq), sent: fireBarreEvent(me, seq - 1, kind, text, user, faults, variant, extra, creation) };
 };
 const faultStore = firebaseFaultStore(me);
 
@@ -147,11 +160,15 @@ $("now").addEventListener("keydown", (e) => e.key === "Enter" && saveNow());
 
 // ---------- Bugs payés ----------
 
+/** Quelle fin tester. */
+const ends = (id: BugId, title: string) =>
+  END_LABELS[id] ? `<select data-end="${id}" aria-label="Fin à tester : ${esc(title)}"><option value="">Au hasard</option>${END_LABELS[id].map((l, i) => `<option value="${i}">${esc(l.replaceAll("{moi}", "Kashiro"))}</option>`).join("")}</select>` : "<span></span>";
+
 function renderBugs() {
   $("bugs").innerHTML = BUGS.map((b) => {
     const has = !!state.rewards[b.id];
     return `<div class="bug"><div><b>${esc(b.title)} · ${b.cost} points</b><small>${esc(b.prompt)}</small></div>
-      <button class="btn btn-sm" data-test-bug="${b.id}">${b.id === "intrusion" ? "Tester l'intrusion" : "Tester"}</button>
+      ${ends(b.id, b.title)}<button class="btn btn-sm" data-test-bug="${b.id}">${b.id === "intrusion" ? "Tester l'intrusion" : "Tester"}</button>
       ${has ? `<span class="pill ok">Créée ✓</span>` : `<button class="btn btn-sm" data-create="${b.id}">Créer la récompense</button>`}</div>`;
   }).join("");
 }
@@ -161,7 +178,10 @@ $("bugs").addEventListener("click", async (ev) => {
   if (!b) return;
   const fb = $("bug-fb");
   if (b.dataset.testBug === "intrusion") return testIntrusion();
-  if (b.dataset.testBug) return test("bug", b.dataset.testBug);
+  if (b.dataset.testBug) {
+    const end = $("bugs").querySelector<HTMLSelectElement>(`select[data-end="${b.dataset.testBug}"]`)?.value;
+    return test("bug", b.dataset.testBug, end ? Number(end) : undefined);
+  }
   const bug = BUGS.find((x) => x.id === b.dataset.create);
   if (!bug) return;
   if (!twitchSession()) return feedback(fb, "err", "Connecte d'abord Twitch dans Mon compte.");
@@ -176,6 +196,110 @@ $("bugs").addEventListener("click", async (ev) => {
   }
 });
 
+// ---------- Atelier : les pubs des viewers ----------
+
+const atelier = firebaseAtelier(me);
+let pool: Pool = {};
+let atSettings: AtelierSettings = { on: false, rewardId: "" };
+/** Dernière pub payée : une création ou une pub maison. La même ne passe pas deux fois de suite. */
+let lastAd: { creation: string | null; variant: number } = { creation: null, variant: -1 };
+
+/** Achat de « Fausse pub » : la création de l'acheteur, celle d'un autre, ou une pub maison. */
+function buyAd(user: string, wanted?: string) {
+  const creation = wanted ?? pickCreation(pool, user, lastAd.creation);
+  let variant = drawVariant("fakead");
+  while (!creation && variant === lastAd.variant) variant = drawVariant("fakead");
+  const { sent } = fire("bug", "fakead", user, variant, creation ?? undefined);
+  lastAd = { creation, variant: creation ? -1 : variant };
+  return sent;
+}
+
+const atelierRedeemer = new AtelierRedeemer({
+  readDrafts: atelier.readDrafts,
+  readBans: atelier.readBans,
+  patch: atelier.patch,
+  resolve: resolveRedemption,
+  listWaiting,
+  launch: (cid, by) => buyAd(by, cid),
+  // Avant le premier état lu, on ne sait pas si une intrusion est en cours.
+  busy: () => !loaded || !!state.intrusion,
+  now: serverNow,
+  log,
+});
+atelier.watchSettings((settings) => ((atSettings = settings), atelierRedeemer.set({ settings })));
+atelier.watchPending((pending) => atelierRedeemer.set({ pending }));
+atelier.watchPlay((play) => atelierRedeemer.set({ play }));
+atelier.watchPool((p) => ((pool = p), atelierRedeemer.set({ pool }), preview.creations(pool)));
+
+const GONE = "La récompense n'existe plus sur Twitch : crée-la à nouveau.";
+/** Pause ou reprise de la récompense. Supprimée sur Twitch : on l'oublie, pour pouvoir la recréer. */
+async function pause(on: boolean) {
+  try {
+    await pauseReward(atSettings.rewardId, on);
+  } catch (e) {
+    if (!(e as Error).message.startsWith("Récompense introuvable")) throw e;
+    await atelier.patch({ "settings/on": false, "settings/rewardId": "" });
+    throw new Error(GONE);
+  }
+}
+
+async function openAtelier(on: boolean) {
+  if (on) {
+    if (!twitchSession()) throw new Error("Connecte d'abord Twitch dans Mon compte.");
+    if (!atSettings.rewardId) throw new Error("Crée d'abord la récompense.");
+    await atelier.patch({ "settings/on": true });
+    try {
+      await pause(false);
+    } catch (e) {
+      await atelier.patch({ "settings/on": false });
+      throw e;
+    }
+    return;
+  }
+  let problem = "";
+  if (atSettings.rewardId) await pause(true).catch((e) => (problem = (e as Error).message));
+  await atelier.patch({ "settings/on": false });
+  if (problem) throw new Error(problem === GONE ? GONE : `Atelier fermé, mais la récompense est encore en vente : mets-la en pause sur Twitch. (${problem})`);
+}
+
+const atelierLink = `${appUrl("atelier.html")}?u=${encodeURIComponent(me)}`;
+async function createAtelierReward() {
+  if (!twitchSession()) throw new Error("Connecte d'abord Twitch dans Mon compte.");
+  const short = `Crée ta pub ici : ${atelierLink} puis écris ton code.`;
+  const long = `${short} Kashiro lit chaque pub avant de l'afficher.`;
+  const r = await createReward(toBody({ ...EMPTY_FORM, title: "Créer une pub", cost: 2000, input: true, prompt: long.length <= LIMITS.prompt ? long : short, color: "#ff4757" }, "create"));
+  await atelier.patch({ "settings/rewardId": r.id }).catch(async (e) => {
+    // Pas enregistrée : K-OS ne verrait pas ses achats, elle ne doit pas rester en vente.
+    await deleteReward(r.id).catch(() => {});
+    throw e;
+  });
+  // Twitch la met en vente tout de suite : en pause tant que l'Atelier est fermé.
+  if (!atSettings.on) await pauseReward(r.id, true);
+}
+
+const atelierPanel = mountAtelierPanel($("atelier"), {
+  // Une décision n'est réglée sur Twitch qu'une fois enregistrée.
+  store: { ...atelier, patch: (p) => atelierRedeemer.decide(p) },
+  link: atelierLink,
+  now: serverNow,
+  openAtelier,
+  createReward: createAtelierReward,
+  play(ad) {
+    preview.bug("fakead", ad.by ?? "", { now: true, quiet: true, ad });
+    $("preview").scrollIntoView({ block: "nearest" });
+  },
+  test: (cid) => fire("test", "fakead", undefined, 0, cid).sent,
+  async removed(cid) {
+    if (state.event?.creation !== cid) return;
+    const attack = attackOf(state.event.seq);
+    for (const f of state.faults) if (f.attack === attack) await faultStore.close(f);
+  },
+  ban: (uid, login) => setBan(me, uid, login, true),
+  failed: () => atelierRedeemer.failed,
+  retry: (id) => atelierRedeemer.retry(id),
+  forget: (id) => atelierRedeemer.forget(id),
+});
+
 // ---------- Tests et intensité ----------
 
 $("tests").innerHTML = TEST_KINDS.map((k) => `<button class="btn btn-sm" data-kind="${k.id}">${esc(k.label)}</button>`).join("");
@@ -184,11 +308,11 @@ $("tests").addEventListener("click", (ev) => {
   if (b) test("test", b.dataset.kind!);
 });
 
-async function test(kind: "test" | "bug", what: string) {
-  const { faults, sent } = fire("test", what);
+async function test(kind: "test" | "bug", what: string, end?: number) {
+  const { faults, variant, attack, sent } = fire("test", what, undefined, end);
   if (kind === "bug") {
     preview.notify(bugNotif(what as BugId, "Agent_Test"));
-    if (!faults) preview.bug(what as BugId, "Agent_Test");
+    if (!faults) preview.bug(what as BugId, "Agent_Test", { variant, attack });
   } else preview.notify(testNotif(what));
   try {
     await sent;
@@ -219,12 +343,58 @@ $("intensity").addEventListener("click", (ev) => {
   if (v) saveBarre(me, { intensity: v }).catch((e) => feedback($("bug-fb"), "err", `Enregistrement impossible : ${(e as Error).message}`));
 });
 
+// ---------- Son des bugs ----------
+// Le son sort de la source OBS. Ici, seul « Écouter » en fait, sur cet appareil.
+
+const listen = createSon("dock");
+/** Un son qui résume bien chaque bug. */
+const SAMPLE_OF: Record<BugId, SonName> = { fakead: "jingle", popups: "popup", crash: "fall", projectile: "glass", ecranbleu: "powerOn", scan: "scanEnd", captcha: "win", intrusion: "crunch", maj: "done" };
+const sonFb = $("son-fb");
+const slider = (id: string, label: string) => `<label for="${id}">${esc(label)}</label><input type="range" id="${id}" min="0" max="100" step="5" /><output for="${id}"></output>`;
+$("son-bugs").innerHTML = BUGS.map((b) => `<div class="vol">${slider(`vol-${b.id}`, b.title)}<button class="btn btn-sm" data-listen="${b.id}" aria-label="Écouter ${esc(b.title)}">Écouter</button></div>`).join("");
+const saveSon = (path: string, v: unknown) =>
+  saveBarre(me, { [`son/${path}`]: v }).then(() => feedback(sonFb, "", ""), (e) => feedback(sonFb, "err", `Enregistrement impossible : ${(e as Error).message}`));
+const sliders: [HTMLInputElement, string, () => number][] = [[$<HTMLInputElement>("vol"), "volume", () => state.son.volume], ...BUGS.map((b): [HTMLInputElement, string, () => number] => [$<HTMLInputElement>(`vol-${b.id}`), `bugs/${b.id}`, () => state.son.bugs[b.id] ?? 100])];
+for (const [input, path] of sliders) {
+  const show = () => (input.nextElementSibling!.textContent = `${input.value} %`);
+  // On voit le chiffre bouger, mais l'écriture part quand on lâche.
+  input.addEventListener("input", show);
+  input.addEventListener("change", () => void saveSon(path, Number(input.value)));
+}
+$("son-on").addEventListener("change", (e) => void saveSon("on", (e.target as HTMLInputElement).checked));
+$("son-bugs").addEventListener("click", async (ev) => {
+  const id = (ev.target as HTMLElement).closest("button")?.dataset.listen as BugId | undefined;
+  if (!id) return;
+  if (!state.son.on) return feedback(sonFb, "err", "Le son des bugs est coupé.");
+  if (!(await listen.unlock())) return feedback(sonFb, "err", "Le navigateur bloque encore le son. Clique une fois dans la page, puis réessaie.");
+  feedback(sonFb, "", "");
+  listen.of(id)(SAMPLE_OF[id]);
+});
+const renderSon = () => {
+  listen.set(state.son);
+  $<HTMLInputElement>("son-on").checked = state.son.on;
+  for (const [input, , value] of sliders) {
+    input.value = String(value());
+    input.nextElementSibling!.textContent = `${input.value} %`;
+  }
+};
+renderSon();
+
 // ---------- Source OBS ----------
 
-const obsUrl = `${appUrl("barre.html")}?u=${encodeURIComponent(me)}`;
-for (const [input, button, url] of [["url", "copy", obsUrl], ["url-jeu", "copy-jeu", `${obsUrl}&jeu=1`]]) {
-  $<HTMLInputElement>(input).value = url;
-  $(button).addEventListener("click", () => navigator.clipboard.writeText(url).then(() => ($(button).textContent = "Copié ✓")));
+// La clé des images privées est dans l'adresse : le champ est masqué, seul « Copier » la donne.
+const visages = loadMyVisages(me).catch(() => null);
+for (const [input, button, jeu] of [["url", "copy", false], ["url-jeu", "copy-jeu", true]] as const) {
+  const el = $<HTMLInputElement>(input);
+  const b = $<HTMLButtonElement>(button);
+  b.disabled = true;
+  void visages.then((key) => {
+    el.type = key ? "password" : "text";
+    el.value = barreUrl(appUrl("barre.html"), me, key, jeu);
+    b.disabled = false;
+    $("url-prive").hidden = !key;
+  });
+  b.addEventListener("click", () => navigator.clipboard.writeText(el.value).then(() => (b.textContent = "Copié ✓")));
 }
 $("open-notifs").addEventListener("click", (e) => {
   e.preventDefault();
@@ -238,13 +408,13 @@ const renderDefense = () => {
   pill("p-defense", on ? "ok" : "", `Défense : ${on ? "connectée" : "absente"}`);
 };
 setInterval(renderDefense, 5000);
-$("stop-all").addEventListener("click", () => faultStore.stopAll().then(() => feedback($("bug-fb"), "ok", "Pannes et intrusion arrêtées."), (e) => feedback($("bug-fb"), "err", `Arrêt impossible : ${(e as Error).message}`)));
+$("stop-all").addEventListener("click", () => {
+  // Une pub « Accepter et lancer » qui attendait la fin de l'intrusion ne part pas non plus.
+  atelier.patch({ play: null }).catch(() => {});
+  faultStore.stopAll().then(() => feedback($("bug-fb"), "ok", "Pannes et intrusion arrêtées."), (e) => feedback($("bug-fb"), "err", `Arrêt impossible : ${(e as Error).message}`));
+});
 
-/** Retire les pannes trop vieilles (la source et Défense les cachent déjà de leur côté). */
-function cleanFaults() {
-  const now = serverNow();
-  for (const f of state.faults) if (!isLive(f, now)) faultStore.close(f).catch(() => {});
-}
+const faultDriver = new FaultDriver({ world: () => state, now: serverNow, write: (p) => saveBarre(me, p) });
 
 // ---------- État ----------
 
@@ -264,6 +434,9 @@ watchBarre(me, (s) => {
   preview.apply(s);
   ifChanged("program", program(), renderProgram);
   ifChanged("bugs", s.rewards, renderBugs);
+  ifChanged("son", s.son, renderSon);
+  const e = s.event;
+  if (e?.kind === "bug" && isBugId(e.text) && isFull(e.text)) redeemer.sawFull(e.at);
   renderDefense();
   document.querySelectorAll<HTMLButtonElement>("#intensity button").forEach((b) => b.classList.toggle("on", b.dataset.v === s.intensity));
 });
@@ -330,13 +503,20 @@ const ES: Record<EventSubStatus, ["ok" | "bad" | "", string]> = {
 // Le travail de fond bat chaque seconde depuis un Web Worker : un dock caché
 // derrière le jeu garde son rythme (résultat de l'intrusion, achats en attente).
 let waiters: { at: number; resolve: () => void }[] = [];
+let nextCatchUp = 0;
 function beat() {
   const now = serverNow();
   const due = waiters.filter((w) => w.at <= now);
   waiters = waiters.filter((w) => w.at > now);
   due.forEach((w) => w.resolve());
   if (!loaded) return;
-  cleanFaults();
+  // Un remboursement refusé ou une lecture ratée ne reste pas bloqué.
+  if (now >= nextCatchUp) {
+    nextCatchUp = now + 120_000;
+    if (twitchSession()) void atelierRedeemer.catchUp();
+  }
+  void atelierRedeemer.tick().then(atelierPanel.refresh);
+  faultDriver.tick().catch((e) => console.warn("pannes", e));
   const before = state.intrusion;
   driver.tick().then(
     (res) => {
@@ -349,17 +529,25 @@ function beat() {
 }
 
 const redeemer = new BugRedeemer({
-  fire: (bug, user) => fire("bug", bug, user).sent,
+  fire: (bug, user) => (bug === "fakead" ? buyAd(user) : fire("bug", bug, user).sent),
   start: (user, login) => driver.start(user, login),
   busy: () => !!state.intrusion,
+  now: serverNow,
   wait: (ms) => new Promise((resolve) => waiters.push({ at: serverNow() + ms, resolve })),
   resolve: resolveRedemption,
   log,
 });
 
 function startRedemptions() {
-  onEventSubStatus((s) => pill("p-es", ...ES[s]));
-  onRedemption((r) => void redeemer.handle(r));
+  onRedemption((r) => {
+    void redeemer.handle(r);
+    void atelierRedeemer.handle(r);
+  });
+  // Twitch ne renvoie pas les achats faits pendant une coupure : on les redemande à chaque retour.
+  onEventSubStatus((s) => {
+    pill("p-es", ...ES[s]);
+    if (s === "on") void atelierRedeemer.catchUp();
+  });
 }
 
 function startWorker() {

@@ -25,7 +25,7 @@ await me.listen<FaultState>("fault:state", ({ payload: { f, left, busy, error } 
   if (!view) {
     view = createFaultView(f, {
       close: () => void emitTo("main", "fault:close", { label }),
-      answer: (choice) => void emitTo("main", "fault:answer", { label, choice }),
+      answer: (picks) => void emitTo("main", "fault:answer", { label, picks }),
     });
     document.body.replaceChildren(view.el);
   }

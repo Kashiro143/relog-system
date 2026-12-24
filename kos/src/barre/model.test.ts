@@ -118,7 +118,7 @@ test("isFresh et normalizeBarre", () => {
   assert.equal(isFresh(1000, 15_999), true);
   assert.equal(isFresh(1000, 16_001), false);
   assert.deepEqual(normalizeBarre(null), DEFAULT_BARRE);
-  assert.deepEqual(DEFAULT_BARRE, { current: { name: "", from: "dock" }, next: [], intensity: "normal", rewards: {}, faults: [], defenseSeen: 0 });
+  assert.deepEqual(DEFAULT_BARRE, { current: { name: "", from: "dock" }, next: [], intensity: "normal", rewards: {}, faults: [], defenseSeen: 0, effets: { stop: 0 }, son: { on: true, volume: 50, bugs: {} } });
   assert.equal(normalizeBarre({ defense: { seen: 12 } }).defenseSeen, 12);
   const big = normalizeBarre({ next: Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`n${String(i).padStart(2, "0")}`, { name: `J${i}` }])), intensity: "max" });
   assert.equal(big.next.length, 20);
@@ -169,7 +169,8 @@ test("textes façon système : premier texte de chaque liste", () => {
 });
 
 test("BUGS : prix, notification et limites de récompense", () => {
-  assert.deepEqual(Object.fromEntries(BUGS.map((b) => [b.id, b.cost])), { fakead: 500, popups: 1000, crash: 750, projectile: 300, ecranbleu: 750, scan: 500, captcha: 1000, intrusion: 5000 });
+  assert.deepEqual(Object.fromEntries(BUGS.map((b) => [b.id, b.cost])), { fakead: 500, popups: 1000, crash: 750, projectile: 300, ecranbleu: 750, scan: 500, captcha: 1000, intrusion: 5000, maj: 750 });
+  assert.match(BUGS.find((b) => b.id === "intrusion")!.prompt, /!maj/);
   for (const b of BUGS) {
     assert.ok(isBug(b.id));
     assert.ok([...b.title].length <= 45 && [...b.prompt].length <= 200);
@@ -183,6 +184,8 @@ test("normalizeBarre : intrusion et événements de l'intrusion", () => {
   assert.equal("intrusion" in normalizeBarre({ intrusion: { attacks: {} } }), false);
   for (const kind of ["hack", "info"]) assert.equal(normalizeBarre({ event: { seq: 1, kind, text: "popups", at: 1 } }).event?.kind, kind);
   assert.equal(normalizeBarre({ event: { seq: 1, kind: "virus", text: "popups", at: 1 } }).event, undefined);
+  const variant = (v: unknown) => normalizeBarre({ event: { seq: 1, kind: "bug", text: "scan", at: 1, variant: v } }).event?.variant;
+  assert.deepEqual([3, 9, 10, -1, 1.5, "2", undefined].map(variant), [3, 9, 0, 0, 0, 0, 0]);
   assert.deepEqual([infoNotif("injoignable", "Bob").title, infoNotif("occupee", "Bob").title], ["CIBLE INJOIGNABLE", "CIBLE OCCUPÉE"]);
   assert.match(infoNotif("injoignable", "Bob").who, /Bob/);
 });
@@ -225,4 +228,13 @@ test("niveaux : les gros moments sont plus forts", () => {
   const raid = (v: number) => notifFromEvent({ kind: "raid", user: "B", viewers: v }, p).level;
   assert.deepEqual([raid(5), raid(42), raid(150)], [1, 2, 3]);
   assert.match(notifFromEvent({ kind: "raid", user: "B", viewers: 1 }, p).text, /1 utilisateur\b/);
+});
+
+test("normalizeBarre : la création à jouer, seulement si sa clé est valide", () => {
+  const ev = (creation: unknown) => normalizeBarre({ event: { seq: 1, kind: "bug", text: "fakead", at: 1, creation } }).event!;
+  assert.equal(ev("cabcdefghij").creation, "cabcdefghij");
+  for (const bad of ["<b>", 3, undefined]) {
+    assert.equal(ev(bad).text, "fakead");
+    assert.equal("creation" in ev(bad), false);
+  }
 });

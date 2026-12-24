@@ -12,6 +12,9 @@ dist
 dist-ssr
 *.local
 
+# Images du personnage : jamais dans le code public (elles vont dans Firebase, relog/visages)
+/prive/
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

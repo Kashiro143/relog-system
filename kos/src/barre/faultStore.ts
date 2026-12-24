@@ -2,8 +2,10 @@ import { ref, runTransaction, serverTimestamp, set } from "firebase/database";
 import { db } from "../firebase";
 import { serverNow } from "../relog/serverTime";
 import { barrePath, saveBarre, watchBarre } from "./data";
-import { answerFault, closeFault, planFaults, type Fault, type FaultData } from "./faults";
+import { PROJECTILE_BUTTON, answerFault, attackOf, closeFault, hasFaultsOf, planFaults, type Fault, type FaultData } from "./faults";
+import { FaultDriver } from "./faultDriver";
 import { IntrusionDriver, STAMP, type Patch } from "./intrusion";
+import { lasting, type Span } from "./variants";
 import { normalizeBarre, type BarreState, type BugId } from "./model";
 
 // Accès aux pannes, en vrai (Firebase) ou en démo (localStorage, deux onglets se répondent).
@@ -11,12 +13,16 @@ import { normalizeBarre, type BarreState, type BugId } from "./model";
 export interface FaultStore {
   watch(cb: (s: BarreState) => void): () => void;
   close(f: Fault): Promise<void>;
-  answer(f: Fault, choice: number): Promise<void>;
-  /** Efface toutes les pannes et l'intrusion en cours. */
+  answer(f: Fault, picks: number[]): Promise<void>;
+  /** Efface les pannes, l'intrusion et les effets en cours ; la source coupe aussi ce qu'elle joue. */
   stopAll(): Promise<void>;
   /** Signale que K-OS Défense est ouverte. */
   beat(): Promise<void>;
 }
+
+/** Redresser la barre : seulement celle que ce projectile a tordue. */
+const straighten = (cur: Span | null, f: Fault) => (cur && cur.until === f.until ? null : undefined);
+const straightens = (f: Fault) => f.kind === "bouton" && f.n === PROJECTILE_BUTTON;
 
 /** watch() doit être actif : une transaction part de l'état déjà reçu. */
 export function firebaseFaultStore(actorId: string): FaultStore {
@@ -26,23 +32,30 @@ export function firebaseFaultStore(actorId: string): FaultStore {
   };
   return {
     watch: (cb) => watchBarre(actorId, cb),
-    close: (f) => change(f, (cur) => closeFault(cur, f)),
-    answer: (f, choice) => change(f, (cur) => answerFault(cur, f, choice)),
-    stopAll: () => saveBarre(actorId, { faults: null, intrusion: null }),
+    async close(f) {
+      if (straightens(f)) await runTransaction(at("effets/travers"), (cur) => straighten(cur, f));
+      await change(f, (cur) => closeFault(cur, f));
+    },
+    answer: (f, picks) => change(f, (cur) => answerFault(cur, f, picks)),
+    stopAll: () => saveBarre(actorId, { faults: null, intrusion: null, effets: { stop: serverTimestamp() } }),
     beat: () => set(at("defense/seen"), serverTimestamp()),
   };
 }
 
 export interface DemoFaultStore extends FaultStore {
-  /** Lance un bug ; true si des pannes ont été créées (Défense ouverte). */
-  fire(bug: BugId, user: string): boolean;
+  /** Lance un bug. `faults` : ses pannes remplacent l'effet (Défense ouverte). */
+  fire(bug: BugId, user: string, variant: number): { faults: boolean; attack: string };
+  /** Écrit dans l'état, chemins à « / ». */
+  patch(p: Patch): Promise<void>;
+  raw(): unknown;
   driver: IntrusionDriver;
+  faultDriver: FaultDriver;
 }
 
 export function demoFaultStore(): DemoFaultStore {
   const KEY = "kos.barre.demo";
   const listeners = new Set<() => void>();
-  type Raw = { seq?: number; event?: unknown; faults?: Record<string, FaultData>; intrusion?: unknown; defense?: { seen: number } };
+  type Raw = { seq?: number; event?: unknown; faults?: Record<string, FaultData>; intrusion?: unknown; effets?: unknown; defense?: { seen: number } };
   const read = (): Raw => {
     try {
       return JSON.parse(localStorage.getItem(KEY) ?? "{}") ?? {};
@@ -86,6 +99,7 @@ export function demoFaultStore(): DemoFaultStore {
     return seq;
   };
   return {
+    faultDriver: new FaultDriver({ world: () => normalizeBarre(read()), now: serverNow, write: patch }),
     driver: new IntrusionDriver({ world: () => normalizeBarre(read()), now: serverNow, nextSeq, chatReady: () => true, write: patch }),
     watch(cb) {
       const l = () => cb(normalizeBarre(read()));
@@ -93,18 +107,24 @@ export function demoFaultStore(): DemoFaultStore {
       l();
       return () => listeners.delete(l);
     },
-    close: (f) => change(f, (cur) => closeFault(cur, f)),
-    answer: (f, choice) => change(f, (cur) => answerFault(cur, f, choice)),
-    stopAll: async () => write({ ...read(), faults: {}, intrusion: undefined }),
+    async close(f) {
+      if (straightens(f) && straighten(normalizeBarre(read()).effets.travers ?? null, f) === null) await patch({ "effets/travers": null });
+      await change(f, (cur) => closeFault(cur, f));
+    },
+    answer: (f, picks) => change(f, (cur) => answerFault(cur, f, picks)),
+    stopAll: async () => write({ ...read(), faults: {}, intrusion: undefined, effets: { stop: serverNow() } }),
     beat: async () => write({ ...read(), defense: { seen: serverNow() } }),
-    fire(bug, user) {
+    raw: read,
+    patch,
+    fire(bug, user, variant) {
       const r = read();
       const seq = (r.seq ?? 0) + 1;
       const now = serverNow();
-      const plan = planFaults(bug, user, seq, normalizeBarre(r), now);
+      const plan = planFaults(bug, user, seq, normalizeBarre(r), now, Math.random, false, variant);
       const added = Object.fromEntries(Object.entries(plan).map(([id, f]) => [id, { ...f, at: now }]));
       write({ ...r, seq, faults: { ...r.faults, ...added } });
-      return Object.keys(added).length > 0;
+      void patch(lasting(bug, variant, now));
+      return { faults: hasFaultsOf(normalizeBarre(read()).faults, seq), attack: attackOf(seq) };
     },
   };
 }

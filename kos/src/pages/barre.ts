@@ -1,11 +1,17 @@
+import { adOf, type ViewerAd } from "../atelier/model";
 import { mountBarre } from "../barre/barreDisplay";
 import { demoFaultStore } from "../barre/faultStore";
 import { startHeartbeat } from "../barre/heartbeat";
 import { parseHack } from "../barre/intrusion";
 import { DEFAULT_BARRE, bugNotif, infoNotif, normalizeBarre, type BugId } from "../barre/model";
+import { drawVariant } from "../barre/variants";
+import { setImages } from "../barre/identite";
+import { keyOf } from "../barre/visages";
+import { loadVisages } from "../barre/visagesData";
 import { watchActorTools } from "../toolsLive";
 
 // Source OBS « Barre K-OS » : barre.html?u={membre}, 1920 × 1080, anonyme.
+// #k={clé} : les images privées du personnage ; sans elle, le logo power.
 // &jeu=1 : scène de jeu, sans la barre, seulement les notifications et les bugs.
 // ?demo=1 : aperçu sans Firebase ni chat. kosBarre.fire("popups", "Bob") lance un bug ;
 // avec defense.html?demo=1 ouvert dans un autre onglet, il crée des pannes à réparer.
@@ -14,15 +20,20 @@ const q = new URLSearchParams(location.search);
 const actorId = q.get("u") ?? "";
 const demo = q.get("demo") === "1" || !actorId;
 const root = document.getElementById("barre")!;
-const barre = mountBarre(root, actorId, { live: !demo, jeu: q.get("jeu") === "1" });
+const barre = mountBarre(root, actorId, { live: !demo, jeu: q.get("jeu") === "1", son: true });
+// Hors d'OBS, le navigateur attend un clic avant le premier son.
+if (!("obsstudio" in window)) addEventListener("pointerdown", () => void barre.son.unlock());
 
 if (demo) {
+  // Sur le PC de Kashiro seulement : les images du dossier prive/, jamais publié.
+  if (import.meta.env.DEV && q.get("visages") !== "0") setImages({ yeux: "/prive/yeux.webp", coeur: "/prive/coeur.webp", salut: "/prive/salut.webp", boit: "/prive/boit.webp" });
   const base = normalizeBarre({ ...DEFAULT_BARRE, current: { name: "Just Chatting", from: "dock" }, next: { n00: { name: "Lost Ark" }, n01: { name: "Game" } }, intensity: q.get("intensity") ?? "normal" });
   const store = demoFaultStore();
-  store.watch((s) => barre.apply({ ...base, faults: s.faults, defenseSeen: s.defenseSeen, intrusion: s.intrusion }));
-  const fire = (bug: BugId, user: string) => {
+  store.watch((s) => barre.apply({ ...base, faults: s.faults, defenseSeen: s.defenseSeen, intrusion: s.intrusion, effets: s.effets, son: s.son }));
+  const fire = (bug: BugId, user = "Bob", variant = drawVariant(bug)) => {
     barre.notify(bugNotif(bug, user));
-    if (!store.fire(bug, user)) barre.bug(bug, user);
+    const { faults, attack } = store.fire(bug, user, variant);
+    if (!faults) barre.bug(bug, user, { variant, attack });
   };
   // Intrusion de démo : kosBarre.intrusion("Bob"), puis kosBarre.chat("bob", "!popups").
   const intrusion = async (user: string) => {
@@ -33,12 +44,22 @@ if (demo) {
   const chat = async (login: string, text: string) => {
     const res = await store.driver.command(login, text);
     const hack = parseHack(text);
-    if (res === "go" && hack && hack !== "popups" && hack !== "captcha") barre.bug(hack, login, true);
+    if (res === "go" && hack && hack !== "popups" && hack !== "captcha") barre.bug(hack, login, { quiet: true, variant: normalizeBarre(store.raw()).event?.variant });
     return res;
   };
-  startHeartbeat(() => void store.driver.tick(), 1000);
-  (window as unknown as { kosBarre: object }).kosBarre = { ...barre, fire, intrusion, chat };
+  // kosBarre.creation({ look: "love", title: "…", text: "…", cta: "…", bits: [] }, "Bob") ; kosBarre.creations({}) la retire.
+  const creation = (ad: ViewerAd, by = "Bob") => {
+    const id = "cdemodemo00";
+    barre.creations({ [id]: { ad, by, at: 0, on: true } });
+    barre.notify(bugNotif("fakead", by));
+    barre.bug("fakead", by, { creation: id });
+    return adOf({ ad, by });
+  };
+  startHeartbeat(() => (void store.driver.tick(), void store.faultDriver.tick()), 1000);
+  (window as unknown as { kosBarre: object }).kosBarre = { ...barre, fire, creation, intrusion, chat, stopAll: store.stopAll, effets: (e: object) => store.patch({ effets: { stop: 0, ...e } }), reglages: (son: object) => store.patch({ son }) };
 } else {
+  const key = keyOf(location.hash);
+  if (key) loadVisages(actorId, key).catch((e) => console.warn("Images privées :", (e as Error).message));
   // Outil éteint (ou fermé par le propriétaire) : la source reste dans OBS mais n'affiche rien.
   watchActorTools(actorId, (active) => (root.style.display = active("barre") ? "" : "none"));
 }

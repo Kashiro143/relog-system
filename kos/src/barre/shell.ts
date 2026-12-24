@@ -10,8 +10,8 @@ import { SIZE, labelOf, logicalArea, placeWindow, planWindows, type Area, type F
 // envoie et lui rendent les clics. Les fenêtres restées d'un chargement
 // précédent sont détruites par la coque (main.rs).
 
-/** Une fenêtre qui ne répond pas après ce délai est abandonnée : la panne passe dans la page. */
-const READY_MS = 8_000;
+/** Une fenêtre qui ne répond pas après ce délai est abandonnée : la panne passe dans la page. Court, car il n'y a que 15 s pour réparer. */
+const READY_MS = 3_000;
 
 interface Win {
   f: Fault;
@@ -67,7 +67,7 @@ export function createShell(store: Pick<FaultStore, "close" | "answer">, now: ()
         focus: false,
         focusable: false,
         visible: false,
-        backgroundColor: "#050c4a",
+        backgroundColor: "#030728",
       });
       void w.win.once("tauri://error", (e) => giveUp(label, e.payload));
       // Fermée autrement que par une réparation : la panne doit rester réparable.
@@ -106,7 +106,7 @@ export function createShell(store: Pick<FaultStore, "close" | "answer">, now: ()
       }
     }),
     listen<{ label: string }>("fault:close", ({ payload }) => act(payload.label, (f) => store.close(f))),
-    listen<{ label: string; choice: number }>("fault:answer", ({ payload }) => act(payload.label, (f) => store.answer(f, payload.choice))),
+    listen<{ label: string; picks: number[] }>("fault:answer", ({ payload }) => act(payload.label, (f) => store.answer(f, payload.picks))),
   ]);
 
   return {

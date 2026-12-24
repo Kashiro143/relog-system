@@ -30,14 +30,14 @@ test("planWindows : une fenêtre qui n'a pas pu s'ouvrir passe dans la page", ()
 test("placeWindow : entière dans l'écran, même à gauche ou petit", () => {
   for (const area of [{ x: 0, y: 0, w: 1920, h: 1040 }, { x: -1920, y: 0, w: 1920, h: 1040 }, { x: 0, y: 0, w: 1280, h: 680 }])
     for (const r of [0, 0.5, 0.999])
-      for (const kind of ["popup", "captcha"] as const) assert.ok(inside(placeWindow(kind, area, [], () => r), area), `${kind} ${r}`);
+      for (const kind of ["popup", "captcha", "bouton"] as const) assert.ok(inside(placeWindow(kind, area, [], () => r), area), `${kind} ${r}`);
 });
 
-test("placeWindow : 8 pop-ups ne se cachent jamais à plus de la moitié", () => {
+test("placeWindow : 10 pop-ups ne se cachent jamais à plus de la moitié", () => {
   for (let s = 1; s <= 200; s++) {
     const rng = seeded(s);
     const placed: Area[] = [];
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; i < 10; i++) {
       const at = placeWindow("popup", { x: 0, y: 0, w: 1920, h: 1040 }, placed, rng);
       for (const t of placed) assert.ok(overlap(at, t) <= 0.5, `graine ${s}`);
       placed.push(at);
@@ -47,5 +47,5 @@ test("placeWindow : 8 pop-ups ne se cachent jamais à plus de la moitié", () =>
 
 test("logicalArea : écran à 150 %", () => {
   assert.deepEqual(logicalArea({ position: { x: 0, y: 0 }, size: { width: 2880, height: 1620 }, scaleFactor: 1.5 }), { x: 0, y: 0, w: 1920, h: 1080 });
-  assert.ok(SIZE.captcha.w < 1280);
+  assert.deepEqual(SIZE.captcha, { w: 440, h: 520 });
 });

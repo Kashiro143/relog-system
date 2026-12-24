@@ -1,65 +1,26 @@
-// Contenu et logique pure des bugs payés de la Barre K-OS : textes des fausses
-// pubs, du scan et de l'écran bleu, tirage sans répétition, trajectoire du
-// projectile. Sans DOM (testé par bugContent.test.ts). Les textes se modifient ici.
+// Textes des bugs de la Barre K-OS. Tout se modifie ici, sans toucher au reste.
+// {moi} : le nom de la maison (identite.ts). {u} : le pseudo du viewer. Testé par
+// bugContent.test.ts.
 
-export interface Ad {
-  /** Habillage (couleurs) de la fausse pub. */
-  look: "gold" | "love" | "clean" | "coin" | "vpn" | "meme";
-  title: string;
-  text: string;
-  cta: string;
-  small: string;
-}
+export type Face = "coeur" | "salut" | "boit";
 
-export const ADS: Ad[] = [
-  { look: "gold", title: "Félicitations !", text: "Tu es le 1 000 000ᵉ programme à ouvrir cette fenêtre. Clique ici pour réclamer ton antivirus GRATUIT.", cta: "Télécharger K-OS+", small: "Offre sponsorisée par le virus · aucun remboursement" },
-  { look: "love", title: "Célibataires… en RAM", text: "3 barrettes de 16 Go s'ennuient à moins de 2 cm de ton processeur. Elles cherchent du sérieux, ou au moins du DDR5.", cta: "Voir les barrettes", small: "Compatibilité non garantie · dissipateur non fourni" },
-  { look: "clean", title: "Nettoie ton PC en 1 clic", text: "Nous avons trouvé 48 212 fichiers inutiles. Dont celui-ci. Et toi, un peu.", cta: "Tout supprimer", small: "Supprime aussi les fichiers utiles, par souci d'équité" },
-  { look: "coin", title: "Investis dans le K-OIN", text: "Hier : 0,02 €. Aujourd'hui : 0,02 €. Demain : la Lune. Mon cousin a tout mis, il dort très bien (dans sa voiture).", cta: "To the moon", small: "Le K-OIN n'existe pas · sa valeur non plus" },
-  { look: "vpn", title: "VPN pour virus", text: "Marre d'être repéré par l'antivirus ? Infecte en toute discrétion depuis 94 pays. Code promo : KASHIRO.", cta: "Devenir invisible", small: "Cette pub est sponsorisée par cette pub" },
-  { look: "meme", title: "Les antivirus détestent Kashiro", text: "Kashiro a découvert UNE astuce toute bête pour infecter un système entier. Le secret n°4 va te surprendre.", cta: "Découvrir l'astuce", small: "Il n'y a pas de secret n°4" },
-  { look: "clean", title: "Télécharge plus de RAM", text: "Ton PC rame ? Ajoute 128 Go par simple téléchargement. Fonctionne aussi pour l'espace disque et la motivation.", cta: "+128 Go tout de suite", small: "Nécessite 128 Go de RAM libre" },
-  { look: "meme", title: "Très virus. Beaucoup wow.", text: "Si fenêtre. Tant pixels. Pas fermer. Impression de glitch.", cta: "Bouton. Très clic.", small: "wow" },
-  { look: "gold", title: "Ta garantie expire", text: "Nous essayons de te joindre au sujet de l'extension de garantie de ton grille-pain connecté.", cta: "Sauver le grille-pain", small: "Dernier rappel avant le prochain dernier rappel" },
-  { look: "coin", title: "Héritage en attente", text: "Je suis un prince du Cloud. Je dois transférer 40 millions de gigaoctets et j'ai besoin de ton aide, cher ami.", cta: "Aider le prince", small: "Frais de dossier : toute ta bande passante" },
-];
-
-export const SCAN_LINES = [
-  "C:\\K-OS\\systeme\\humour.dll … version périmée",
-  "C:\\K-OS\\systeme\\serieux.sys … fichier introuvable",
-  "C:\\Kashiro\\sommeil.cfg … vide",
-  "C:\\Kashiro\\excuses\\c_est_le_lag.txt … 3 412 copies",
-  "C:\\K-OS\\memoire\\memes.zip … 98 % du disque",
-  "C:\\Kashiro\\plans\\domination_mondiale.docx … ouvert",
-  "C:\\K-OS\\parefeu\\porte.exe … grande ouverte",
-  "C:\\Kashiro\\skill\\visee.ini … fichier corrompu",
-  "C:\\K-OS\\processus\\agents … tous innocents",
-  "C:\\Kashiro\\liste_de_choses_a_faire.txt … jamais ouvert",
-  "C:\\K-OS\\noyau … traces de griffures",
-  "C:\\Kashiro\\innocence.png … image truquée",
-  "C:\\K-OS\\quarantaine … évadée",
-  "C:\\Kashiro\\Kashiro.exe … comportement suspect",
-];
-export const SCAN_RESULT = "97 % virus détecté : Kashiro";
-
-export const BLUE = {
-  title: "Kashiro.exe a rencontré un problème",
-  text: "Le K-OS doit redémarrer. Nous recueillons quelques preuves contre Kashiro, puis nous ferons comme si de rien n'était.",
-  hints: ["KASHIRO_NOT_LESS_OR_EQUAL", "SKILL_NOT_FOUND", "VIRUS_IS_FINE", "TROP_DE_CHARISME_EN_MEMOIRE", "CRITICAL_SOMMEIL_MISSING"],
-};
-
+/** {u} : le pseudo de l'attaquant. */
 export const POPUP_LINES = [
-  "Erreur 0x0042 : bonne humeur introuvable",
-  "Le pilote « sérieux.sys » a cessé de fonctionner",
   "Mémoire pleine de memes",
-  "Mise à jour obligatoire (98 Go)",
   "Impossible de fermer cette fenêtre",
-  "Le virus vous salue",
-  "Le bouton Démarrer a démarré sans vous",
-  "Kashiro.exe consomme 140 % de l'attention",
   "Corbeille pleine. Elle demande une pause",
-  "Cette erreur n'a pas d'erreur",
+  "Le virus te salue",
+  "Mise à jour obligatoire (98 Go)",
+  "Le bouton Démarrer a démarré sans toi",
+  "Cette erreur t'aime bien",
+  "{moi}.exe consomme 140 % de l'attention",
+  "Une fenêtre t'a manqué ? La revoilà",
+  "{u} a cliqué sur « Oui à tout »",
+  "Ton stock de Poro-snax est corrompu",
+  "Erreur : tout fonctionne",
 ];
+/** Ces fenêtres montrent un portrait. */
+export const POPUP_FACES: Record<string, Face> = { "Le virus te salue": "salut", "Cette erreur t'aime bien": "coeur", "Impossible de fermer cette fenêtre": "boit" };
 
 export interface Question {
   q: string;
@@ -71,10 +32,10 @@ export interface Question {
 export const QUESTIONS: Question[] = [
   { q: "Que fait un virus le dimanche ?", choices: ["Il se repose", "Il se réplique", "Il appelle sa mère"], good: 1 },
   { q: "Combien de mises à jour faut-il pour changer une ampoule ?", choices: ["Une seule", "Redémarrez d'abord", "L'ampoule n'est plus compatible"], good: 2 },
-  { q: "Quel fichier contient l'innocence de Kashiro ?", choices: ["Fichier introuvable", "innocence.png", "preuve_finale_v7.docx"], good: 0 },
+  { q: "Quel fichier contient l'innocence de {moi} ?", choices: ["Fichier introuvable", "innocence.png", "preuve_finale_v7.docx"], good: 0 },
   { q: "Vous trouvez une clé USB par terre. Que faites-vous ?", choices: ["Je la branche tout de suite", "Je la lèche", "Je la laisse tranquille"], good: 2 },
   { q: "Que répondre à « Avez-vous essayé de redémarrer ? »", choices: ["Oui (c'est faux)", "Non, jamais", "Redémarrer quoi ?"], good: 0 },
-  { q: "Quel est le meilleur mot de passe ?", choices: ["motdepasse", "Celui que je ne dirai pas ici", "kashiro123"], good: 1 },
+  { q: "Quel est le meilleur mot de passe ?", choices: ["motdepasse", "Celui que je ne dirai pas ici", "{moi}123"], good: 1 },
   { q: "Combien d'onglets ouverts, c'est trop ?", choices: ["Douze", "Cent quatre", "Encore un et j'arrête"], good: 2 },
   { q: "Pourquoi le ventilateur fait-il autant de bruit ?", choices: ["Il applaudit", "Il essaie de s'envoler", "Il fait sa part"], good: 1 },
   { q: "Que contient le dossier « Nouveau dossier (7) » ?", choices: ["Toute ma vie", "Nouveau dossier (8)", "Rien d'important"], good: 1 },
@@ -83,57 +44,93 @@ export const QUESTIONS: Question[] = [
   { q: "Êtes-vous un virus ?", choices: ["Non", "Non, promis", "Définissez « virus »"], good: 2 },
 ];
 
-/** Paquet mélangé : tout sort une fois avant qu'un élément revienne, jamais deux fois de suite. */
-export class Deck<T> {
-  private left: T[] = [];
-  private last: T | undefined;
-  private readonly items: readonly T[];
-  private readonly rng: () => number;
-  constructor(items: readonly T[], rng: () => number = Math.random) {
-    this.items = items;
-    this.rng = rng;
-  }
-  next(): T {
-    if (!this.left.length) {
-      this.left = [...this.items];
-      for (let i = this.left.length - 1; i > 0; i--) {
-        const j = Math.floor(this.rng() * (i + 1));
-        [this.left[i], this.left[j]] = [this.left[j], this.left[i]];
-      }
-      // On tire par la fin : si le premier du nouveau paquet est le dernier sorti, on le renvoie au fond.
-      if (this.left.length > 1 && this.left[this.left.length - 1] === this.last) this.left.unshift(this.left.pop()!);
-    }
-    this.last = this.left.pop()!;
-    return this.last;
-  }
+// ---------- Fausses pubs ----------
+
+/** Une pub complète : l'effet n'a besoin de rien d'autre. */
+export interface Ad {
+  /** Habillage (couleurs). */
+  look: "gold" | "love" | "clean" | "coin" | "vpn" | "meme";
+  title: string;
+  text: string;
+  cta: string;
+  /** Réaction de {moi} à côté de la pub. */
+  face: Face;
+  /** Autocollants posés autour. */
+  bits: string[];
+  /** Auteur, si un viewer l'a écrite : ses textes s'affichent tels quels. */
+  by?: string;
 }
 
-/** Distance hors écran du centre du projectile, au départ et à l'arrivée (plus que sa demi-diagonale). */
-export const PROJECTILE_MARGIN = 420;
+/** Dans l'ordre des variantes : en ajouter une demande de changer VARIANTS. */
+export const ADS: Ad[] = [
+  { look: "gold", title: "Félicitations !!", text: "Tu es le 1 000 000ᵉ visiteur. Tu as gagné… un deuxième virus. Il est déjà installé.", cta: "Récupérer mon lot", face: "boit", bits: ["GAGNANT !!!", "Clique. Clique. CLIQUE.", "Offre valable jusqu'à toujours", "Ceci n'est pas une arnaque"] },
+  { look: "love", title: "Célibataires… en RAM", text: "3 barrettes célibataires à 2 cm de ton processeur veulent te parler. Elles sont en DDR3, mais elles ont de la personnalité.", cta: "Voir leurs profils", face: "coeur", bits: ["Elle t'a liké ♥", "Senpai t'a enfin remarqué", "Match à 98 %", "Compatible ? Peut-être"] },
+  { look: "coin", title: "Le K-OIN", text: "Hier : 0,02 €. Aujourd'hui : 0,02 €. Mon cousin a tout misé : il vit maintenant dans un serveur.", cta: "Tout miser", face: "boit", bits: ["+4 000 %", "TO THE MOON", "Ton cousin l'a fait", "Investis ton goûter"] },
+  { look: "meme", title: "Les antivirus détestent {moi}", text: "{moi} a infecté un PC entier avec une astuce toute bête. Les informaticiens sont furieux.", cta: "Voir l'astuce", face: "salut", bits: ["Le n°4 va te choquer", "Astuce de grand-mère", "Ton PC est déjà mort", "Vu par 0 personne"] },
+  { look: "clean", title: "Télécharge plus de RAM", text: "C'est dangereux d'y aller seul : prends 128 Go de RAM. Marche aussi pour le sommeil et la confiance en soi.", cta: "Télécharger la RAM", face: "boit", bits: ["Gratuit*", "*pas gratuit", "Téléchargement : 3 %", "Il te reste 2 Go"] },
+  { look: "clean", title: "Nettoie ton PC en 1 clic", text: "Nous avons trouvé 48 212 fichiers inutiles. Dont celui-ci. Et toi, un peu.", cta: "Tout supprimer", face: "salut", bits: ["Propre à 3 %", "Supprime aussi les utiles", "Ta corbeille a peur", "Avant / Après / Avant"] },
+  { look: "vpn", title: "VPN pour virus", text: "Marre d'être repéré par l'antivirus ? Infecte en toute discrétion depuis 94 pays. Code promo : {moi}.", cta: "Devenir invisible", face: "salut", bits: ["Personne ne te voit", "Sauf nous", "94 pays, 0 ami", "Pub sponsorisée par cette pub"] },
+  { look: "meme", title: "Très virus. Beaucoup wow.", text: "Si fenêtre. Tant pixels. Pas fermer. Impression de glitch.", cta: "Bouton. Très clic.", face: "coeur", bits: ["wow", "tellement erreur", "beaucoup RAM", "si pas fermer"] },
+  { look: "gold", title: "Ta garantie expire", text: "Nous essayons de te joindre au sujet de l'extension de garantie de ton grille-pain connecté.", cta: "Sauver le grille-pain", face: "boit", bits: ["DERNIER RAPPEL", "Avant le prochain dernier rappel", "Le grille-pain pleure", "Rappelle-nous. Vite."] },
+  { look: "coin", title: "Héritage en attente", text: "Je suis un prince du Cloud. Je dois transférer 40 millions de gigaoctets et j'ai besoin de ton aide, cher ami.", cta: "Aider le prince", face: "coeur", bits: ["100 % légal, dit le prince", "Cher ami. CHER AMI.", "Frais : ta bande passante", "Le prince attend"] },
+];
 
-export interface Trajectory {
-  x0: number;
-  y0: number;
-  x1: number;
-  y1: number;
-  /** Cap en degrés. L'image d'origine pointe vers la droite. */
-  angle: number;
-  /** Miroir vertical : en allant vers la gauche, l'image resterait sinon à l'envers. */
-  flip: boolean;
-}
+// ---------- Scan ----------
 
-/** Entre par un bord au hasard, passe au centre de l'écran et ressort à l'opposé. */
-export function trajectory(w: number, h: number, rng: () => number = Math.random): Trajectory {
-  const side = Math.min(3, Math.floor(rng() * 4));
-  const t = rng();
-  const M = PROJECTILE_MARGIN;
-  const [x0, y0] = [
-    [-M, t * h],
-    [w + M, t * h],
-    [t * w, -M],
-    [t * w, h + M],
-  ][side];
-  const x1 = w - x0;
-  const y1 = h - y0;
-  return { x0, y0, x1, y1, angle: (Math.atan2(y1 - y0, x1 - x0) * 180) / Math.PI, flip: x1 < x0 };
-}
+/** Une ligne tous les cinquièmes de l'analyse. */
+export const SCAN_LINES = ["sommeil.cfg … vide", "visee.ini … fichier corrompu", "innocence.png … image truquée", "excuses.txt … 3 412 copies", "bras_gauche.dll … non signé"];
+/** Les quatre fins, dans l'ordre des variantes. */
+export const SCAN_ENDS: { title: string; result: string; detail: string; stamp: string; face: Face; bad: boolean }[] = [
+  { title: "Échec", result: "Virus trouvé : {moi}", detail: "Aucun traitement connu", stamp: "Virus intraitable", face: "salut", bad: true },
+  { title: "Réussite", result: "Menace supprimée", detail: "{moi} est sain à 3 %", stamp: "C'est super efficace", face: "coeur", bad: false },
+  { title: "Erreur ?", result: "Virus trouvé : {u}", detail: "L'antivirus accuse {u}", stamp: "C'était {u}", face: "boit", bad: true },
+  { title: "Infecté", result: "Antivirus.exe infecté", detail: "Il travaille pour {moi}", stamp: "À mon service", face: "salut", bad: false },
+];
+
+// ---------- Écran bleu ----------
+
+export const BLUE_MODULES = ["Alertes", "Barre K-OS", "Sauvegarde auto", "Bonne humeur", "Réserve de thé", "Aim assist", "Réserve de Poro-snax", "Sens de l'orientation", "Lumières RGB", "Patience", "Excuses toutes prêtes", "Mode Super Saiyan", "Chance au loot"];
+export const BLUE_CAUSES = [
+  "{u} a débranché la prise du K-OS pour recharger son téléphone.",
+  "{u} a renversé son thé sur le serveur.",
+  "{u} a tapé Alt + F4 « juste pour voir ».",
+  "{u} a lancé Crysis en arrière-plan.",
+  "{u} a nourri le serveur avec des Poro-snax.",
+  "{u} a voulu mettre à jour son grille-pain.",
+];
+
+// ---------- Mise à jour forcée ----------
+
+/** Dans l'ordre des variantes et des classes de fx/effets.ts. */
+export const PATCHES: { name: string; line: string }[] = [
+  { name: "Thème Bonbon", line: "La barre passe en rose bonbon" },
+  { name: "Barre en haut", line: "La barre K-OS déménage en haut de l'écran" },
+  { name: "Police Comic Sans", line: "Toute la barre passe en Comic Sans" },
+  { name: "Barre miroir", line: "La barre se lit à l'envers" },
+  { name: "Barre XXL", line: "La barre prend 60 % de vitamines" },
+];
+export const MAJ_NOTES = [
+  "{moi} a été rendu 3 % plus fatigué",
+  "Correction d'un bug qui rendait le live normal",
+  "{u} ajouté à la liste des développeurs",
+  "Le bouton « Annuler » a été retiré",
+  "Les excuses de {moi} chargent 2 s plus vite",
+  "Ajout d'un bug. Puis d'un autre",
+  "Suppression des patchs précédents, par erreur",
+  "La RAM a été rangée par couleur",
+];
+export const MAJ_LOAD = ["Installation de la bonne humeur…", "Suppression du sommeil…", "Ajout de 14 bugs neufs…", "Téléchargement de la patience…", "Compression des excuses…", "Réglage des lumières RGB…", "Négociation avec le pilote graphique…"];
+
+// ---------- Dock et Défense ----------
+
+/** Noms des fins, pour les tester depuis le dock. Dans l'ordre des variantes. */
+export const END_LABELS: Partial<Record<string, string[]>> = {
+  fakead: ADS.map((a) => a.title),
+  crash: ["Elle tombe", "Elle bégaie"],
+  projectile: ["Vitre fêlée", "Barre touchée"],
+  ecranbleu: ["Scène complète", "Version courte"],
+  scan: SCAN_ENDS.map((e) => e.title),
+  maj: PATCHES.map((p) => p.name),
+};
+/** Le bouton « Annuler » de la mise à jour : un texte de plus à chaque clic. */
+export const CANCEL_LINES = ["Annulation refusée", "Annulation prévue en 2043", "Ce bouton est décoratif", "Merci d'avoir accepté"];

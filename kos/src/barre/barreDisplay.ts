@@ -3,10 +3,15 @@ import { db } from "../firebase";
 import { connectChat } from "../twitch/chat";
 import { serverNow } from "../relog/serverTime";
 import { FlashGuard, isLurkCommand } from "../desk/alerts";
-import { BUG_STYLE, createBugEffects } from "./bugEffects";
+import { firebaseAtelier } from "../atelier/data";
+import { adOf, type Pool } from "../atelier/model";
+import { BUG_STYLE, EFFECTS, preload } from "./bugEffects";
 import { watchBarre } from "./data";
 import { FAULT_STYLE, createFaultDisplay } from "./faultDisplay";
-import { attackOf, hasFaultsOf } from "./faults";
+import { attackOf, createButtons, hasFaultsOf } from "./faults";
+import { EFFETS_STYLE, createEffets } from "./fx/effets";
+import { KIT_STYLE, preloadKit, type Effect, type Fx } from "./fx/kit";
+import { createRunner, type RunOpts } from "./fx/run";
 import { INTRUSION_STYLE, createIntrusionDisplay } from "./intrusionDisplay";
 import {
   BitsLimiter,
@@ -22,23 +27,29 @@ import {
   lurkNotif,
   notifFromEvent,
   notifFromMessage,
+  resultNotif,
   testNotif,
   type BarreState,
   type BugId,
   type Notif,
 } from "./model";
+import { createSon, type SonEngine } from "./son";
 
 // Source OBS de la Barre K-OS (1920 × 1080, fond transparent) : la barre des
 // tâches en bas (power, programme en onglets, coin de notifications) et les
 // pop-ups qui s'ouvrent sur l'écran (raid, bugs payés, !lurk).
 
 export const BAR_H = 56;
+/** Temps d'une notification à l'écran. */
+const HOLD_MS = 4500;
+/** Bugs annoncés par une alarme ; les autres par un signal normal. */
+const ALARM = new Set<BugId>(["popups", "crash", "projectile", "intrusion"]);
 const W = 1920;
 const H = 1080;
 
 const STYLE = `
 .kb { position: absolute; inset: 0; width: ${W}px; height: ${H}px; overflow: hidden; pointer-events: none; font-family: "Inter", "Segoe UI", sans-serif; color: #eef2ff; }
-.kb .bar { position: absolute; left: 0; right: 0; bottom: 0; height: ${BAR_H}px; transition: opacity .5s; }
+.kb .bar { z-index: 5; position: absolute; left: 0; right: 0; bottom: 0; height: ${BAR_H}px; transition: opacity .5s; }
 .kb .bar::before { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 18px; background: #000; }
 .kb .pw { position: absolute; left: 0; bottom: 0; height: ${BAR_H}px; width: 74px; background: #000; display: grid; place-items: center; }
 .kb .pw::after { content: ""; position: absolute; right: 0; top: 12px; bottom: 12px; width: 1px; background: rgba(0,212,255,.55); }
@@ -61,7 +72,6 @@ const STYLE = `
 .kb .corner.glitch { animation: kb-glitch .9s steps(1, end); }
 .kb .corner.big .fill { animation: kb-pulse .7s ease-in-out infinite alternate; }
 @keyframes kb-pulse { from { filter: brightness(1); } to { filter: brightness(1.45) saturate(1.3); } }
-.kb .bar.glitch { animation: kb-glitch 1.1s steps(1, end) 2; }
 @keyframes kb-glitch {
   0%,100% { translate: 0 0; clip-path: none; }
   10% { translate: -14px 0; }
@@ -71,8 +81,6 @@ const STYLE = `
   60% { translate: -6px 0; }
   75% { translate: 4px 0; }
 }
-.kb .reboot { z-index: 5; position: absolute; left: 0; right: 0; bottom: 0; height: ${BAR_H}px; display: grid; place-items: center; background: #000; color: #00d4ff; font: 600 18px "JetBrains Mono", Consolas, monospace; letter-spacing: 3px; opacity: 0; transition: opacity .35s; }
-.kb .reboot.on { opacity: 1; }
 /* Pop-ups */
 .kb .pop { position: absolute; width: 520px; box-sizing: border-box; border: 2px solid var(--nc, #00d4ff); background: rgba(3, 8, 50, 0.97); box-shadow: 0 0 0 1px #000, 0 0 30px rgba(0,0,0,.4), 0 24px 50px rgba(0,0,10,.55); opacity: 0; transform: translate(var(--fx, 0px), var(--fy, 0px)) scale(.3); transition: opacity .35s, transform .45s cubic-bezier(.2,.9,.3,1.15); }
 .kb .pop.on { opacity: 1; transform: none; }
@@ -94,14 +102,14 @@ const STYLE = `
 .kb.jeu .corner { transform: translateX(101%); transition: transform .35s .3s cubic-bezier(.2,.8,.3,1); }
 .kb.jeu .corner.on { transform: none; transition-delay: 0s; }
 /* Intensité réduite : ni tremblements ni glitchs. */
-.kb.reduced .pop.shake, .kb.reduced .corner.glitch, .kb.reduced .bar.glitch { animation: none; }
+.kb.reduced .pop.shake, .kb.reduced .corner.glitch { animation: none; }
 `;
 
 function injectStyleOnce() {
   if (document.getElementById("kb-style")) return;
   const s = document.createElement("style");
   s.id = "kb-style";
-  s.textContent = STYLE + BUG_STYLE + FAULT_STYLE + INTRUSION_STYLE;
+  s.textContent = STYLE + KIT_STYLE + BUG_STYLE + FAULT_STYLE + INTRUSION_STYLE + EFFETS_STYLE;
   document.head.appendChild(s);
 }
 
@@ -111,8 +119,8 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export interface BarreSources {
   /** Une notification à afficher (déjà filtrée : lurk une fois, bits limités). */
   onNotif(n: Notif): void;
-  /** Un bug payé (ou testé) à jouer, sauf s'il a créé des pannes : elles sont dans l'état. `quiet` : sans notification (intrusion). */
-  onBug?(id: BugId, user: string, quiet?: boolean): void;
+  /** Un bug payé (ou testé) à jouer, sauf s'il a créé des pannes : elles sont dans l'état. */
+  onBug?(id: BugId, user: string, o: RunOpts): void;
   /** Nouvel état de la barre (programme, intensité). */
   onState?(s: BarreState): void;
   onStatus?(s: "connecting" | "connected" | "closed" | "nochannel"): void;
@@ -142,17 +150,18 @@ export function listenBarreSources(actorId: string, h: BarreSources): () => void
     if (!isFresh(e.at, serverNow()) || (first && serverNow() - e.at > 4000)) return;
     // Des pannes sont arrivées avec l'événement : la source les affiche, l'effet qui se referme seul ne part pas.
     const faults = hasFaultsOf(s.faults, e.seq);
+    const o: RunOpts = { variant: e.variant ?? 0, attack: attackOf(e.seq), quiet: e.kind === "hack", creation: e.creation };
     if (e.kind === "bug" && isBug(e.text)) {
       h.onNotif(bugNotif(e.text, e.user ?? "Agent"));
-      if (!faults) h.onBug?.(e.text, e.user ?? "Agent");
+      if (!faults) h.onBug?.(e.text, e.user ?? "Agent", o);
     } else if (e.kind === "hack" && isBug(e.text)) {
-      if (!faults) h.onBug?.(e.text, e.user ?? "Agent", true);
+      if (!faults) h.onBug?.(e.text, e.user ?? "Agent", o);
     } else if (e.kind === "info" && isInfo(e.text)) {
       h.onNotif(infoNotif(e.text, e.user ?? "Agent"));
     } else if (e.kind === "test") {
       if (isBug(e.text)) {
         h.onNotif(bugNotif(e.text, "Agent_Test"));
-        if (!faults) h.onBug?.(e.text, "Agent_Test");
+        if (!faults) h.onBug?.(e.text, "Agent_Test", o);
       } else h.onNotif(testNotif(e.text));
     }
   });
@@ -187,34 +196,64 @@ export function listenBarreSources(actorId: string, h: BarreSources): () => void
 export interface BarreDisplay {
   apply(s: BarreState): void;
   notify(n: Notif): void;
-  bug(id: BugId, user: string, quiet?: boolean): void;
+  /** Se termine avec le bug, qu'il finisse ou qu'il soit arrêté. */
+  bug(id: BugId, user: string, o?: RunOpts): Promise<void>;
+  /** Arrête tout de suite les bugs en cours, image et son. */
+  stop(): void;
+  /** Créations acceptées. Une création retirée pendant qu'elle passe s'arrête aussitôt. */
+  creations(pool: Pool): void;
+  son: SonEngine;
 }
 
 const POWER = `<svg viewBox="0 0 24 24"><path d="M12 3v8"/><path d="M6.4 6.6a8 8 0 1 0 11.2 0"/></svg>`;
 
 /** `jeu` : scène de jeu en plein écran, sans la barre ; le reste ne change pas. */
-export function mountBarre(root: HTMLElement, actorId: string, opts: { live?: boolean; jeu?: boolean; onNotif?: (n: Notif) => void } = {}): BarreDisplay {
+export function mountBarre(root: HTMLElement, actorId: string, opts: { live?: boolean; jeu?: boolean; son?: boolean; onNotif?: (n: Notif) => void } = {}): BarreDisplay {
   injectStyleOnce();
   root.classList.add("kb");
   root.classList.toggle("jeu", !!opts.jeu);
   const bar = document.createElement("div");
   bar.className = "bar";
-  bar.innerHTML = `<div class="pw">${POWER}</div><div class="tabs"></div><div class="corner"><div class="fill"></div><div class="msg"></div></div><div class="reboot">K-OS REDÉMARRE…</div>`;
+  bar.innerHTML = `<div class="pw">${POWER}</div><div class="tabs"></div><div class="corner"><div class="fill"></div><div class="msg"></div></div>`;
   const veil = document.createElement("div");
   veil.className = "veil";
   root.append(veil, bar);
   const tabsEl = bar.querySelector<HTMLElement>(".tabs")!;
   const corner = bar.querySelector<HTMLElement>(".corner")!;
   const msgEl = corner.querySelector<HTMLElement>(".msg")!;
-  const reboot = bar.querySelector<HTMLElement>(".reboot")!;
 
   const guard = new FlashGuard(3, 1000);
   let state: BarreState = DEFAULT_BARRE;
   let shown = new Set<string>();
   let tabsKey = "";
+  let lastStop = 0;
   const reduced = () => state.intensity === "reduced";
-  const faultsUi = createFaultDisplay({ root, bar, reduced });
-  const intrusionUi = createIntrusionDisplay({ root });
+  const son = createSon(opts.son ? "source" : "muet");
+  preloadKit();
+  /** Scène de jeu : garde la barre visible. Plusieurs bugs peuvent la demander en même temps. */
+  let ups = 0;
+  const holdUp = () => {
+    ups++;
+    bar.classList.add("up");
+    let done = false;
+    return () => {
+      if (done) return;
+      done = true;
+      if (!--ups) bar.classList.remove("up");
+    };
+  };
+  const buttons = createButtons();
+  const faultLayer = document.createElement("div");
+  faultLayer.className = "k-fx";
+  root.insertBefore(faultLayer, bar);
+  /** Résultat hors d'un bug en cours (panne réparée, barre redressée). */
+  const sayAs = (bug: BugId): Fx["note"] => (title, text, tone = "ok", sound) => {
+    if (sound !== null) son.of(bug)(sound ?? (tone === "bad" ? "alert" : "info"));
+    note(title, text, tone);
+  };
+  const faultsUi = createFaultDisplay({ layer: faultLayer, reduced, son, note: sayAs("popups"), play: (bug, effect, user, o) => void runner.run(bug, effect, user, o) });
+  const intrusionUi = createIntrusionDisplay({ root, bar, reduced, son });
+  const effetsUi = createEffets({ root, bar, jeu: !!opts.jeu, reduced, son, note: sayAs("projectile"), holdUp });
 
   // ---------- Programme ----------
   const renderTabs = (names: string[], animate = true) => {
@@ -237,17 +276,25 @@ export function mountBarre(root: HTMLElement, actorId: string, opts: { live?: bo
   const apply = (s: BarreState) => {
     state = s;
     root.classList.toggle("reduced", s.intensity === "reduced");
+    son.set(s.son);
+    son.reduced(reduced());
+    if (s.effets.stop > lastStop) stop();
+    lastStop = s.effets.stop;
     // L'état arrive aussi à chaque signal de Défense : on ne redessine que ce qui change.
     const names = JSON.stringify(programNames());
     if (names !== tabsKey) renderTabs(programNames());
     tabsKey = names;
-    faultsUi.sync(s.faults, new Set((s.intrusion?.attacks ?? []).map((a) => attackOf(a.seq))));
+    buttons.sync(s.faults);
+    faultsUi.sync(s.faults.filter((f) => f.kind !== "bouton"), new Set((s.intrusion?.attacks ?? []).map((a) => attackOf(a.seq))));
     intrusionUi.sync(s);
+    effetsUi.sync(s.effets);
   };
 
   // ---------- Notifications (une à la fois) ----------
   const queue = new NotifQueue();
   let busy = false;
+  let shownNotif: Notif | null = null;
+  let holdUntil = 0;
 
   const flashVeil = () => {
     const hard = !reduced() && guard.take();
@@ -284,11 +331,16 @@ export function mountBarre(root: HTMLElement, actorId: string, opts: { live?: bo
 
   const fillCorner = (n: Notif) => {
     corner.style.setProperty("--nc", n.color);
-    msgEl.innerHTML = `<b>${esc(n.title)}</b><span>${esc(n.who)} · ${esc(n.text)}</span>`;
+    msgEl.innerHTML = `<b>${esc(n.title)}</b><span>${n.who ? `${esc(n.who)} · ` : ""}${esc(n.text)}</span>`;
     corner.classList.add("on");
+    shownNotif = n;
+    if (n.bug) son.of(n.bug)(ALARM.has(n.bug) ? "alert" : "info");
     corner.classList.toggle("big", n.level === 3 && !reduced());
   };
-  const emptyCorner = () => corner.classList.remove("on", "glitch", "big");
+  const emptyCorner = () => {
+    shownNotif = null;
+    corner.classList.remove("on", "glitch", "big");
+  };
 
   const raidChaos = async (n: Notif) => {
     if (!reduced()) corner.classList.add("glitch");
@@ -326,7 +378,11 @@ export function mountBarre(root: HTMLElement, actorId: string, opts: { live?: bo
       const close = popup(n, Math.round((W - 520) / 2), 330);
       await wait(4200);
       close();
-    } else await wait(n.level === 3 ? 6500 : 4500);
+    } else {
+      holdUntil = performance.now() + (n.level === 3 ? 6500 : HOLD_MS);
+      // Un résultat arrivé entre-temps repousse la fin.
+      for (let left; (left = holdUntil - performance.now()) > 0; ) await wait(left);
+    }
     emptyCorner();
     await wait(650);
     nextNotif();
@@ -337,48 +393,42 @@ export function mountBarre(root: HTMLElement, actorId: string, opts: { live?: bo
     if (!busy) nextNotif();
   };
 
-  // ---------- Bugs payés ----------
-  const fx = createBugEffects({ root, bar, reduced, hardCut: () => !reduced() && guard.take() });
-
-  /** Plantages en cours : s'ils se chevauchent, la barre ne revient qu'à la fin du dernier. */
-  let crashes = 0;
-  const crash = async () => {
-    crashes++;
-    const names = programNames();
-    bar.classList.add("up");
-    if (opts.jeu) await wait(500);
-    if (!reduced()) bar.classList.add("glitch");
-    for (let i = 0; i < 6 && names.length > 1; i++) {
-      renderTabs([...names].sort(() => Math.random() - 0.5), false);
-      await wait(260);
-    }
-    if (crashes === 1) bar.classList.remove("glitch");
-    reboot.classList.add("on");
-    await wait(1600);
-    if (--crashes) return;
-    bar.classList.remove("glitch");
-    reboot.classList.remove("on");
-    bar.classList.remove("up");
-    renderTabs(programNames());
+  /** Résultat d'un bug : prend la place de son annonce, sinon attend son tour. */
+  const note = (title: string, text: string, tone: "ok" | "bad") => {
+    const n = resultNotif(title, text, tone);
+    if (shownNotif?.kind !== "bug") return notify(n);
+    fillCorner(n);
+    holdUntil = performance.now() + HOLD_MS;
   };
 
-  const bug = async (id: BugId, user: string, quiet = false) => {
-    // Le bug commence par une notification normale dans le coin, puis dérape.
-    if (id === "projectile") fx.preload();
-    if (!quiet) await wait(1100);
-    flashVeil();
-    if (id === "fakead") fx.fakeAd();
-    else if (id === "popups") faultsUi.localPopups(user);
-    else if (id === "captcha") faultsUi.localCaptcha(user);
-    else if (id === "crash") crash();
-    else if (id === "projectile") fx.projectile();
-    else if (id === "ecranbleu") fx.blueScreen(user);
-    else if (id === "scan") fx.scan(user);
+  // ---------- Bugs payés ----------
+  const runner = createRunner({ root, bar, jeu: !!opts.jeu, reduced, son, note, holdUp, button: (attack) => buttons.of(attack, serverNow()) });
+  const stop = () => {
+    runner.stop();
+    faultsUi.clear();
+  };
+
+  const effects: Partial<Record<BugId, Effect>> = { ...EFFECTS, popups: faultsUi.localPopups, captcha: faultsUi.localCaptcha };
+
+  const bug = async (id: BugId, user: string, o?: RunOpts) => {
+    preload(id);
+    const effect = effects[id];
+    if (!effect) return;
+    // Création inconnue de cette source : une pub maison passe à sa place.
+    const creation = o?.creation && pool[o.creation] ? o.creation : undefined;
+    await runner.run(id, effect, user, { ...o, creation, ad: o?.ad ?? adOf(pool[creation ?? ""]) ?? undefined });
+  };
+
+  let pool: Pool = {};
+  const creations = (p: Pool) => {
+    pool = p;
+    for (const id of runner.creations()) if (!pool[id]) runner.stopCreation(id);
   };
 
   apply(state);
   if (opts.live !== false && actorId) {
-    listenBarreSources(actorId, { onNotif: notify, onBug: bug, onState: apply });
+    firebaseAtelier(actorId).watchPool(creations);
+    listenBarreSources(actorId, { onNotif: notify, onBug: (id, user, o) => void bug(id, user, o), onState: apply });
   }
-  return { apply, notify, bug };
+  return { apply, notify, bug, stop, creations, son };
 }

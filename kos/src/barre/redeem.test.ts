@@ -3,11 +3,11 @@ import assert from "node:assert/strict";
 import { BugRedeemer } from "./redeem.ts";
 
 const r = (rewardId: string, id = "x", user = "Bob") => ({ id, rewardId, rewardTitle: "", cost: 1, userId: "1", login: user.toLowerCase(), user, input: "", at: 0 });
-const REWARDS = { crash: "R1", scan: "R2", intrusion: "RI" };
+const REWARDS = { crash: "R1", scan: "R2", intrusion: "RI", ecranbleu: "RB", maj: "RM", fakead: "RP" };
 
 function setup(o: { fireFails?: boolean; fulfillFails?: boolean; start?: "started" | "absent" | "busy" | "erreur" } = {}) {
   const calls: string[] = [];
-  const s = { calls, busy: false, onWait: () => {} };
+  const s = { calls, busy: false, now: 1_000_000, onWait: () => {} };
   const red = new BugRedeemer({
     fire: async (bug, user) => {
       calls.push(`fire ${bug} ${user}`);
@@ -25,6 +25,7 @@ function setup(o: { fireFails?: boolean; fulfillFails?: boolean; start?: "starte
       return o.start ?? "started";
     },
     busy: () => s.busy,
+    now: () => s.now,
     wait: async (ms) => {
       calls.push(`wait ${ms}`);
       s.onWait();
@@ -124,4 +125,44 @@ test("file pleine : l'achat reste en attente sur Twitch, sans être validé", as
   s.busy = false;
   await red.release();
   assert.equal(acts().filter((c) => c.startsWith("FULFILLED")).length, 50);
+});
+
+test("deux plein écran : le second attend 120 s, validé seulement à son départ ; le reste passe", async () => {
+  const { red, s, acts, calls } = setup();
+  await red.setRewards(REWARDS);
+  await red.handle(r("RB", "a"));
+  s.now += 30_000;
+  await red.handle(r("RM", "b", "Zoé"));
+  assert.ok(calls.some((c) => c.startsWith("log Zoé") && c.includes("attend")));
+  await red.handle(r("RP", "c"));
+  await red.release();
+  assert.deepEqual(acts(), ["fire ecranbleu Bob", "FULFILLED RB a", "fire fakead Bob", "FULFILLED RP c"]);
+  s.now += 89_000;
+  await red.release();
+  assert.equal(acts().length, 4);
+  s.now += 1_000;
+  await red.release();
+  assert.deepEqual(acts().slice(4, 6), ["fire maj Zoé", "FULFILLED RM b"]);
+});
+
+test("deux plein écran : rien ne part pendant une intrusion, un dock rechargé garde la pause", async () => {
+  const { red, s, acts } = setup();
+  await red.setRewards(REWARDS);
+  red.sawFull(s.now - 20_000);
+  await red.handle(r("RB", "a"));
+  s.busy = true;
+  s.now += 200_000;
+  await red.release();
+  assert.deepEqual(acts(), []);
+  s.busy = false;
+  await red.release();
+  assert.deepEqual(acts().slice(0, 2), ["fire ecranbleu Bob", "FULFILLED RB a"]);
+});
+
+test("deux plein écran : un départ raté est remboursé et ne lance pas la pause", async () => {
+  const { red, acts } = setup({ fireFails: true });
+  await red.setRewards(REWARDS);
+  await red.handle(r("RB", "a"));
+  await red.handle(r("RM", "b"));
+  assert.deepEqual(acts(), ["fire ecranbleu Bob", "CANCELED RB a", "fire maj Bob", "CANCELED RM b"]);
 });

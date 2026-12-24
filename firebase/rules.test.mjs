@@ -1,5 +1,6 @@
 // Tests des règles Realtime Database du K-OS, dans l'émulateur Firebase.
 // Lancer : npm test (depuis le dossier firebase/). Nécessite Java.
+import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { after, before, beforeEach, describe, test } from "node:test";
 import { assertFails, assertSucceeds, initializeTestEnvironment } from "@firebase/rules-unit-testing";
@@ -650,6 +651,50 @@ describe("Barre K-OS", () => {
     await assertFails(db.ref("relog/barre/Reindal/defense/seen").set(Date.now() + 3600000));
     await assertFails(db.ref("relog/barre/Reindal/defense/pirate").set(1));
   });
+  test("bugs v2 : fins, effets, son et pannes minutées", async () => {
+    const db = as("r", REINDAL);
+    const at = (p) => db.ref(`relog/barre/Reindal/${p}`);
+    const now = Date.now();
+    await assertSucceeds(at("rewards/maj").set("abc"));
+    await assertSucceeds(at("event").set({ seq: 20, kind: "bug", text: "maj", user: "Bob", at: TS, variant: 4 }));
+    await assertSucceeds(at("effets/patch").set({ n: 4, from: now + 12500, until: now + 72500 }));
+    await assertSucceeds(at("effets/travers").set({ from: now, until: now + 30000 }));
+    await assertSucceeds(at("effets/restes").set({ n: 10, user: "Bob", until: now + 30000 }));
+    await assertSucceeds(at("effets").set({ stop: TS }));
+    await assertSucceeds(at("son").set({ on: true, volume: 50, bugs: { scan: 0, maj: 100 } }));
+    await assertSucceeds(at("faults/f00").set(fault({ until: now + 16100, ko: true })));
+    await assertSucceeds(at("faults/f01").set(fault({ kind: "bouton", from: now + 5000, until: now + 20000 })));
+    await assertSucceeds(at("intrusion").set(intrusion()));
+    await assertSucceeds(at("intrusion/attacks/a0").set({ bug: "maj", seq: 1, at: TS }));
+    await assertSucceeds(anon().ref("relog/barre/Reindal/effets").get());
+    await assertSucceeds(anon().ref("relog/barre/Reindal/son").get());
+  });
+  test("bugs v2 : refuse les valeurs hors bornes et les autres personnes", async () => {
+    const db = as("r", REINDAL);
+    const now = Date.now();
+    const ev = { seq: 21, kind: "bug", text: "maj", at: TS };
+    const span = { from: now, until: now + 30000 };
+    const bad = {
+      event: [{ ...ev, variant: 10 }, { ...ev, variant: 1.5 }, { ...ev, variant: -1 }],
+      "effets/patch": [{ n: 5, ...span }, { n: 1, from: now }, { n: 1, from: now, until: now + 200000 }, { n: 1, ...span, pirate: 1 }],
+      "effets/travers": [{ from: now }, { from: now, until: now + 200000 }],
+      "effets/restes": [{ n: 11, user: "Bob", until: now }, { n: 0, user: "Bob", until: now }, { n: 1, user: "x".repeat(41), until: now }],
+      "effets/stop": [now + 3600000],
+      "effets/pirate": [true],
+      "son/on": ["oui"],
+      "son/volume": [101, -1, 5.5],
+      "son/bugs/virus": [5],
+      "son/bugs/scan": [101],
+      "son/pirate": [1],
+      "faults/f00": [fault({ ko: false }), fault({ until: now + 200000 }), fault({ from: now + 200000 })],
+    };
+    for (const [path, values] of Object.entries(bad)) for (const v of values) await assertFails(db.ref(`relog/barre/Reindal/${path}`).set(v));
+    for (const who of [anon(), as("x", STRANGER)]) {
+      await assertFails(who.ref("relog/barre/Reindal/effets/travers").set(span));
+      await assertFails(who.ref("relog/barre/Reindal/son/volume").set(5));
+    }
+    await assertFails(db.ref("relog/barre/Titou/son/volume").set(5));
+  });
   test("refuse les valeurs inconnues, les champs en trop et la barre des autres", async () => {
     const db = as("r", REINDAL);
     await assertFails(db.ref("relog/barre/Reindal/current").set({ name: "x", from: "chat" }));
@@ -1237,5 +1282,148 @@ describe("éléments vivants", () => {
     await assertSucceeds(db.ref(E).remove());
     // Un élément retiré ne revient pas à cause d'une réaction arrivée en retard.
     await assertFails(db.ref(`${E}/reaction`).set({ state: "r", seq: 3, ts: TS }));
+  });
+});
+
+describe("Atelier des viewers", () => {
+  const TS = { ".sv": "timestamp" };
+  const A = "relog/atelier/Reindal";
+  const viewer = (uid) => env.authenticatedContext(uid, { firebase: { sign_in_provider: "anonymous" } }).database();
+  const member = () => as("r", REINDAL);
+  const AD = { look: "gold", title: "Mon titre", text: "Ma blague", cta: "Clique" };
+  const draft = (ad = {}, over = {}) => ({ code: "K7RF", at: TS, ad: { ...AD, ...ad }, ...over });
+  const pending = { uid: "v1", cid: "cabcdefghij", user: "Bob", login: "bob", rewardId: "R", at: 5, ad: AD };
+  const creation = { ad: { ...AD, bits: ["un"] }, by: "Bob", at: 5, on: true };
+  const open = () => member().ref(`${A}/settings`).set({ on: true, rewardId: "R" });
+
+  test("brouillon : écrit et relu par son auteur seul", async () => {
+    await assertSucceeds(open());
+    await assertSucceeds(viewer("v1").ref(`${A}/drafts/v1`).set(draft()));
+    await assertSucceeds(viewer("v1").ref(`${A}/drafts/v1`).get());
+    await assertSucceeds(member().ref(`${A}/drafts`).get());
+    await assertFails(viewer("v2").ref(`${A}/drafts/v1`).get());
+    await assertFails(viewer("v2").ref(`${A}/drafts/v1`).set(draft()));
+    await assertFails(anon().ref(`${A}/drafts/v1`).set(draft()));
+    await assertFails(viewer("v1").ref(`${A}/drafts/v1`).set(draft({}, { at: 5 })));
+    await assertFails(viewer("v1").ref(`${A}/drafts/v1`).set(draft({}, { at: Date.now() + 3600000 })));
+    await assertFails(viewer("v1").ref(`${A}/drafts/v1`).set(draft({}, { code: "K7QB" })));
+    await assertFails(viewer("v1").ref(`${A}/drafts/v1`).set(draft({}, { autre: 1 })));
+    await assertFails(viewer("v1").ref(`${A}/drafts/v1`).set({ code: "K7RF", at: TS }));
+  });
+
+  test("brouillon : contenu borné", async () => {
+    await open();
+    const w = (ad) => viewer("v1").ref(`${A}/drafts/v1`).set(draft(ad));
+    await assertSucceeds(w({ title: "x".repeat(40), text: "x".repeat(140), cta: "x".repeat(24), bits: Array(6).fill("x".repeat(28)) }));
+    await assertSucceeds(w({}));
+    for (const bad of [{ title: "x".repeat(41) }, { title: "" }, { title: null }, { title: 3 }, { text: "x".repeat(141) }, { text: null }, { cta: "x".repeat(25) }, { cta: null }, { bits: ["x".repeat(29)] }, { bits: Array(7).fill("x") }, { bits: "x" }, { look: "pirate" }, { look: null }, { image: "https://x" }])
+      await assertFails(w(bad));
+  });
+
+  test("brouillon : Atelier ouvert, viewer libre, rien en attente", async () => {
+    const w = () => viewer("v1").ref(`${A}/drafts/v1`).set(draft());
+    await assertFails(w());
+    await open();
+    await assertSucceeds(w());
+    await member().ref(`${A}/status/v1`).set({ state: "pending", at: TS });
+    await assertFails(w());
+    await member().ref(`${A}/status/v1`).set({ state: "no", at: TS });
+    await assertSucceeds(w());
+    await member().ref("relog/instances/Reindal/banned/v1").set(true);
+    await assertFails(w());
+    await member().ref("relog/instances/Reindal/banned/v1").remove();
+    await member().ref(`${A}/settings/on`).set(false);
+    await assertFails(w());
+  });
+
+  test("vie privée : seuls réglages et créations acceptées sont publics", async () => {
+    await env.withSecurityRulesDisabled((c) => c.database().ref(A).set({ settings: { on: true, rewardId: "R" }, drafts: { v1: { code: "K7RF", at: 5, ad: AD } }, pending: { r1: pending }, status: { v1: { state: "no", at: 5 } }, pool: { cabcdefghij: creation }, play: { cabcdefghij: 5 } }));
+    for (const db of [anon(), viewer("v2")]) {
+      await assertSucceeds(db.ref(`${A}/settings`).get());
+      await assertSucceeds(db.ref(`${A}/pool`).get());
+      for (const path of ["drafts", "drafts/v1", "pending", "pending/r1", "play", "status", "status/v1", ""]) await assertFails(db.ref(path ? `${A}/${path}` : A).get());
+    }
+    await assertSucceeds(viewer("v1").ref(`${A}/status/v1`).get());
+    await assertSucceeds(member().ref(A).get());
+    await assertFails(as("o", OWNER).ref(`${A}/pending`).get());
+  });
+
+  test("pouvoirs : le membre décide, personne d'autre", async () => {
+    await open();
+    const all = { "pending/r1": pending, "status/v1": { state: "pending", at: TS }, "drafts/v1": null, "pool/cabcdefghij": creation, "play/cabcdefghij": TS };
+    await assertSucceeds(member().ref(A).update(all));
+    await assertSucceeds(member().ref(A).update({ "pending/r1/decision": "ok", "status/v1": { state: "refund", at: TS, why: "dup" } }));
+    await assertFails(member().ref(`${A}/pending/r1/decision`).set("no")); // une décision ne change plus
+    await assertSucceeds(member().ref(`${A}/pending/r1/decision`).set("ok"));
+    await assertSucceeds(member().ref(A).update({ "status/v1/back": false }));
+    await assertFails(member().ref(A).update({ "status/v1/back": "oui" }));
+    await assertSucceeds(member().ref(`${A}/status/v1`).set({ state: "ok", at: TS, live: true }));
+    await assertFails(member().ref(`${A}/status/v1`).set({ state: "ok", at: TS, live: "oui" }));
+    for (const db of [viewer("v1"), as("o", OWNER), as("t", STRANGER), anon()]) {
+      for (const [path, v] of Object.entries({ ...all, "drafts/v2": draft(), "settings/on": true })) if (v) await assertFails(db.ref(`${A}/${path}`).set(v));
+    }
+    await assertSucceeds(member().ref(A).update({ "pending/r1": null, "play/cabcdefghij": null, "pool/cabcdefghij/on": false }));
+  });
+
+  test("données du membre : formes refusées", async () => {
+    await open();
+    const db = member();
+    for (const [path, v] of [
+      ["pool/x", creation],
+      ["pool/cabcdefghij", { ...creation, by: "" }],
+      ["pool/cabcdefghij", { ...creation, by: "x".repeat(41) }],
+      ["pool/cabcdefghij", { ...creation, uid: "v1" }],
+      ["pool/cabcdefghij", { ...creation, ad: { ...AD, title: "x".repeat(41) } }],
+      ["pending/a b", pending],
+      ["pending/r1", { ...pending, cid: "x" }],
+      ["pending/r1", { ...pending, decision: "peut-être" }],
+      ["pending/r1", { ...pending, at: null }],
+      ["pending/r1/decision", "ok"],
+      ["status/v1", { state: "autre", at: TS }],
+      ["status/v1", { state: "refund", at: TS, why: "autre" }],
+      ["play/x", TS],
+      ["play/cabcdefghij", Date.now() + 3600000],
+      ["settings/autre", 1],
+      ["autre", 1],
+    ]) await assertFails(db.ref(`${A}/${path}`).set(v));
+  });
+
+  test("Barre : l'événement nomme la création à jouer", async () => {
+    const db = member();
+    const ev = { seq: 1, kind: "bug", text: "fakead", user: "Bob", at: TS };
+    await assertSucceeds(db.ref("relog/barre/Reindal/event").set({ ...ev, creation: "cabcdefghij" }));
+    await assertFails(db.ref("relog/barre/Reindal/event").set({ ...ev, creation: "<b>" }));
+    await assertFails(db.ref("relog/barre/Reindal/event").set({ ...ev, creation: "c".repeat(41) }));
+  });
+});
+
+describe("images privées (relog/visages)", () => {
+  const KEY = "a1B2".repeat(8);
+  const IMG = "data:image/webp;base64,UklGRg==";
+  const A = "relog/visages/Reindal";
+  beforeEach(() => env.withSecurityRulesDisabled((ctx) => ctx.database().ref(`${A}/${KEY}`).set({ coeur: IMG })));
+
+  test("sans la clé, personne ne trouve ni la clé ni les images", async () => {
+    for (const db of [anon(), as("s", STRANGER), as("k", OWNER)]) {
+      await assertFails(db.ref(A).get());
+      await assertFails(db.ref("relog/visages").get());
+      await assertFails(db.ref("relog").get());
+      await assertFails(db.ref(A).orderByKey().limitToFirst(1).get());
+    }
+    assert.equal((await anon().ref(`${A}/${"z".repeat(32)}`).get()).val(), null);
+  });
+  test("la source OBS lit avec la clé, le membre lit tout, chacun chez soi", async () => {
+    assert.equal((await anon().ref(`${A}/${KEY}/coeur`).get()).val(), IMG);
+    await assertSucceeds(as("r", REINDAL).ref(A).get());
+  });
+  test("le membre seul écrit, et seulement des images webp", async () => {
+    const r = as("r", REINDAL);
+    await assertSucceeds(r.ref(`${A}/${KEY}/yeux`).set(IMG));
+    await assertFails(anon().ref(`${A}/${KEY}/yeux`).set(IMG));
+    await assertFails(as("k", OWNER).ref(`${A}/${KEY}/yeux`).set(IMG));
+    for (const bad of ["https://x/a.webp", `${IMG});x`, "data:image/svg+xml;base64,AA==", `data:image/webp;base64,${"A".repeat(200001)}`, 3]) await assertFails(r.ref(`${A}/${KEY}/yeux`).set(bad));
+    await assertFails(r.ref(`${A}/${KEY}/autre`).set(IMG));
+    await assertFails(r.ref(`${A}/court/yeux`).set(IMG));
+    await assertSucceeds(r.ref(`${A}/${KEY}`).remove());
   });
 });

@@ -14,8 +14,11 @@
 //   banned/{uid}, bannedLogins/{login}
 //   clipIndex/{id}, clipData/{id}        bibliothèque de clips du membre
 
-export const CODE_ALPHABET = "ACDEFHJKMNPRTUVWXY3479";
-export const CODE_TTL = 900_000;
+import { isBlockedText } from "../viewers/words.ts";
+
+export { CODE_ALPHABET, CODE_TTL, findCode, isCode, makeCode, matchClaim, type Claim } from "../viewers/code.ts";
+export { isBlockedText };
+
 export const HEARTBEAT = 20_000;
 export const GUARD_STALE = 60_000;
 export const GIF_SECONDS = 6;
@@ -43,11 +46,6 @@ export interface InstSettings {
 }
 
 export const DEFAULT_SETTINGS: InstSettings = { on: false, rewardId: "", seconds: 60, slots: 3, gap: 2, aim: true, volume: 0.8, qr: true };
-
-export interface Claim {
-  code: string;
-  at: number;
-}
 
 export interface OpenInst {
   name: string;
@@ -111,39 +109,6 @@ export interface ClipMeta {
   size: number;
 }
 
-export function makeCode(rand: () => number = Math.random): string {
-  let out = "";
-  for (let i = 0; i < 4; i++) out += CODE_ALPHABET[Math.min(CODE_ALPHABET.length - 1, Math.floor(rand() * CODE_ALPHABET.length))];
-  return out;
-}
-
-const CODE_RE = new RegExp(`^[${CODE_ALPHABET}]{4}$`);
-
-export const isCode = (c: string) => CODE_RE.test(c);
-
-/** Premier mot de 4 caractères qui forme un code, dans le texte d'une récompense. */
-export function findCode(text: string): string | null {
-  for (const w of text.toUpperCase().split(/[^A-Z0-9]+/)) if (isCode(w)) return w;
-  return null;
-}
-
-/**
- * Le code est visible dans le chat : une demande ne compte que si elle a été
- * écrite avant le message d'achat, et la plus ancienne gagne.
- */
-export function matchClaim(claims: Record<string, Claim>, code: string, msgAt: number): string | null {
-  let best: string | null = null;
-  let bestAt = Infinity;
-  for (const [uid, c] of Object.entries(claims)) {
-    if (c.code !== code || c.at > msgAt || c.at < msgAt - CODE_TTL) continue;
-    if (c.at < bestAt) {
-      best = uid;
-      bestAt = c.at;
-    }
-  }
-  return best;
-}
-
 export function planPurchase(
   s: { open: Record<string, OpenInst>; queue: Record<string, QueueEntry>; banned: Record<string, boolean>; bannedLogins: Record<string, boolean> },
   uid: string,
@@ -174,22 +139,6 @@ export const cleanName = (n: string) => n.replace(/[<>]/g, "").trim().slice(0, 2
 export function newInstance(name: string, login: string, now: number, seconds: number): OpenInst {
   const s = Math.max(1, Math.min(MAX_SECONDS, Math.round(seconds)));
   return { name: cleanName(name), login: login.toLowerCase().slice(0, 25), startedAt: now, until: now + s * 1000, gifs: 1, clips: 1 };
-}
-
-// Mots refusés dans les recherches GIF et les titres de GIF. Comparés sans
-// accents ni majuscules, sur des mots entiers ou des débuts de mots.
-const BLOCKED = [
-  "porn", "porno", "sex", "sexe", "sexy", "nude", "nu", "nue", "nsfw", "hentai", "boob", "boobs", "seins", "tits", "dick", "bite", "penis",
-  "pussy", "chatte", "cul", "ass", "fuck", "fucking", "baise", "baiser", "pute", "salope", "slut", "whore", "encule", "connard", "conne",
-  "nazi", "hitler", "kkk", "nigger", "nigga", "negre", "bougnoule", "pd", "pede", "faggot", "tapette", "retard", "mongol",
-  "gore", "blood", "sang", "suicide", "kill", "tuer", "rape", "viol", "drug", "drogue", "cocaine", "weed",
-];
-
-const norm = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
-
-export function isBlockedText(t: string): boolean {
-  const words = norm(t).split(/[^a-z0-9]+/).filter(Boolean);
-  return words.some((w) => BLOCKED.includes(w));
 }
 
 export function cleanSearch(q: string): string | null {

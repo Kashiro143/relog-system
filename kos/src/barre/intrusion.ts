@@ -4,6 +4,7 @@
 // Défense calculent la même chose en lisant l'état.
 
 import { attackOf, defensePresent, isLive, planFaults, type Fault } from "./faults.ts";
+import { drawVariant, isFull, lasting } from "./variants.ts";
 
 export const INTRUSION_MS = 90_000;
 /** Temps laissé à Kashiro pour réparer après la dernière commande. */
@@ -12,12 +13,11 @@ export const RESULT_MS = 6_000;
 /** Au-delà, sans résultat écrit, plus aucun dock ne pilote : l'intrusion est périmée. */
 export const STALE_MS = 5_000;
 export const HACK_GAP_MS = 3_000;
-/** L'écran bleu couvre tout : sans cette pause, il cacherait le live pendant toute l'intrusion. */
-export const BLUE_GAP_MS = 10_000;
+/** Écran bleu et mise à jour couvrent tout : sans cette pause, ils cacheraient le live pendant toute l'intrusion. */
+export const HACK_FULL_GAP_MS = 20_000;
 export const MAX_ATTACKS = 4;
-export const HACK_POPUPS = 4;
 
-export type HackBug = "fakead" | "popups" | "crash" | "projectile" | "ecranbleu" | "scan" | "captcha";
+export type HackBug = "fakead" | "popups" | "crash" | "projectile" | "ecranbleu" | "scan" | "captcha" | "maj";
 
 export const HACKS: { cmd: string; bug: HackBug }[] = [
   { cmd: "!pub", bug: "fakead" },
@@ -27,10 +27,11 @@ export const HACKS: { cmd: string; bug: HackBug }[] = [
   { cmd: "!ecranbleu", bug: "ecranbleu" },
   { cmd: "!scan", bug: "scan" },
   { cmd: "!captcha", bug: "captcha" },
+  { cmd: "!maj", bug: "maj" },
 ];
 
 /** Durée à l'écran des attaques du stream. Les attaques PC durent jusqu'à leur réparation. */
-export const EFFECT_MS: Record<Exclude<HackBug, "popups" | "captcha">, number> = { fakead: 9000, crash: 3500, projectile: 2500, ecranbleu: 3500, scan: 9500 };
+export const EFFECT_MS: Record<Exclude<HackBug, "popups" | "captcha">, number> = { fakead: 7500, crash: 6500, projectile: 6000, ecranbleu: 10_500, scan: 9500, maj: 12_500 };
 
 export interface Attack {
   /** Place a0 à a3 : la limite de 4 est tenue aussi par les règles Firebase. */
@@ -113,7 +114,7 @@ export class IntrusionDriver {
   private writing = false;
   private seen = false;
   private lastHack = -Infinity;
-  private lastBlue = -Infinity;
+  private lastFullScreen = -Infinity;
   private lastFull = -Infinity;
   constructor(deps: DriverDeps) {
     this.deps = deps;
@@ -155,13 +156,13 @@ export class IntrusionDriver {
     const now = this.deps.now();
     const i = w.intrusion;
     if (!bug || !i || this.writing || phase(i, now) !== "open" || login.toLowerCase() !== i.login) return "ignored";
-    if (now - this.lastHack < HACK_GAP_MS || (bug === "ecranbleu" && now - this.lastBlue < BLUE_GAP_MS)) return "ignored";
+    if (now - this.lastHack < HACK_GAP_MS || (isFull(bug) && now - this.lastFullScreen < HACK_FULL_GAP_MS)) return "ignored";
 
     const active = activeAttacks(w, now);
     const free = SLOTS.filter((id) => !active.some((a) => a.id === id));
     const seq = this.deps.nextSeq();
     const pc = bug === "popups" || bug === "captcha";
-    const faults = pc ? planFaults(bug, i.user, seq, w, now, this.deps.rng, HACK_POPUPS) : {};
+    const faults = pc ? planFaults(bug, i.user, seq, w, now, this.deps.rng, true) : {};
     if (!free.length || (pc && !Object.keys(faults).length)) {
       if (now - this.lastFull >= HACK_GAP_MS) {
         this.lastFull = now;
@@ -170,9 +171,11 @@ export class IntrusionDriver {
       return "full";
     }
     const rows = Object.entries(faults).map(([id, f]) => [`faults/${id}`, { ...f, at: STAMP }]);
-    await this.write({ event: this.event("hack", bug, i.user, seq), [`intrusion/attacks/${free[0]}`]: { bug, seq, at: STAMP }, ...Object.fromEntries(rows) });
+    // Jamais la scène complète de l'écran bleu ici : elle cacherait le live trop longtemps.
+    const variant = bug === "ecranbleu" ? 1 : drawVariant(bug, this.deps.rng);
+    await this.write({ event: { ...this.event("hack", bug, i.user, seq), variant }, ...lasting(bug, variant, now), [`intrusion/attacks/${free[0]}`]: { bug, seq, at: STAMP }, ...Object.fromEntries(rows) });
     this.lastHack = now;
-    if (bug === "ecranbleu") this.lastBlue = now;
+    if (isFull(bug)) this.lastFullScreen = now;
     return "go";
   }
 

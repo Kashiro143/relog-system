@@ -1,0 +1,154 @@
+/* L'Atelier : page du viewer (.at-*), champs partagés avec le dock (.ad-*), zone du dock (.atp-*).
+   Rien ne flotte : la pub d'un côté, ce qu'il y a à faire de l'autre (l'un sous l'autre sur
+   téléphone). Le dessin est celui des fenêtres de bug : onglet noir coupé en biais,
+   rayures, filet décalé. L'énergie (cyan) montre ce qui est rempli, puis ce qui part. */
+
+/* Fond calme : ni icônes, ni trame, ni lueur. La police d'affichage est réservée au décor
+   (onglet de la fenêtre, pub) ; tout ce qui se lit ou se clique est en police normale. */
+.at-body { background: linear-gradient(180deg, #050d5c, var(--bg-deep) 420px) no-repeat var(--bg-deep); }
+.at-body::before, .at-body::after { content: none; }
+.at { max-width: 600px; margin: 0 auto; padding: 24px 16px 0; }
+.at [hidden] { display: none !important; }
+.at header { margin-bottom: 24px; }
+.at header p { max-width: 68ch; margin: 8px 0 0; font-size: 15px; line-height: 1.5; color: var(--text-dim); text-wrap: pretty; }
+.at h1 { margin: 0; font: 700 23px/1.3 var(--font-ui); color: var(--text-strong); text-wrap: balance; }
+.at-boot { padding: 40px 0; text-align: center; color: var(--text-dim); }
+.at-screen, .atp-view { background: #0b1a6b; }
+.at-screen { position: relative; }
+#film { position: absolute; inset: 0; z-index: 1; overflow: hidden; background: #0b1a6b; }
+#film > div { position: absolute; inset: 0 auto auto 0; width: 1920px; height: 1080px; transform-origin: 0 0; }
+.at-tools { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+.at-tools button { min-height: 44px; padding-inline: 14px; font-size: 14px; }
+/* Les rayures //// des fenêtres K-OS. */
+.at-hz { display: block; flex: 1; min-width: 0; height: 12px; background: linear-gradient(90deg, currentColor 9px, transparent 9px) 0 0 / 16px 100%; transform: skewX(-42deg); }
+
+/* Le bouton, à la suite des champs. */
+.at-send { margin: 26px 6px 0 0; }
+.at-send .feedback { margin: 10px 0 0; }
+.at-send .feedback:empty { display: none; }
+
+/* La charge : un segment par champ écrit, puis le power s'allume. */
+.at-charge { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 0 6px 10px; }
+.at-charge i { height: 8px; background: rgba(var(--accent-rgb), 0.2); transform: skewX(-42deg); position: relative; overflow: hidden; }
+.at-charge i::before { content: ""; position: absolute; inset: 0; background: var(--accent-neon); transform: scaleX(0); transform-origin: 0 50%; transition: transform 0.28s cubic-bezier(0.2, 0.9, 0.2, 1); }
+.at-charge[data-n="1"] i:nth-child(-n + 1)::before, .at-charge[data-n="2"] i:nth-child(-n + 2)::before, .at-charge[data-n="3"] i::before { transform: none; }
+.at-send button.primary { --cut: 26px; display: flex; align-items: center; gap: 14px; width: 100%; min-height: 60px; padding: 0 40px 0 18px; border: 0; background: #00a5c9; color: #000; font: 700 17px/1.2 var(--font-ui); letter-spacing: 0; text-transform: none; white-space: nowrap; text-align: left; transition: background 0.2s, color 0.2s; }
+.at-send button.primary.ready { background: var(--accent-neon); color: #000; }
+.at-send button.primary:hover:enabled { background: #fff; color: #000; filter: none; }
+.at-send button.primary:focus-visible { outline: 4px solid #fff; outline-offset: -4px; }
+.at-send button.primary:disabled:not(.busy) { background: #26305e; color: #dfe4ff; opacity: 1; }
+.at-send svg { display: block; width: 26px; height: 26px; }
+.at-send .busy .at-hz, .at-step.wait .at-hz { animation: at-run 0.8s linear infinite; }
+@keyframes at-run { to { background-position: 16px 0; } }
+
+/* Une fois envoyée : la fenêtre du message d'abord, la pub en rappel dessous. */
+.at-flow { display: grid; gap: 26px; padding-bottom: 40px; }
+.at-flow > * { min-width: 0; }
+.at-flow:not(.writing) .at-step { order: -1; margin: 0 8px 8px 0; }
+.at-step { --tone: var(--accent-neon); position: relative; background: #030728; font-size: 16px; line-height: 1.5; }
+.at-step::after { content: ""; position: absolute; inset: 8px -8px -8px 8px; border: solid var(--tone); border-width: 0 2px 2px 0; pointer-events: none; }
+.at-step.good { --tone: var(--status-online); }
+.at-step.bad { --tone: #ff5b6b; }
+.at-flow.writing .at-step { margin: 0 8px 8px 0; }
+.at-tab { display: flex; align-items: center; gap: 12px; height: 44px; padding-right: 18px; background: #0a0d2c; color: var(--tone); }
+.at-tab svg { flex: none; width: 18px; height: 18px; margin: 0 -44px 0 16px; z-index: 1; }
+.at-tab span { align-self: stretch; display: flex; align-items: center; padding: 0 46px 0 46px; background: #000; color: #fff; font: 400 13px var(--font-display); letter-spacing: 1px; clip-path: polygon(0 0, calc(100% - 34px) 0, 100% 100%, 0 100%); }
+.at-pan { display: grid; gap: 16px; padding: 22px 18px 24px; }
+.at-step p { margin: 0; text-wrap: pretty; }
+.at-step .big { font: 700 22px/1.3 var(--font-ui); color: #fff; text-wrap: balance; }
+.at-step:is(.good, .bad) .big { color: var(--tone); }
+.at-step .note { font-size: 14px; color: var(--text-dim); }
+.at-code { display: flex; align-items: stretch; justify-content: space-between; background: #000; }
+.at-code b { padding: 10px 0 10px 16px; font: 700 clamp(42px, 14vw, 64px)/1.15 var(--font-mono); letter-spacing: 6px; color: var(--accent-neon); user-select: all; }
+.at-code i { font-style: normal; }
+.at-step button { min-height: 48px; justify-self: start; }
+.at-step button.primary { --cut: 18px; padding: 0 36px 0 18px; font: 700 16px/1.2 var(--font-ui); letter-spacing: 0; text-transform: none; }
+.at-code button { min-width: 116px; padding: 0 16px 0 34px; border: 0; border-radius: 0; background: var(--accent-neon); color: #000; font: 700 15px var(--font-ui); clip-path: polygon(22px 0, 100% 0, 100% 100%, 0 100%); }
+.at-code button:hover { background: #fff; color: #000; box-shadow: none; }
+.at-step .link { min-height: 44px; padding: 0; border: 0; background: none; box-shadow: none; color: var(--accent-neon); font-size: 15px; text-decoration: underline; text-underline-offset: 3px; }
+
+/* L'envoi : la pub se coupe en tranches, la fenêtre s'ouvre, le code se cale lettre par lettre. */
+.at-flow.sent #view { animation: at-cut 0.55s steps(1) both; }
+.at-flow.sent .at-step { animation: at-open 0.42s cubic-bezier(0.2, 0.9, 0.2, 1) both; }
+.at-flow.sent .at-code i { display: inline-block; animation: at-key 0.36s steps(3) calc(0.4s + var(--i) * 0.09s) both; }
+@keyframes at-cut {
+  0% { clip-path: inset(0 0 62% 0); transform: translateX(-22px); }
+  20% { clip-path: inset(38% 0 30% 0); transform: translateX(26px); }
+  40% { clip-path: inset(66% 0 0 0); transform: translateX(-14px); }
+  60% { clip-path: inset(12% 0 48% 0); transform: translateX(10px); }
+  80%, 100% { clip-path: none; transform: none; }
+}
+@keyframes at-open { from { clip-path: inset(48% -10px 48% -10px); } to { clip-path: inset(0 -10px -10px -10px); } }
+@keyframes at-key { from { opacity: 0; transform: translateY(-60%); } to { opacity: 1; transform: none; } }
+
+/* ---------- Champs d'une pub ---------- */
+.ad-form { display: grid; gap: 18px; }
+.ad-looks { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0 9px; border: 0; min-width: 0; }
+.ad-looks legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.ad-looks label { position: relative; min-height: 48px; background: linear-gradient(120deg, var(--a), var(--b)); box-shadow: inset 0 -6px 0 var(--t); transform: skewX(-20deg); cursor: pointer; transition: transform 0.15s; }
+.ad-looks input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.ad-looks label:has(:checked) { outline: 3px solid var(--text-strong); outline-offset: 3px; transform: skewX(-20deg) scaleY(1.06); }
+.ad-looks label:has(:focus-visible) { outline: 3px solid var(--accent-neon); outline-offset: 3px; }
+/* Un champ : onglet noir posé sur la case, voyant éteint puis allumé une fois écrit. */
+.ad-line { position: relative; display: grid; grid-template-columns: auto 1fr; align-items: end; margin-right: 6px; }
+.ad-line label { display: flex; align-items: center; gap: 10px; min-height: 32px; padding: 0 36px 0 12px; background: var(--ink); color: var(--ink-text); font: 700 14px/1.2 var(--font-ui); clip-path: polygon(0 0, calc(100% - 22px) 0, 100% 100%, 0 100%); transition: background 0.15s, color 0.15s; }
+.ad-line label::before { content: ""; width: 14px; height: 10px; transform: skewX(-30deg); box-shadow: inset 0 0 0 2px var(--accent-neon); }
+.ad-line:has(> :is(input, textarea):not(:placeholder-shown)) label::before { background: var(--accent-neon); }
+.ad-line:focus-within label { background: var(--accent-neon); color: var(--on-accent); }
+.ad-line:focus-within label::before { background: var(--on-accent); box-shadow: none; }
+.ad-line output { justify-self: end; padding-bottom: 6px; font: 600 13px var(--font-mono); color: var(--warn); }
+.ad-line :is(input, textarea) { display: block; grid-column: 1 / -1; width: 100%; padding: 14px; border: 0; background: var(--field-bg); box-shadow: 6px 6px 0 -4px var(--border-strong), inset 0 2px 0 var(--ink); font: 500 17px/1.4 var(--font-ui); resize: none; scroll-margin: 90px 0 24px; transition: box-shadow 0.15s; }
+.ad-line :is(input, textarea):not(:placeholder-shown) { box-shadow: 6px 6px 0 -4px rgba(var(--accent-rgb), 0.75), inset 0 2px 0 var(--ink); }
+.ad-line :is(input, textarea):focus { box-shadow: 6px 6px 0 -4px var(--accent-neon), inset 0 2px 0 var(--accent-neon); }
+.ad-line .err { grid-column: 1 / -1; margin: 10px 0 0; font-size: 14px; font-weight: 600; color: #ff8297; }
+.ad-line .err:empty { display: none; }
+.ad-form .ad-line [aria-invalid="true"] { box-shadow: 6px 6px 0 -4px var(--status-offline), inset 0 2px 0 var(--status-offline); }
+.ad-form summary { display: flex; align-items: center; gap: 12px; width: fit-content; min-height: 44px; list-style: none; font: 600 15px/1.2 var(--font-ui); color: var(--accent-neon); cursor: pointer; }
+.ad-form summary::before { content: "+"; display: grid; place-items: center; width: 28px; height: 28px; background: var(--ink); font: 700 20px/1 var(--font-ui); transform: skewX(-20deg); }
+.ad-form details[open] summary::before { content: "−"; }
+.ad-form summary:hover { color: var(--text-strong); }
+.ad-form summary::-webkit-details-marker { display: none; }
+.ad-bits { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px 8px; margin-top: 10px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .at *, .at *::before { animation: none !important; transition: none !important; }
+}
+
+/* Ordinateur : la pub reste à gauche, à la même place du début à la fin. */
+@media (min-width: 820px) {
+  .at { max-width: 1040px; }
+  .at-flow { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); grid-template-rows: auto 1fr; gap: 0 40px; align-items: start; }
+  /* Seule dans sa colonne, elle suit le défilement sans rien cacher. */
+  .at-view { grid-column: 1; grid-row: 1 / 3; position: sticky; top: 72px; }
+  .at-screen { box-shadow: 8px 8px 0 -6px var(--accent-neon); }
+  .at-step, .at-flow > form { grid-column: 2; }
+  .at-flow:not(.writing) .at-step { order: 0; margin-bottom: 0; }
+  .at-flow.writing .at-step { margin-bottom: 34px; }
+}
+
+/* ---------- Dock : zone Atelier ---------- */
+.atp [hidden] { display: none !important; }
+.atp-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.atp-state { margin-right: auto; font-weight: 700; font-size: 15px; color: var(--text-dim); }
+.atp-state.on { color: var(--status-online); }
+.atp > .feedback { margin: 12px 0 0; }
+.atp > .feedback:empty { display: none; }
+.atp-list { display: grid; gap: 28px; margin-top: 18px; }
+.atp-list .empty { padding: 0; font-size: 14px; }
+.atp-card { display: grid; gap: 14px; max-width: 600px; }
+.atp-warn, .atp-bits { margin: 0; font-size: 14px; }
+.atp-warn { font-weight: 700; color: var(--warn); }
+.atp-secret { margin-top: 14px; }
+.atp-do { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.atp-do .btn { min-height: 40px; padding-inline: 16px; font-size: 14px; }
+.atp-do .btn.primary { padding-right: 28px; font: 700 14px/1.2 var(--font-ui); letter-spacing: 0; text-transform: none; }
+.atp-more summary, .atp-mine summary { width: fit-content; cursor: pointer; font-size: 14px; color: var(--text-dim); }
+.atp-more .atp-do { margin-top: 10px; }
+.atp-wait { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px; }
+.atp-wait p { margin: 0; flex: 1 1 260px; }
+.atp-mine { margin-top: 24px; }
+.atp-mine > div { margin-top: 8px; }
+.atp-row { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 12px; align-items: start; padding: 10px 0; font-size: 14px; }
+.atp-row > input { margin-top: 2px; }
+.atp-row summary { overflow-wrap: anywhere; cursor: pointer; }
+.atp-row p { margin: 8px 0; color: var(--text-dim); overflow-wrap: anywhere; }

@@ -2,8 +2,11 @@
 // Logique pure, sans Firebase ni DOM (testée par model.test.ts).
 
 import type { ChatEvent, ChatMessage } from "../twitch/chat";
+import { isCid } from "../atelier/model.ts";
 import { normalizeFaults, type Fault } from "./faults.ts";
 import { normalizeIntrusion, type Intrusion } from "./intrusion.ts";
+import { DEFAULT_SON, normalizeSon, type Son } from "./sonModel.ts";
+import { normalizeEffets, type Effets } from "./variants.ts";
 
 export type NotifKind = "sub" | "gift" | "bits" | "lurk" | "raid" | "bug";
 
@@ -20,6 +23,8 @@ export interface Notif {
   /** 1 = normal, 2 = plus marqué, 3 = gros moment (coin qui pulse, plus de fenêtres). */
   level: 1 | 2 | 3;
   count?: number;
+  /** Bug annoncé : donne le son. */
+  bug?: BugId;
 }
 
 export interface ProgramItem {
@@ -27,7 +32,7 @@ export interface ProgramItem {
   name: string;
 }
 
-export type BugId = "fakead" | "popups" | "crash" | "projectile" | "ecranbleu" | "scan" | "captcha" | "intrusion";
+export type BugId = "fakead" | "popups" | "crash" | "projectile" | "ecranbleu" | "scan" | "captcha" | "intrusion" | "maj";
 
 export interface BarreEvent {
   seq: number;
@@ -37,6 +42,10 @@ export interface BarreEvent {
   text: string;
   user?: string;
   at: number;
+  /** Fin tirée au sort par le dock (0 à 9). */
+  variant?: number;
+  /** Fausse pub : création de viewer à jouer à la place d'une pub maison. */
+  creation?: string;
 }
 
 export interface BarreState {
@@ -51,6 +60,9 @@ export interface BarreState {
   /** Dernier signal de K-OS Défense (0 = jamais). */
   defenseSeen: number;
   intrusion?: Intrusion;
+  /** Effets qui durent après leur bug. */
+  effets: Effets;
+  son: Son;
 }
 
 export type Program = Pick<BarreState, "current" | "next">;
@@ -81,12 +93,13 @@ export const BUGS: { id: BugId; title: string; prompt: string; cost: number }[] 
   { id: "ecranbleu", title: "Écran bleu du K-OS", prompt: "Le K-OS plante en grand pendant quelques secondes.", cost: 750 },
   { id: "scan", title: "Scan antivirus", prompt: "Le K-OS lance une analyse et trouve le coupable.", cost: 500 },
   { id: "captcha", title: "Captcha", prompt: "Kashiro doit prouver ne pas être un virus.", cost: 1000 },
-  { id: "intrusion", title: "Intrusion", prompt: "Pendant 90 s, lance tous les bugs depuis le chat : !pub !popups !plantage !projectile !ecranbleu !scan !captcha", cost: 5000 },
+  { id: "intrusion", title: "Intrusion", prompt: "Pendant 90 s, lance tous les bugs depuis le chat : !pub !popups !plantage !projectile !ecranbleu !scan !captcha !maj", cost: 5000 },
+  { id: "maj", title: "Mise à jour forcée", prompt: "Le K-OS installe une mise à jour que personne n'a demandée.", cost: 750 },
 ];
 
 export const isBug = (v: unknown): v is BugId => BUGS.some((b) => b.id === v);
 
-export const DEFAULT_BARRE: BarreState = { current: { name: "", from: "dock" }, next: [], intensity: "normal", rewards: {}, faults: [], defenseSeen: 0 };
+export const DEFAULT_BARRE: BarreState = { current: { name: "", from: "dock" }, next: [], intensity: "normal", rewards: {}, faults: [], defenseSeen: 0, effets: { stop: 0 }, son: DEFAULT_SON };
 
 export const cleanName = (s: string) => s.replace(/\s+/g, " ").trim().slice(0, MAX_NAME);
 
@@ -122,9 +135,11 @@ export function normalizeBarre(raw: unknown): BarreState {
     rewards,
     faults: normalizeFaults(r.faults),
     defenseSeen: typeof r.defense?.seen === "number" ? r.defense.seen : 0,
+    effets: normalizeEffets(r.effets),
+    son: normalizeSon(r.son),
   };
   if (ev && typeof ev.seq === "number" && ["bug", "test", "hack", "info"].includes(ev.kind) && typeof ev.text === "string")
-    out.event = { seq: ev.seq, kind: ev.kind, text: ev.text, user: typeof ev.user === "string" ? ev.user : undefined, at: Number(ev.at) || 0 };
+    out.event = { seq: ev.seq, kind: ev.kind, text: ev.text, user: typeof ev.user === "string" ? ev.user : undefined, at: Number(ev.at) || 0, variant: Number.isInteger(ev.variant) && ev.variant >= 0 && ev.variant <= 9 ? ev.variant : 0, ...(isCid(ev.creation) ? { creation: ev.creation } : {}) };
   const intrusion = normalizeIntrusion(r.intrusion);
   if (intrusion) out.intrusion = intrusion;
   return out;
@@ -309,6 +324,11 @@ export const PHRASES = {
     P("BRÈCHE OUVERTE", "{u}.exe", "entre dans le système"),
     P("PRISE DE CONTRÔLE", "{u}.exe", "demande les clés du noyau"),
   ],
+  maj: [
+    P("MISE À JOUR", "{u}", "n'a pas demandé ton avis"),
+    P("CORRECTIF URGENT", "{u}.exe", "corrige ce qui marchait"),
+    P("VERSION 2.0", "{u}", "installe sans prévenir"),
+  ],
   injoignable: [P("CIBLE INJOIGNABLE", "{u}.exe", "crédits rendus")],
   occupee: [P("CIBLE OCCUPÉE", "{u}.exe", "crédits rendus")],
 } satisfies Record<string, Phrase[]>;
@@ -379,8 +399,11 @@ export function notifFromMessage(m: ChatMessage, p: Phrases = phrases): Notif | 
 export const lurkNotif = (user: string, p: Phrases = phrases) => mk("lurk", "lurk", p, { user, popup: true });
 
 export function bugNotif(bug: BugId, user: string, p: Phrases = phrases): Notif {
-  return mk("bug", bug, p, { user, level: 2, popup: true });
+  return { ...mk("bug", bug, p, { user, level: 2, popup: true }), bug };
 }
+
+/** Résultat d'un bug, affiché dans le coin à la place de son annonce. */
+export const resultNotif = (title: string, text: string, tone: "ok" | "bad"): Notif => ({ kind: "bug", title, who: "", text, color: tone === "bad" ? "#ff3347" : "#00d4ff", popup: false, level: 2 });
 
 /** Message système : une intrusion n'a pas pu partir. */
 export function infoNotif(text: "injoignable" | "occupee", user: string, p: Phrases = phrases): Notif {

@@ -40,10 +40,10 @@ function setup() {
 }
 
 test("parseHack : casse, accents et texte après la commande", () => {
-  const ok = [["!pub", "fakead"], ["!POPUPS", "popups"], [" !plantage ", "crash"], ["!projectile vite", "projectile"], ["!ÉcranBleu", "ecranbleu"], ["!scan", "scan"], ["!captcha", "captcha"], ["!pub encore", "fakead"]];
+  const ok = [["!pub", "fakead"], ["!POPUPS", "popups"], [" !plantage ", "crash"], ["!projectile vite", "projectile"], ["!ÉcranBleu", "ecranbleu"], ["!scan", "scan"], ["!captcha", "captcha"], ["!pub encore", "fakead"], ["!MAJ encore", "maj"]];
   for (const [t, b] of ok) assert.equal(parseHack(t), b);
   for (const t of ["pub", "!publicite", "!ensuite Lost Ark", "", "! pub"]) assert.equal(parseHack(t), null);
-  assert.deepEqual(HACKS.map((h) => h.cmd), ["!pub", "!popups", "!plantage", "!projectile", "!ecranbleu", "!scan", "!captcha"]);
+  assert.deepEqual(HACKS.map((h) => h.cmd), ["!pub", "!popups", "!plantage", "!projectile", "!ecranbleu", "!scan", "!captcha", "!maj"]);
 });
 
 test("start : refuse sans Défense, sans chat, ou si une intrusion est en cours", async () => {
@@ -129,7 +129,7 @@ test("command : jamais une attaque PC sans panne", async () => {
   assert.equal(await say("!pub"), "go");
 });
 
-test("command : l'écran bleu ne revient pas avant 10 s, les autres si", async () => {
+test("command : 20 s entre deux plein écran, les autres bugs passent", async () => {
   const { driver, go, say } = setup();
   await driver.start("Bob", "bob");
   assert.equal(await say("!ecranbleu"), "go");
@@ -137,10 +137,21 @@ test("command : l'écran bleu ne revient pas avant 10 s, les autres si", async (
   assert.equal(await say("!projectile"), "go");
   go(3_000);
   assert.equal(await say("!projectile"), "go");
-  go(3_999);
+  go(13_999);
   assert.equal(await say("!ecranbleu"), "ignored");
+  assert.equal(await say("!maj"), "ignored");
   go(1);
-  assert.equal(await say("!ecranbleu"), "go");
+  assert.equal(await say("!maj"), "go");
+});
+
+test("command : la fin est écrite avec l'attaque, l'écran bleu toujours court", async () => {
+  const { s, driver, go, say } = setup();
+  await driver.start("Bob", "bob");
+  await say("!ecranbleu");
+  assert.equal(s.db.event.variant, 1);
+  go(20_000);
+  await say("!maj");
+  assert.deepEqual([s.db.event.variant, s.db.effets.patch], [0, { n: 0, from: s.now + 12_500, until: s.now + 72_500 }]);
 });
 
 test("flux : une attaque du stream finit toute seule", async () => {
@@ -148,7 +159,7 @@ test("flux : une attaque du stream finit toute seule", async () => {
   await driver.start("Bob", "bob");
   await say("!projectile");
   assert.equal(flux(world(), s.now), 80);
-  go(2_500);
+  go(6_000);
   assert.equal(flux(world(), s.now), 100);
 });
 

@@ -1,17 +1,39 @@
-/* Une panne, dans la page K-OS Défense ou dans sa propre fenêtre Windows. */
-.win { border: 2px solid #ff4757; background: var(--panel-bg); box-shadow: 0 14px 30px rgba(0, 0, 10, 0.45); }
+/* Une panne, dans la page K-OS Défense ou dans sa propre fenêtre Windows.
+   Couleurs et polices : fx/theme.ts. */
+.win { --c: var(--rd); position: relative; display: flex; flex-direction: column; background: var(--pan); color: #fff; border-right: 2px solid var(--c); border-bottom: 2px solid var(--c); }
+.win.captcha, .win.bouton { --c: var(--cy); }
 .win.busy { opacity: 0.55; }
-.win header { display: flex; align-items: center; min-height: 44px; padding-left: 12px; background: #ff4757; color: #000; font: 700 13px var(--font-mono); text-transform: uppercase; }
-.win header span { flex: 1; min-width: 0; }
-.win header time { padding: 0 12px; font-variant-numeric: tabular-nums; }
-.win header button { align-self: stretch; width: 60px; border: 0; background: #000; color: #fff; font: 700 20px var(--font-mono); cursor: pointer; }
-.win header button:hover, .win header button:focus-visible { background: #fff; color: #000; }
-.win .bd { padding: 14px; }
-.win .who { margin: 0 0 4px; color: var(--text-dim); font-size: 13px; overflow-wrap: anywhere; }
-.win .txt { margin: 0; font-weight: 700; font-size: 16px; line-height: 1.35; }
-.win.captcha .txt { font-size: 22px; }
-.win .fail { margin: 8px 0 0; color: #ff8a94; font-weight: 700; }
+.win header { display: flex; align-items: stretch; height: 44px; flex: none; background: #0a0d2c; }
+.win .tb { display: flex; align-items: center; gap: 10px; min-width: 50%; padding: 0 44px 0 14px; background: #000; clip-path: polygon(0 0, calc(100% - 34px) 0, 100% 100%, 0 100%); font: 400 13px var(--dis); letter-spacing: 1.5px; text-transform: uppercase; white-space: nowrap; }
+.win .tb svg { width: 18px; height: 18px; flex: none; color: var(--c); }
+.win .hz { flex: 1; min-width: 0; height: 14px; margin: 15px 8px; background: repeating-linear-gradient(90deg, var(--c) 0 11px, transparent 11px 19px); transform: skewX(-42deg); }
+.win header time { align-self: center; padding: 0 12px; font: 700 16px var(--mo); font-variant-numeric: tabular-nums; }
+.win .x { width: 64px; border: 0; background: var(--c); color: #000; font: 900 24px var(--ui); cursor: pointer; }
+.win .x:hover { background: #fff; }
+.win .bd { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 12px 16px 14px; }
+.win .who { margin: 0 0 4px; color: var(--dim); font: 500 13px var(--ui); overflow-wrap: anywhere; }
+.win .txt { margin: 0; font: 700 18px/1.3 var(--ui); overflow-wrap: anywhere; }
+.win .fail { margin: 6px 0 0; color: #ff8a94; font: 700 14px var(--ui); }
 .win .fail:empty { display: none; }
-.choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 10px; margin-top: 14px; }
-.choices button { min-height: 56px; padding: 10px 14px; text-align: left; white-space: normal; }
-.choices kbd { margin-right: 8px; color: var(--accent-neon); font-family: var(--font-mono); }
+.win .life { height: 8px; margin-top: auto; background: #ffffff22; overflow: hidden; }
+.win .life i { display: block; height: 100%; background: var(--c); transform-origin: 0 50%; }
+.win .grid { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(3, 1fr); grid-auto-rows: minmax(96px, 1fr); gap: 8px; margin: 12px 0; }
+.win .grid button { --pub: 17px; display: grid; place-items: center; min-width: 0; min-height: 0; padding: 14px; border: 0; background: #000; cursor: pointer; outline: 0 solid var(--c); outline-offset: -6px; }
+.win .grid svg { width: 68px; height: 68px; max-height: 100%; }
+.win .grid button:hover { background: #0a1a8a; }
+.win .grid button[aria-pressed="true"] { outline-width: 6px; background: #0a1a5a; }
+.win .foot { display: flex; align-items: center; gap: 14px; margin-top: auto; }
+.win .foot .life { flex: 1; height: 14px; margin: 0; }
+.win .ok { min-width: 150px; min-height: 48px; padding: 0 30px 0 20px; border: 0; background: var(--c); color: #000; font: 400 17px var(--dis); text-transform: uppercase; clip-path: polygon(0 0, calc(100% - 18px) 0, 100% 100%, 0 100%); cursor: pointer; }
+.win .ok:hover:enabled { background: #fff; }
+.win .ok:disabled { background: #26305e; color: #dfe4ff; opacity: 1; cursor: default; }
+.win .big { flex: 1; min-height: 72px; margin: 4px 0 12px; padding: 8px 16px; border: 0; background: var(--c); color: #000; font: 400 22px/1.2 var(--dis); text-transform: uppercase; cursor: pointer; }
+.win .big:hover { background: #fff; }
+.win .big:active { transform: translateY(3px); }
+.choices { display: grid; gap: 10px; margin: 14px 0; }
+.choices button { min-height: 60px; padding: 10px 14px; border: 1px solid #ffffff40; background: #000; color: #fff; font: 600 17px/1.3 var(--ui); text-align: left; cursor: pointer; }
+.choices button:hover { background: var(--c); color: #000; }
+.choices kbd { margin-right: 10px; color: var(--c); font: 700 16px var(--mo); }
+.choices button:hover kbd { color: inherit; }
+.win button:focus-visible { outline: 4px solid #fff; outline-offset: -4px; }
+.win [hidden] { display: none; }

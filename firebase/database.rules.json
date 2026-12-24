@@ -1095,6 +1095,21 @@
           }
         }
       },
+      "visages": {
+        "$actor": {
+          ".read": "(auth != null && auth.token.email_verified == true && root.child('auth/invites').child(auth.token.email.toLowerCase().replace('.', ',')).child('actorId').val() == $actor)",
+          ".write": "(auth != null && auth.token.email_verified == true && root.child('auth/invites').child(auth.token.email.toLowerCase().replace('.', ',')).child('actorId').val() == $actor)",
+          "$key": {
+            ".read": "$key.matches(/^[A-Za-z0-9]{32}$/)",
+            ".validate": "$key.matches(/^[A-Za-z0-9]{32}$/) && newData.hasChildren()",
+            "yeux": { ".validate": "newData.isString() && newData.val().length <= 200000 && newData.val().matches(/^data:image\\/webp;base64,[A-Za-z0-9+\\/]+=?=?$/)" },
+            "coeur": { ".validate": "newData.isString() && newData.val().length <= 200000 && newData.val().matches(/^data:image\\/webp;base64,[A-Za-z0-9+\\/]+=?=?$/)" },
+            "salut": { ".validate": "newData.isString() && newData.val().length <= 200000 && newData.val().matches(/^data:image\\/webp;base64,[A-Za-z0-9+\\/]+=?=?$/)" },
+            "boit": { ".validate": "newData.isString() && newData.val().length <= 200000 && newData.val().matches(/^data:image\\/webp;base64,[A-Za-z0-9+\\/]+=?=?$/)" },
+            "$other": { ".validate": false }
+          }
+        }
+      },
       "barre": {
         "$actor": {
           ".read": true,
@@ -1124,6 +1139,7 @@
             "scan": { ".validate": "newData.isString() && newData.val().length <= 64" },
             "captcha": { ".validate": "newData.isString() && newData.val().length <= 64" },
             "intrusion": { ".validate": "newData.isString() && newData.val().length <= 64" },
+            "maj": { ".validate": "newData.isString() && newData.val().length <= 64" },
             "$other": { ".validate": false }
           },
           "event": {
@@ -1133,16 +1149,21 @@
             "text": { ".validate": "newData.isString() && newData.val().length <= 40" },
             "user": { ".validate": "newData.isString() && newData.val().length <= 40" },
             "at": { ".validate": "newData.isNumber() && newData.val() <= now" },
+            "variant": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 9 && newData.val() % 1 == 0" },
+            "creation": { ".validate": "newData.isString() && newData.val().matches(/^c[a-z0-9]{10}$/)" },
             "$other": { ".validate": false }
           },
           "faults": {
             "$id": {
               ".validate": "$id.matches(/^f[01][0-9]$/) && newData.hasChildren(['kind', 'attack', 'user', 'at', 'n'])",
-              "kind": { ".validate": "newData.val() == 'popup' || newData.val() == 'captcha'" },
+              "kind": { ".validate": "newData.val() == 'popup' || newData.val() == 'captcha' || newData.val() == 'bouton'" },
               "attack": { ".validate": "newData.isString() && newData.val().length <= 40" },
               "user": { ".validate": "newData.isString() && newData.val().length <= 40" },
               "at": { ".validate": "newData.isNumber() && newData.val() <= now" },
               "n": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() < 100 && newData.val() % 1 == 0" },
+              "from": { ".validate": "newData.isNumber() && newData.val() <= now + 120000" },
+              "until": { ".validate": "newData.isNumber() && newData.val() <= now + 120000" },
+              "ko": { ".validate": "newData.val() == true" },
               "$other": { ".validate": false }
             }
           },
@@ -1157,11 +1178,52 @@
             "attacks": {
               "$id": {
                 ".validate": "$id.matches(/^a[0-3]$/) && newData.hasChildren(['bug', 'seq', 'at']) && newData.parent().parent().child('until').exists()",
-                "bug": { ".validate": "newData.isString() && newData.val().matches(/^(fakead|popups|crash|projectile|ecranbleu|scan|captcha)$/)" },
+                "bug": { ".validate": "newData.isString() && newData.val().matches(/^(fakead|popups|crash|projectile|ecranbleu|scan|captcha|maj)$/)" },
                 "seq": { ".validate": "newData.isNumber()" },
                 "at": { ".validate": "newData.isNumber() && newData.val() <= now" },
                 "$other": { ".validate": false }
               }
+            },
+            "$other": { ".validate": false }
+          },
+          "effets": {
+            "patch": {
+              ".validate": "newData.hasChildren(['n', 'from', 'until'])",
+              "n": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 4 && newData.val() % 1 == 0" },
+              "from": { ".validate": "newData.isNumber() && newData.val() <= now + 120000" },
+              "until": { ".validate": "newData.isNumber() && newData.val() <= now + 120000" },
+              "$other": { ".validate": false }
+            },
+            "travers": {
+              ".validate": "newData.hasChildren(['from', 'until'])",
+              "from": { ".validate": "newData.isNumber() && newData.val() <= now + 120000" },
+              "until": { ".validate": "newData.isNumber() && newData.val() <= now + 120000" },
+              "$other": { ".validate": false }
+            },
+            "restes": {
+              ".validate": "newData.hasChildren(['n', 'user', 'until'])",
+              "n": { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 10 && newData.val() % 1 == 0" },
+              "user": { ".validate": "newData.isString() && newData.val().length <= 40" },
+              "until": { ".validate": "newData.isNumber() && newData.val() <= now + 120000" },
+              "$other": { ".validate": false }
+            },
+            "stop": { ".validate": "newData.isNumber() && newData.val() <= now" },
+            "$other": { ".validate": false }
+          },
+          "son": {
+            "on": { ".validate": "newData.isBoolean()" },
+            "volume": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100 && newData.val() % 1 == 0" },
+            "bugs": {
+              "fakead": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100 && newData.val() % 1 == 0" },
+              "popups": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100 && newData.val() % 1 == 0" },
+              "crash": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100 && newData.val() % 1 == 0" },
+              "projectile": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100 && newData.val() % 1 == 0" },
+              "ecranbleu": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100 && newData.val() % 1 == 0" },
+              "scan": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100 && newData.val() % 1 == 0" },
+              "captcha": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100 && newData.val() % 1 == 0" },
+              "intrusion": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100 && newData.val() % 1 == 0" },
+              "maj": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100 && newData.val() % 1 == 0" },
+              "$other": { ".validate": false }
             },
             "$other": { ".validate": false }
           },
@@ -1561,6 +1623,103 @@
               }
             }
           }
+        }
+      },
+      "atelier": {
+        "$actor": {
+          ".read": "auth != null && auth.token.email_verified == true && root.child('auth/invites').child(auth.token.email.toLowerCase().replace('.', ',')).child('actorId').val() == $actor",
+          ".write": "auth != null && auth.token.email_verified == true && root.child('auth/invites').child(auth.token.email.toLowerCase().replace('.', ',')).child('actorId').val() == $actor",
+          "settings": {
+            ".read": true,
+            "on": { ".validate": "newData.isBoolean()" },
+            "rewardId": { ".validate": "newData.isString() && newData.val().length <= 64" },
+            "$other": { ".validate": false }
+          },
+          "drafts": {
+            "$uid": {
+              ".read": "auth != null && auth.uid == $uid",
+              ".write": "auth != null && auth.uid == $uid && newData.exists() && root.child('relog/atelier').child($actor).child('settings/on').val() == true && !root.child('relog/instances').child($actor).child('banned').child($uid).exists() && root.child('relog/atelier').child($actor).child('status').child($uid).child('state').val() != 'pending'",
+              ".validate": "newData.hasChildren(['code', 'at', 'ad'])",
+              "code": { ".validate": "newData.isString() && newData.val().matches(/^[ACDEFHJKMNPRTUVWXY3479]{4}$/)" },
+              "at": { ".validate": "newData.isNumber() && newData.val() == now" },
+              "ad": {
+                ".validate": "newData.hasChildren(['look', 'title', 'text', 'cta'])",
+                "look": { ".validate": "newData.isString() && newData.val().matches(/^(gold|love|clean|coin|vpn|meme)$/)" },
+                "title": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40" },
+                "text": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 140" },
+                "cta": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 24" },
+                "bits": {
+                  ".validate": "newData.hasChildren()",
+                  "$i": { ".validate": "$i.matches(/^[0-5]$/) && newData.isString() && newData.val().length >= 1 && newData.val().length <= 28" }
+                },
+                "$other": { ".validate": false }
+              },
+              "$other": { ".validate": false }
+            }
+          },
+          "pending": {
+            "$id": {
+              ".validate": "$id.matches(/^[A-Za-z0-9-]{1,64}$/) && newData.hasChildren(['uid', 'cid', 'user', 'login', 'rewardId', 'at', 'ad'])",
+              "uid": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 128" },
+              "cid": { ".validate": "newData.isString() && newData.val().matches(/^c[a-z0-9]{10}$/)" },
+              "user": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40" },
+              "login": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40" },
+              "rewardId": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 64" },
+              "at": { ".validate": "newData.isNumber() && newData.val() <= now + 60000" },
+              "ad": {
+                ".validate": "newData.hasChildren(['look', 'title', 'text', 'cta'])",
+                "look": { ".validate": "newData.isString() && newData.val().matches(/^(gold|love|clean|coin|vpn|meme)$/)" },
+                "title": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40" },
+                "text": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 140" },
+                "cta": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 24" },
+                "bits": {
+                  ".validate": "newData.hasChildren()",
+                  "$i": { ".validate": "$i.matches(/^[0-5]$/) && newData.isString() && newData.val().length >= 1 && newData.val().length <= 28" }
+                },
+                "$other": { ".validate": false }
+              },
+              "decision": { ".validate": "(newData.val() == 'ok' || newData.val() == 'no') && (!data.exists() || data.val() == newData.val())" },
+              "$other": { ".validate": false }
+            }
+          },
+          "status": {
+            "$uid": {
+              ".read": "auth != null && auth.uid == $uid",
+              ".validate": "newData.hasChildren(['state', 'at'])",
+              "state": { ".validate": "newData.isString() && newData.val().matches(/^(pending|ok|fixed|no|refund)$/)" },
+              "at": { ".validate": "newData.isNumber() && newData.val() <= now + 60000" },
+              "why": { ".validate": "newData.isString() && newData.val().matches(/^(closed|full|banned|dup)$/)" },
+              "back": { ".validate": "newData.isBoolean()" },
+              "live": { ".validate": "newData.isBoolean()" },
+              "$other": { ".validate": false }
+            }
+          },
+          "pool": {
+            ".read": true,
+            "$cid": {
+              ".validate": "$cid.matches(/^c[a-z0-9]{10}$/) && newData.hasChildren(['ad', 'by', 'at', 'on'])",
+              "ad": {
+                ".validate": "newData.hasChildren(['look', 'title', 'text', 'cta'])",
+                "look": { ".validate": "newData.isString() && newData.val().matches(/^(gold|love|clean|coin|vpn|meme)$/)" },
+                "title": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40" },
+                "text": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 140" },
+                "cta": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 24" },
+                "bits": {
+                  ".validate": "newData.hasChildren()",
+                  "$i": { ".validate": "$i.matches(/^[0-5]$/) && newData.isString() && newData.val().length >= 1 && newData.val().length <= 28" }
+                },
+                "$other": { ".validate": false }
+              },
+              "by": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40" },
+              "at": { ".validate": "newData.isNumber() && newData.val() <= now + 60000" },
+              "on": { ".validate": "newData.isBoolean()" },
+              "$other": { ".validate": false }
+            }
+          },
+          "play": {
+            "$cid": { ".validate": "$cid.matches(/^c[a-z0-9]{10}$/) && newData.isNumber() && newData.val() <= now + 60000" }
+          },
+          "$other": { ".validate": false }
         }
       },
       "instances": {

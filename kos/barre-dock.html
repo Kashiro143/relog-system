@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>K-OS // BARRE</title>
     <link rel="stylesheet" href="/src/theme.css" />
+    <link rel="stylesheet" href="/src/atelier/atelier.css" />
     <style>
       .page { max-width: 1240px; }
       .layout { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 22px; align-items: start; }
@@ -24,7 +25,15 @@
       .pill.ok { color: var(--status-online); border-color: var(--status-online); }
       .pill.bad { color: var(--status-offline, #ff6b6b); border-color: currentColor; }
       .tests { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; }
-      .bug { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; align-items: center; padding: 8px 0; border-bottom: 1px solid rgba(140, 165, 255, 0.12); }
+      .bug { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 8px; align-items: center; padding: 8px 0; border-bottom: 1px solid rgba(140, 165, 255, 0.12); }
+      .bug select { width: 150px; min-width: 0; }
+      @media (max-width: 640px) { .bug { grid-template-columns: 1fr 1fr; } .bug > div { grid-column: 1 / -1; } .bug > span:empty { display: none; } .bug select { width: 100%; } }
+      .vol { display: grid; grid-template-columns: minmax(0, 1fr) minmax(80px, 160px) 52px auto; gap: 10px; align-items: center; padding: 6px 0; font-size: 13.5px; }
+      @media (max-width: 640px) { .vol { grid-template-columns: minmax(0, 1fr) 52px auto; } .vol label { grid-column: 1 / -1; } }
+      .vol output { font: 12px var(--font-mono); text-align: right; font-variant-numeric: tabular-nums; }
+      .vol input { width: 100%; min-width: 0; }
+      .check { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; }
+      .check input { width: 20px; height: 20px; }
       .bug:last-child { border-bottom: 0; }
       .bug b { display: block; font-size: 13.5px; }
       .bug small { color: var(--text-dim); font-size: 12px; }
@@ -81,9 +90,21 @@
               <a class="btn btn-sm" id="open-defense" href="defense.html" target="_blank" rel="noopener">Ouvrir K-OS Défense ↗</a>
               <button class="btn btn-sm" id="stop-all">Tout arrêter</button>
             </div>
-            <p class="hint">Avec K-OS Défense ouverte (la page ou le programme Windows), les pop-ups et le captcha attendent que tu les répares. Sans elle, ils se referment seuls.</p>
+            <p class="hint">Avec K-OS Défense ouverte (la page ou le programme Windows), tu as 15 s pour fermer les pop-ups ou réussir le captcha, et un gros bouton pour réparer les autres bugs. Sans elle, tout se répare seul. Deux bugs plein écran (écran bleu, mise à jour) sont séparés de 2 minutes : le second attend son tour.</p>
             <div id="bugs"></div>
             <p class="feedback" id="bug-fb"></p>
+          </section>
+
+          <section class="panel" id="atelier"></section>
+
+          <section class="panel">
+            <h4>Son des bugs</h4>
+            <p class="hint">Il sort de la source OBS qui est à l'écran. Pour l'entendre toi aussi, règle-le dans le mixeur audio d'OBS.</p>
+            <label class="check"><input type="checkbox" id="son-on" checked /> Son activé</label>
+            <div class="vol"><label for="vol"><b>Volume général</b></label><input type="range" id="vol" min="0" max="100" step="5" /><output for="vol"></output><span></span></div>
+            <div id="son-bugs"></div>
+            <p class="feedback" id="son-fb" role="status"></p>
+            <p class="hint"><a href="credits.html" target="_blank" rel="noopener">Origine des sons ↗</a></p>
           </section>
 
           <section class="panel">
@@ -112,6 +133,7 @@
             <div class="share"><input id="url" readonly /><button class="btn btn-sm" id="copy">Copier</button></div>
             <p class="hint"><label for="url-jeu">Jeu en plein écran, sans la barre, seulement les notifications et les bugs :</label></p>
             <div class="share"><input id="url-jeu" readonly /><button class="btn btn-sm" id="copy-jeu">Copier</button></div>
+            <p class="hint" id="url-prive" hidden>Ces adresses contiennent la clé de tes images : ne les montre pas en stream.</p>
             <p class="hint"><a href="#" id="open-notifs">Ouvrir ma fenêtre de notifications ↗</a></p>
           </section>
           <section class="panel">

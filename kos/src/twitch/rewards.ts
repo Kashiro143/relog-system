@@ -2,6 +2,7 @@
 // Twitch ne laisse modifier / supprimer que les récompenses créées par l'application K-OS.
 
 import { current, helix } from "./auth";
+import { toRedemption, type Redemption } from "./eventsubModel";
 import { explainError, type ApiReward, type RewardForm } from "./rewardsModel";
 
 export type { ApiReward, RewardForm } from "./rewardsModel";
@@ -64,6 +65,26 @@ export async function resolveRedemption(rewardId: string, redemptionId: string, 
     if (m.startsWith("Cette récompense n'a pas été créée par K-OS")) throw new Error("Récompense pas créée par K-OS : rembourse à la main sur Twitch (ou recrée-la dans Récompenses).");
     if (m.startsWith("Récompense introuvable")) throw new Error("Demande déjà traitée sur Twitch (ou récompense supprimée).");
     throw e;
+  }
+}
+
+/** Met une récompense en pause (personne ne peut l'acheter), ou la rouvre. */
+export async function pauseReward(id: string, paused: boolean): Promise<void> {
+  await updateReward(id, { is_paused: paused });
+}
+
+const PAGE = 50;
+
+/** Demandes encore en attente, de la plus ancienne à la plus récente. */
+export async function listWaiting(rewardId: string): Promise<Redemption[]> {
+  const out: Redemption[] = [];
+  const q = `broadcaster_id=${broadcaster()}&reward_id=${encodeURIComponent(rewardId)}&status=UNFULFILLED&sort=OLDEST&first=${PAGE}`;
+  for (let after = ""; ; ) {
+    const r = (await (await call(`${BASE}/redemptions?${q}${after && `&after=${encodeURIComponent(after)}`}`)).json()) as { data?: Record<string, unknown>[]; pagination?: { cursor?: string } };
+    const rows = r.data ?? [];
+    out.push(...rows.map(toRedemption).filter((x) => x !== null));
+    after = r.pagination?.cursor ?? "";
+    if (rows.length < PAGE || !after) return out;
   }
 }
 

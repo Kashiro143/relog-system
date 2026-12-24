@@ -1,5 +1,9 @@
 import "./fault.css";
-import { popupLineOf, questionOf, type Fault } from "./faults";
+import { CANCEL_LINES } from "./bugContent";
+import { BUTTONS, CANCEL_BUTTON, POPUP_EVERY_MS, spanOf, captchaOf, popupLineOf, type Fault } from "./faults";
+import { BUGS } from "./model";
+import { THEME_VARS, TILE_LABEL, TILE_STYLE, icon, tile } from "./fx/theme";
+import { texte } from "./identite";
 
 // Le dessin d'une panne : fenêtre d'erreur à fermer ou captcha à résoudre.
 // Partagé par la page K-OS Défense et par les vraies fenêtres de la coque.
@@ -8,6 +12,8 @@ export interface FaultView {
   el: HTMLElement;
   /** L'élément est gardé d'un état à l'autre : un clic ou le focus ne se perd pas. */
   update(f: Fault, left: number, busy: boolean, error: string): void;
+  /** Touche du clavier (page seulement). true si elle a servi. */
+  key(k: string): boolean;
 }
 
 function el(cls: string, text = "", tag = "div"): HTMLElement {
@@ -17,55 +23,124 @@ function el(cls: string, text = "", tag = "div"): HTMLElement {
   return e;
 }
 
-export function createFaultView(f: Fault, on: { close(): void; answer(choice: number): void }): FaultView {
+/** Couleurs et polices communes, posées une fois. */
+export function injectTheme() {
+  if (document.getElementById("k-theme")) return;
+  const s = document.createElement("style");
+  s.id = "k-theme";
+  s.textContent = `:root { ${THEME_VARS} }\n${TILE_STYLE}`;
+  document.head.append(s);
+}
+
+const PICKS = 3;
+
+export function createFaultView(f: Fault, on: { close(): void; answer(picks: number[]): void }): FaultView {
+  injectTheme();
   const captcha = f.kind === "captcha";
+  const button = f.kind === "bouton" ? (BUTTONS[f.n] ?? BUTTONS[0]) : null;
   const box = el(`win ${f.kind}`, "", "section");
   const time = el("", "", "time");
   const head = el("", "", "header");
-  head.append(el("", captcha ? "Prouve que tu n'es pas un virus" : "Erreur système", "span"), time);
-  const txt = el("txt", captcha ? "" : popupLineOf(f.n), "p");
+  const title = el("tb");
+  title.innerHTML = icon(captcha || button ? "power" : "fleches");
+  title.append(el("", captcha ? "Captcha K-OS" : button ? (BUGS.find((b) => b.id === button.bug)?.title ?? "") : "Erreur", "span"));
+  head.append(title, el("hz"), time);
+  const txt = el("txt", captcha || button ? "" : texte(popupLineOf(f.n), f.user), "p");
   const fail = el("fail", "", "p");
   fail.setAttribute("role", "alert");
-  const buttons: HTMLElement[] = [];
   const body = el("bd");
   body.append(el("who", `Attaque de ${f.user}`, "p"), txt, fail);
-  if (captcha) {
-    const choices = el("choices");
-    for (let i = 0; i < 3; i++) {
-      const b = el("btn", "", "button");
-      b.addEventListener("click", () => on.answer(i));
-      buttons.push(b);
-    }
-    choices.append(...buttons);
-    body.append(choices);
+  const bar = el("life");
+  bar.append(el("", "", "i"));
+  const fill = bar.firstElementChild as HTMLElement;
+
+  let picks: number[] = [];
+  let cells: HTMLButtonElement[] = [];
+  const area = el("");
+  const ok = el("ok", "", "button") as HTMLButtonElement;
+  const question = () => captchaOf(n).kind === "question";
+  const show = () => {
+    cells.forEach((c, i) => c.setAttribute("aria-pressed", String(picks.includes(i))));
+    ok.textContent = picks.length === PICKS ? "Valider" : `${picks.length} / ${PICKS}`;
+    ok.disabled = picks.length !== PICKS;
+  };
+  const pick = (i: number) => {
+    if (question()) return on.answer([i]);
+    // Une 4e case remplace la plus ancienne : pas besoin de décocher d'abord.
+    picks = picks.includes(i) ? picks.filter((p) => p !== i) : [...picks, i].slice(-PICKS);
+    show();
+  };
+  const ask = () => {
+    const c = captchaOf(n);
+    picks = [];
+    txt.textContent = c.kind === "question" ? texte(c.q.q) : "Prouve que tu n'es pas un robot : clique les 3 vrais power";
+    area.className = c.kind === "question" ? "choices" : "grid";
+    cells = (c.kind === "question" ? c.q.choices : c.tiles).map((x, i) => {
+      const b = el("", "", "button") as HTMLButtonElement;
+      if (c.kind === "question") b.append(el("", String(i + 1), "kbd"), texte(x));
+      else {
+        b.innerHTML = tile(c.tiles[i]);
+        b.setAttribute("aria-label", `Case ${i + 1}, ${TILE_LABEL[c.tiles[i]]}`);
+      }
+      b.addEventListener("click", () => pick(i));
+      return b;
+    });
+    area.replaceChildren(...cells);
+    ok.hidden = c.kind === "question";
+    if (c.kind !== "question") show();
+  };
+  let n = f.n;
+  const big = el("big", button?.label ?? "", "button");
+  let refused = 0;
+  if (button) {
+    // « Annuler » ne répare rien : il répond.
+    big.addEventListener("click", () => (f.n === CANCEL_BUTTON ? (big.textContent = CANCEL_LINES[refused++ % CANCEL_LINES.length]) : on.close()));
+    txt.remove();
+    body.append(big, bar);
+  } else if (captcha) {
+    ok.addEventListener("click", () => on.answer(picks));
+    const foot = el("foot");
+    foot.append(bar, ok);
+    body.append(area, foot);
+    ask();
   } else {
-    const x = el("", "✕", "button");
+    const x = el("x", "✕", "button");
     x.setAttribute("aria-label", "Fermer la fenêtre");
     x.addEventListener("click", () => on.close());
     head.append(x);
+    // Pendant une intrusion, elle ne se multiplie pas : rien à montrer.
+    bar.hidden = !f.until;
+    body.append(bar);
   }
   box.append(head, body);
 
-  const ask = (n: number) => {
-    const q = questionOf(n);
-    txt.textContent = q.q;
-    buttons.forEach((b, i) => b.replaceChildren(el("", String(i + 1), "kbd"), q.choices[i]));
-  };
-  if (captcha) ask(f.n);
-
-  let n = f.n;
   let wrong = "";
   return {
     el: box,
     update(next, left, busy, error) {
       if (captcha && next.n !== n) {
-        ask((n = next.n));
-        wrong = "ÉCHEC. Nouvelle question.";
+        n = next.n;
+        ask();
+        wrong = "ÉCHEC. Nouveau captcha.";
       }
       const msg = error || wrong;
       if (fail.textContent !== msg) fail.textContent = msg;
       time.textContent = `${left} s`;
       box.classList.toggle("busy", busy);
+      // Captcha : temps restant. Pop-up : temps avant qu'elle en ouvre une autre.
+      const every = POPUP_EVERY_MS / 1000;
+      const total = spanOf(next) / 1000;
+      const part = captcha || button ? left / total : next.until ? (left % every || every) / every : 0;
+      fill.style.transform = `scaleX(${part})`;
+    },
+    key(k) {
+      if (button && k === "Enter") return big.click(), true;
+      if (!captcha) return false;
+      const i = Number(k) - 1;
+      if (cells[i]) pick(i);
+      else if (k === "Enter" && !ok.hidden && !ok.disabled) on.answer(picks);
+      else return false;
+      return true;
     },
   };
 }

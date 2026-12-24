@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- resizes-content : le bouton reste visible au-dessus du clavier du téléphone. -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
+    <meta name="theme-color" content="#030a6e" />
+    <title>K-OS // L'Atelier</title>
+    <link rel="stylesheet" href="/src/theme.css" />
+    <link rel="stylesheet" href="/src/atelier/atelier.css" />
+  </head>
+  <body class="at-body">
+    <main class="at" id="app">
+      <header id="top" hidden><h1 id="intro"></h1><p id="how"></p></header>
+      <p class="at-boot" id="boot" role="status">Connexion au K-OS…</p>
+      <div class="at-flow" id="flow" hidden>
+        <div class="at-view" id="pub">
+          <div class="at-screen"><div id="view"></div><div id="film" aria-hidden="true" hidden></div></div>
+          <div class="at-tools">
+            <button type="button" id="play">Voir l'animation</button>
+            <button type="button" id="idea">Donne-moi une idée</button>
+            <button type="button" id="undo" hidden>Reprendre mon texte</button>
+          </div>
+        </div>
+        <section class="at-step" id="step" role="status" hidden></section>
+        <form id="edit" hidden novalidate>
+          <div id="fields"></div>
+          <div class="at-send">
+            <div class="at-charge" id="charge" aria-hidden="true"><i></i><i></i><i></i></div>
+            <button class="primary" id="send"><span id="send-icon"></span><span id="send-text">Recevoir mon code</span><i class="at-hz" aria-hidden="true"></i></button>
+            <p class="feedback" id="fb" role="alert"></p>
+          </div>
+        </form>
+      </div>
+    </main>
+    <script type="module" src="/src/pages/atelier.ts"></script>
+  </body>
+</html>

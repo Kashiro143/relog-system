@@ -3,7 +3,7 @@ import type { Fault } from "./faults.ts";
 // K-OS Défense dans la coque Tauri : quelles fenêtres ouvrir ou fermer, et où.
 // Logique pure, sans Tauri ni DOM (testée par shellWindows.test.ts).
 
-export const SIZE = { popup: { w: 380, h: 168 }, captcha: { w: 640, h: 320 } };
+export const SIZE = { popup: { w: 380, h: 168 }, captcha: { w: 440, h: 520 }, bouton: { w: 380, h: 200 } };
 
 /** Rectangle en pixels logiques. */
 export interface Area {

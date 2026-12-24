@@ -3,6 +3,8 @@ import { requireMember, blockPage } from "../auth";
 import { appUrl } from "../appUrl";
 import { ObsClient } from "../obs/obsClient";
 import { deskUrl } from "../desk/obsDesk";
+import { barreUrl } from "../barre/visages";
+import { loadMyVisages } from "../barre/visagesData";
 import { watchActors } from "../registry";
 import { obsItems, type ObsItem, type ObsItemId, type ToolId } from "../tools";
 import { watchMyTools } from "../toolsLive";
@@ -32,7 +34,7 @@ const ITEM_INFO: Record<ObsItemId, { icon: string; label: string; url: string }>
   module: { icon: "🎮", label: "Module", url: `${appUrl("module.html")}?u=${u}` },
   bureau: { icon: "🖥", label: "Bureau", url: deskUrl(me) },
   startingsoon: { icon: "⏳", label: "Starting soon", url: appUrl("starting-soon/display.html") },
-  barre: { icon: "▭", label: "Barre K-OS", url: `${appUrl("barre.html")}?u=${u}` },
+  barre: { icon: "▭", label: "Barre K-OS", url: barreUrl(appUrl("barre.html"), me, null) },
 };
 const COCKPIT_URL = appUrl("cockpit.html");
 
@@ -43,6 +45,7 @@ function linkRow(name: string, url: string) {
   row.querySelector("b")!.textContent = name;
   const input = row.querySelector("input")!;
   input.value = url;
+  if (url.includes("#k=")) input.type = "password"; // clé des images privées
   input.setAttribute("aria-label", `Adresse : ${name}`);
   input.addEventListener("focus", () => input.select());
   const btn = row.querySelector("button")!;
@@ -94,6 +97,10 @@ function renderSummary() {
   manual.replaceChildren(...items.filter((i) => i.wanted).map((i) => linkRow(ITEM_INFO[i.id].label, ITEM_INFO[i.id].url)), linkRow("K-OS Cockpit", COCKPIT_URL));
   if (state) renderScenes();
 }
+loadMyVisages(me).then((key) => {
+  ITEM_INFO.barre.url = barreUrl(appUrl("barre.html"), me, key);
+  renderSummary();
+}, () => {});
 watchMyTools(member, (t) => {
   toolsActive = t.active;
   renderSummary();

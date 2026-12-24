@@ -12,20 +12,25 @@
       .pill.ok { color: var(--status-online); border-color: var(--status-online); }
       .pill.bad { color: var(--status-offline, #ff6b6b); border-color: currentColor; }
       #stop { margin-left: auto; }
-      .intrusion { --fc: var(--status-online); display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px 20px; align-items: center; margin-bottom: 16px; padding: 14px 16px; border: 2px solid #ff4757; background: var(--panel-bg); }
-      .intrusion b { font-size: 20px; overflow-wrap: anywhere; }
-      .intrusion time { font: 700 24px var(--font-mono); font-variant-numeric: tabular-nums; }
-      .intrusion .gauge { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; color: var(--fc); font-weight: 700; font-variant-numeric: tabular-nums; }
-      .intrusion .gauge div { flex: 1; height: 14px; border: 1px solid var(--fc); background: #000; }
-      .intrusion .gauge i { display: block; height: 100%; background: var(--fc); transform-origin: 0 50%; }
-      .intrusion.mid { --fc: #ffb81c; }
-      .intrusion.low { --fc: #ff6b78; }
-      .intrusion.won { border-color: var(--status-online); }
-      .calm { display: grid; place-items: center; gap: 6px; min-height: 260px; padding: 24px; text-align: center; border: 1px dashed var(--border-strong); color: var(--text-dim); }
-      .calm b { color: var(--status-online); font-size: 26px; }
-      .calm p { margin: 0; max-width: 52ch; line-height: 1.5; }
-      .wins { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 14px; align-items: start; }
-      .win.captcha { grid-column: 1 / -1; order: -1; }
+      /* Couleurs et polices : src/barre/fx/theme.ts. */
+      .intrusion { --c: var(--cy); position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 6px 16px; align-items: center; margin-bottom: 16px; padding: 14px 30px 18px 16px; background: #000; color: #fff; border-bottom: 5px solid var(--c); clip-path: polygon(0 0, 100% 0, 100% 62%, calc(100% - 26px) 100%, 0 100%); }
+      .intrusion svg { width: 44px; height: 44px; color: var(--c); }
+      .intrusion b { font: 400 20px/1.25 var(--dis); text-transform: uppercase; overflow-wrap: anywhere; }
+      .intrusion time { color: var(--c); font: 400 28px var(--dis); font-variant-numeric: tabular-nums; }
+      .intrusion .gauge { grid-column: 1 / -1; display: flex; align-items: center; gap: 14px; font: 700 15px var(--ui); font-variant-numeric: tabular-nums; }
+      .intrusion .gauge div { display: flex; gap: 8px; padding: 0 8px; }
+      .intrusion .gauge i { width: 34px; height: 22px; background: var(--c); transform: skewX(-32deg); }
+      .intrusion .gauge i.off { background: #ffffff2e; }
+      .intrusion.low { --c: var(--rd); }
+      .calm { --c: var(--cy); display: grid; align-content: center; gap: 8px; min-height: 200px; padding: 24px 28px; background: var(--pan); color: #fff; border-left: 8px solid var(--c); border-right: 2px solid var(--c); border-bottom: 2px solid var(--c); }
+      .calm.bad { --c: var(--rd); }
+      .calm b { color: var(--c); font: 400 26px/1.2 var(--dis); text-transform: uppercase; overflow-wrap: anywhere; }
+      .calm p { margin: 0; max-width: 60ch; color: #dfe4ff; font: 500 17px/1.5 var(--ui); overflow-wrap: anywhere; }
+      .calm.mini { min-height: 0; margin-bottom: 14px; padding: 12px 18px; }
+      .calm.mini b { font-size: 18px; }
+      .wins { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 14px; align-items: start; }
+      .win.popup { min-height: 160px; }
+      .win.captcha { order: -1; grid-column: 1 / -1; width: 100%; max-width: 560px; }
       /* Dans la coque Tauri : une petite fenêtre d'état, les pannes ont les leurs. */
       body.native { padding: 0; }
       body.native::before, body.native::after { display: none; }
@@ -34,9 +39,12 @@
       body.native .top { margin-bottom: 12px; }
       body.native .feedback:empty { display: none; }
       body.native .intrusion { margin-bottom: 0; }
-      body.native .intrusion b { font-size: 16px; }
-      body.native .calm { min-height: 130px; padding: 12px; }
-      body.native .calm b { font-size: 20px; }
+      body.native .intrusion b { font-size: 15px; }
+      body.native .calm { min-height: 130px; padding: 12px 16px; }
+      body.native .calm b { font-size: 18px; }
+      body.native .calm p { font-size: 15px; }
+      body.native #i-icon { display: none; }
+      body.native .intrusion { grid-template-columns: minmax(0, 1fr) auto; }
       [hidden] { display: none !important; }
     </style>
   </head>
@@ -53,11 +61,12 @@
       </div>
       <p class="feedback" id="fb" role="status"></p>
       <section class="intrusion" id="intrusion" hidden>
+        <span id="i-icon"></span>
         <b id="i-who"></b>
         <time id="i-time"></time>
-        <div class="gauge" id="i-gauge">FLUX <div><i id="i-fill"></i></div> <span id="i-flux"></span></div>
+        <div class="gauge" id="i-gauge">FLUX <div id="i-fill"><i></i><i></i><i></i><i></i><i></i></div> <span id="i-flux"></span></div>
       </section>
-      <div class="calm" id="calm"><div><b>Système stable</b><p>Rien à réparer. Une panne non réparée disparaît seule au bout d'une minute.</p></div></div>
+      <div class="calm" id="calm" role="status"><b id="c-title">Système stable</b><p id="c-text"></p></div>
       <div class="wins" id="wins"></div>
     </main>
     <script type="module" src="/src/pages/defense.ts"></script>

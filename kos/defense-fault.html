@@ -5,19 +5,11 @@
     <title>K-OS // PANNE</title>
     <style>
       /* Sans theme.css : son fond animé coûterait du processeur dans chaque fenêtre, en plein live. */
-      :root {
-        color-scheme: dark;
-        --panel-bg: #050c4a;
-        --accent-neon: #00d4ff;
-        --text-dim: #c4cdf3;
-        --font-mono: "JetBrains Mono", "Consolas", monospace;
-      }
+      /* Couleurs et polices : src/barre/fx/theme.ts. */
+      :root { color-scheme: dark; }
       * { box-sizing: border-box; }
-      html, body { height: 100%; margin: 0; overflow: hidden; background: var(--panel-bg); color: #eef2ff; font-family: "Inter", "Segoe UI", system-ui, sans-serif; user-select: none; cursor: default; }
+      html, body { height: 100%; margin: 0; overflow: hidden; background: #030728; user-select: none; cursor: default; }
       .win { height: 100%; }
-      .btn { border: 1px solid rgba(140, 165, 255, 0.4); background: rgba(0, 0, 0, 0.35); color: #fff; font: 600 14px/1.3 inherit; font-family: inherit; cursor: pointer; }
-      .btn:hover { background: var(--accent-neon); color: #00102a; }
-      .btn:hover kbd { color: inherit; }
     </style>
   </head>
   <body>

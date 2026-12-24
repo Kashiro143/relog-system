@@ -1,54 +1,58 @@
 import "../theme.css";
 import { requireMember, blockPage } from "../auth";
 import { appUrl } from "../appUrl";
+import type { Backend } from "../recompenses/backend";
+import { rewardForm } from "../recompenses/form";
+import { filterOf, groupRewards, matches, priceChanges, readCost, saleOf, type Filter, type Links, type Row } from "../recompenses/model";
 import { current, missingTwitchScopes, onTwitchChange } from "../twitch/auth";
-import { createReward, deleteReward, listRewards, pendingCopies, setPendingCopy, updateReward, type ApiReward } from "../twitch/rewards";
-import { EMPTY_FORM, fromApi, splitRewards, toBody, validate, type RewardForm } from "../twitch/rewardsModel";
+import { pendingCopies, setPendingCopy } from "../twitch/rewards";
+import { fromApi, toBody, type ApiReward } from "../twitch/rewardsModel";
 
-// Récompenses : liste, création, modification des récompenses de points de chaîne
-// de la chaîne connectée dans Mon compte. Rien n'est stocké dans Firebase.
+// Récompenses : tous les points de chaîne au même endroit. Les prix se changent
+// dans la liste et partent ensemble ; le reste s'ouvre sous la ligne.
+// ?demo=1 en développement : une fausse chaîne, sans compte ni Twitch.
 
-const member = await requireMember();
-if (!member.actorId) {
-  blockPage("Compte non relié", "Ton compte n'est lié à aucun membre Re:log.");
-  throw new Error("no actor");
+const demo = import.meta.env.DEV && new URLSearchParams(location.search).get("demo") === "1";
+
+async function open(): Promise<Backend> {
+  if (import.meta.env.DEV && demo) return (await import("../recompenses/demo")).demoBackend();
+  const member = await requireMember();
+  if (!member.actorId) {
+    blockPage("Compte non relié", "Ton compte n'est lié à aucun membre Re:log.");
+    throw new Error("no actor");
+  }
+  return (await import("../recompenses/backend")).liveBackend(member.actorId);
 }
+const api = await open();
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
-const inp = (id: string) => $<HTMLInputElement>(id);
-
-let all: ApiReward[] = [];
+let all: ApiReward[] | null = null;
 let manageable = new Set<string>();
-let editing: { id: string; paused: boolean } | null = null;
-let busy = false;
+let links: Links | null = null;
+/** Prix écrits et pas encore enregistrés. */
+const drafts = new Map<string, string>();
+/** Prix choisis pour des récompenses pas encore créées. */
+const wishes = new Map<string, string>();
+/** Réglages ouverts : gardés tels quels quand la liste se redessine. */
+let editor: { key: string; el: HTMLElement } | null = null;
+/** Une action après l'autre : on peut enchaîner sans attendre Twitch. */
+let queue: Promise<unknown> = Promise.resolve();
+let working = 0;
+let filter: Filter = "tout";
+/** Lignes montrées, choisies quand on cherche ou filtre : une ligne qu'on vient de changer ne disparaît pas. */
+let shown: Set<string> | null = null;
+/** Dernier message, affiché sous la ligne qu'il concerne ; sans ligne, sous les prix. */
+let note: { key: string; kind: "ok" | "err"; text: string } | null = null;
 
-function say(id: string, kind: "ok" | "err" | "", text: string) {
-  const el = $(id);
-  el.className = `feedback ${kind}`.trim();
-  el.textContent = text;
-  if (kind === "ok")
-    setTimeout(() => {
-      if (el.textContent === text) el.textContent = "";
-    }, 4000);
+function say(kind: "ok" | "err", text: string, key = "") {
+  note = { key, kind, text };
+  render();
 }
-
-/** Lance une action Twitch, une seule à la fois, puis recharge la liste. */
-async function act(fbId: string, p: () => Promise<unknown>, ok: string): Promise<boolean> {
-  if (busy) return false;
-  busy = true;
-  document.body.style.cursor = "progress";
-  try {
-    await p();
-    say(fbId, "ok", ok);
-    return true;
-  } catch (e) {
-    say(fbId, "err", (e as Error).message);
-    return false;
-  } finally {
-    busy = false;
-    document.body.style.cursor = "";
-    void load();
-  }
+function noteEl(key: string) {
+  if (note?.key !== key) return [];
+  const el = node("div", `feedback full ${note.kind}`, note.text);
+  el.setAttribute("role", "status");
+  return [el];
 }
 
 function node<K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", text = ""): HTMLElementTagNameMap[K] {
@@ -63,245 +67,410 @@ function button(text: string, cls: string, fn: () => void) {
   b.addEventListener("click", fn);
   return b;
 }
-function armed(text: string, ask: string, fn: () => void) {
-  const b = button(text, "btn-sm danger", () => {
-    if (b.dataset.armed) return fn();
-    b.dataset.armed = "1";
-    b.textContent = ask;
-    setTimeout(() => {
-      delete b.dataset.armed;
-      b.textContent = text;
-    }, 4000);
-  });
-  return b;
-}
 
+/** À la suite des autres ; la liste est relue ensuite, même après une erreur. */
+function act(p: () => Promise<unknown>, ok: string, key = ""): Promise<void> {
+  working++;
+  const mine = queue.then(async () => {
+    try {
+      await p();
+      note = { key, kind: "ok", text: ok };
+    } finally {
+      working--;
+      await load();
+    }
+  });
+  queue = mine.catch(() => {});
+  return mine;
+}
+const tryAct = (p: () => Promise<unknown>, ok: string, key = "") => act(p, ok, key).catch((e) => say("err", (e as Error).message, key));
+
+// ---------- Lignes ----------
+
+const points = (n: number) => `${n.toLocaleString("fr-FR")} points`;
 const dur = (s: number) => (s % 60 === 0 ? `${s / 60} min` : `${s} s`);
 function metaOf(r: ApiReward): string {
   const parts: string[] = [];
-  if (r.is_user_input_required) parts.push("texte demandé");
-  if (r.global_cooldown_setting.is_enabled) parts.push(`délai ${dur(r.global_cooldown_setting.global_cooldown_seconds)}`);
+  if (r.is_user_input_required) parts.push("le viewer écrit un texte");
+  if (r.global_cooldown_setting.is_enabled) parts.push(`délai de ${dur(r.global_cooldown_setting.global_cooldown_seconds)}`);
   if (r.max_per_stream_setting.is_enabled) parts.push(`${r.max_per_stream_setting.max_per_stream} par live`);
   if (r.max_per_user_per_stream_setting.is_enabled) parts.push(`${r.max_per_user_per_stream_setting.max_per_user_per_stream} par viewer`);
-  if (r.should_redemptions_skip_request_queue) parts.push("validée tout de suite");
-  if (r.is_paused) parts.push("⏸ en pause");
-  if (!r.is_enabled) parts.push("désactivée");
-  return parts.join(" · ") || "aucun réglage particulier";
+  return parts.join(", ");
 }
 
-function card(r: { title: string; cost: number; color: string }, off = false) {
-  const c = node("div", `card${off ? " off" : ""}`);
-  c.style.setProperty("--c", r.color);
-  const top = node("div", "top");
-  top.append(node("span", "t", r.title), node("span", "cost", `${r.cost.toLocaleString("fr-FR")} pts`));
-  c.append(top);
-  return c;
+function priceField(row: Row, changedNow: (on: boolean) => void) {
+  const map = row.reward ? drafts : wishes;
+  const key = row.reward?.id ?? row.key;
+  const wrap = node("label", "price");
+  const input = node("input");
+  input.inputMode = "numeric";
+  input.autocomplete = "off";
+  input.dataset.f = `prix ${row.key}`;
+  input.value = map.get(key) ?? row.cost.toLocaleString("fr-FR");
+  input.setAttribute("aria-label", `Prix de ${row.title}, en points`);
+  const mark = () => {
+    const cost = readCost(input.value);
+    wrap.classList.toggle("bad", cost === null);
+    const changed = !!row.reward && cost !== null && cost !== row.cost;
+    wrap.classList.toggle("changed", changed);
+    changedNow(changed);
+  };
+  input.addEventListener("input", () => {
+    if (readCost(input.value) === row.cost) map.delete(key);
+    else map.set(key, input.value);
+    mark();
+    renderSave();
+  });
+  // On entre dans le champ : tout est sélectionné, il suffit de taper.
+  let fresh = false;
+  input.addEventListener("focus", () => {
+    if (restoring) return;
+    input.value = input.value.replace(/\s/g, "");
+    input.select();
+    fresh = true;
+  });
+  input.addEventListener("click", () => (fresh && input.select(), (fresh = false)));
+  input.addEventListener("blur", () => {
+    const cost = readCost(input.value);
+    if (cost !== null) input.value = cost.toLocaleString("fr-FR");
+  });
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      if (readCost(input.value) === null) return;
+      if (row.reward) void savePrices(row.reward.id);
+      nextPrice(input, 1);
+    } else if (e.key === "ArrowDown") nextPrice(input, 1);
+    else if (e.key === "ArrowUp") nextPrice(input, -1);
+    else if (e.key === "Escape" && map.has(key)) {
+      map.delete(key);
+      input.value = String(row.cost);
+      input.select();
+      mark();
+      renderSave();
+    } else return;
+    e.preventDefault();
+  });
+  mark();
+  wrap.append(input, "points");
+  return wrap;
 }
 
-// ---------- Affichage ----------
+function nextPrice(from: HTMLInputElement, step: number) {
+  const list = [...document.querySelectorAll<HTMLInputElement>(".price input")];
+  const to = list[list.findIndex((i) => i.dataset.f === from.dataset.f) + step];
+  if (!to) return;
+  to.focus({ preventScroll: true });
+  to.closest(".row")!.scrollIntoView({ block: "nearest", behavior: calm() ? "auto" : "smooth" });
+}
+const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-function renderMine(list: ApiReward[]) {
-  const box = $("mine");
-  box.replaceChildren();
-  for (const r of list) {
-    const c = card({ title: r.title, cost: r.cost, color: r.background_color }, !r.is_enabled);
-    c.append(node("div", "meta", metaOf(r)));
-    const row = node("div", "btn-row");
-    const on = button(r.is_enabled ? "● Activée" : "○ Désactivée", `btn-sm${r.is_enabled ? " on" : ""}`, () =>
-      act("fb", () => updateReward(r.id, { is_enabled: !r.is_enabled }), r.is_enabled ? `« ${r.title} » désactivée.` : `« ${r.title} » activée ✓`),
+const SALE = { vente: "En vente", pause: "En pause", masquee: "Masquée" };
+
+function rowEl(row: Row) {
+  const el = node("div", "row");
+  const title = node("div", "t", row.title);
+  const r = row.reward;
+  const isOpen = editor?.key === row.key;
+  // Prix changé : le bouton de la ligne l'enregistre, sans aller le chercher ailleurs.
+  let changed = false;
+  const edit = button("", "btn-sm edit", () => (changed ? void savePrices(r!.id) : isOpen ? closeEditor() : openEditor(row)));
+  edit.dataset.f = `bouton ${row.key}`;
+  const price = priceField(row, (on) => {
+    changed = on;
+    edit.textContent = on ? "Enregistrer" : isOpen ? "Fermer" : "Régler";
+    edit.classList.toggle("on", on);
+  });
+  el.append(title, price);
+  if (!r) {
+    title.append(node("span", "meta", "Pas encore créée"));
+    el.append(
+      button("Créer", "btn-sm wide", () => {
+        const cost = readCost(wishes.get(row.key) ?? String(row.cost));
+        if (cost === null) return say("err", `Le prix de « ${row.title} » est un nombre entier, 1 au minimum.`, row.key);
+        void tryAct(async () => {
+          await (row.bug ? api.createBug(row.bug, cost) : api.createPub(cost));
+          wishes.delete(row.key);
+        }, row.bug ? `« ${row.title} » créée et en vente (${points(cost)}).` : `« ${row.title} » créée (${points(cost)}). Elle reste en pause tant que l'Atelier est fermé.`, row.key);
+      }),
+      ...noteEl(row.key),
     );
-    on.setAttribute("aria-pressed", String(r.is_enabled));
-    const pause = button(r.is_paused ? "▶ Relancer" : "⏸ Pause", "btn-sm", () =>
-      act("fb", () => updateReward(r.id, { is_paused: !r.is_paused }), r.is_paused ? `« ${r.title} » relancée ✓` : `« ${r.title} » en pause.`),
-    );
-    row.append(
-      on,
-      pause,
-      button("Modifier", "btn-sm", () => startEdit(r)),
-      armed("Supprimer", "Sûr ? Les demandes en attente seront validées sans remboursement", () => act("fb", () => deleteReward(r.id), `« ${r.title} » supprimée.`)),
-    );
-    c.append(row);
-    box.append(c);
+    return el;
   }
-  $("n-mine").textContent = list.length ? String(list.length) : "";
-  $("mine-empty").hidden = list.length > 0;
+  const meta = metaOf(r);
+  if (meta) title.append(node("span", "meta", meta));
+  const sale = saleOf(r);
+  const onSale = sale === "vente";
+  const sw = button("", "sale", () => {
+    // La réponse se voit tout de suite ; la relecture qui suit remet la vérité de Twitch.
+    all = all!.map((x) => (x.id === r.id ? { ...x, is_paused: onSale, is_enabled: true } : x));
+    render();
+    const atelier = row.kind === "pub" ? (onSale ? " L'Atelier est fermé." : " L'Atelier est ouvert.") : "";
+    void tryAct(() => api.sell(row, !onSale), `« ${r.title} » ${onSale ? "en pause" : "en vente"}.${atelier}`, row.key);
+  });
+  sw.append(node("i"), SALE[sale]);
+  sw.dataset.f = `vente ${row.key}`;
+  sw.setAttribute("role", "switch");
+  sw.setAttribute("aria-checked", String(onSale));
+  sw.setAttribute("aria-label", `${r.title} en vente`);
+  edit.setAttribute("aria-expanded", String(isOpen));
+  el.append(sw, edit);
+  el.append(...noteEl(row.key));
+  if (isOpen) el.append(editor!.el);
+  return el;
 }
+
+// ---------- Réglages ----------
+
+function closeEditor() {
+  const key = editor?.key;
+  editor = null;
+  render();
+  const back = key === "new" ? $("new") : [...document.querySelectorAll<HTMLElement>("[data-f]")].find((e) => e.dataset.f === `bouton ${key}`);
+  if (document.activeElement === document.body) back?.focus({ preventScroll: true });
+}
+function openEditor(row: Row | null) {
+  const el = rewardForm(row, {
+    close: closeEditor,
+    async save(body, title) {
+      await act(() => (row ? api.update(row.reward!.id, body) : api.create(body)), row ? `« ${title} » enregistrée.` : `« ${title} » créée et en vente.`, row?.key ?? "new");
+      if (!row) show("tout");
+      closeEditor();
+    },
+    ...(row && {
+      async remove() {
+        await act(() => api.remove(row), `« ${row.title} » supprimée.`);
+        drafts.delete(row.reward!.id);
+        closeEditor();
+      },
+    }),
+  });
+  note = null;
+  editor = { key: row?.key ?? "new", el };
+  render();
+  el.addEventListener("keydown", (e) => e.key === "Escape" && closeEditor());
+  el.querySelector("input")!.focus({ preventScroll: true });
+  el.scrollIntoView({ block: "nearest", behavior: calm() ? "auto" : "smooth" });
+}
+$("new").addEventListener("click", () => (editor?.key === "new" ? closeEditor() : openEditor(null)));
+
+// ---------- Prix ----------
+
+function renderSave() {
+  const { changes, bad } = priceChanges(drafts, all ?? []);
+  const n = changes.length;
+  $("count").textContent = bad.length ? "Un prix est un nombre entier de points, 1 au minimum." : n ? `${n} prix à enregistrer.` : "Entrée enregistre un prix et passe au suivant.";
+  $<HTMLButtonElement>("save").disabled = !n || bad.length > 0;
+  $<HTMLButtonElement>("undo").disabled = drafts.size === 0;
+}
+
+/** Un seul prix, sous sa ligne, ou tous. */
+async function savePrices(only?: string) {
+  const { changes, bad } = priceChanges(only ? new Map([[only, drafts.get(only) ?? ""]]) : drafts, all ?? []);
+  if (!changes.length || bad.length) return;
+  const key = only ? (rows().find((r) => r.reward?.id === only)?.key ?? "") : "";
+  await tryAct(async () => {
+    const failed: string[] = [];
+    let why = "";
+    for (const c of changes)
+      try {
+        await api.update(c.id, { cost: c.cost });
+        // Retouché pendant l'envoi : le nouveau prix reste à enregistrer.
+        if (readCost(drafts.get(c.id) ?? "") === c.cost) drafts.delete(c.id);
+      } catch (e) {
+        failed.push(c.title);
+        why = (e as Error).message;
+      }
+    // Les prix refusés restent écrits, pour réessayer.
+    if (failed.length) throw new Error(`Prix pas changé : ${failed.join(", ")}. ${why}`);
+  }, changes.length > 1 ? `${changes.length} prix changés sur Twitch.` : `« ${changes[0].title} » passe à ${points(changes[0].cost)}.`, key);
+}
+$("save").addEventListener("click", () => void savePrices());
+$("undo").addEventListener("click", () => {
+  drafts.clear();
+  note = null;
+  render();
+});
+addEventListener("beforeunload", (e) => priceChanges(drafts, all ?? []).changes.length && e.preventDefault());
+
+// ---------- Créées ailleurs ----------
 
 function renderOthers(list: ApiReward[]) {
-  const box = $("others");
-  box.replaceChildren();
-  const pending = pendingCopies();
-  for (const r of list) {
-    const c = card({ title: r.title, cost: r.cost, color: r.background_color }, !r.is_enabled);
-    c.append(node("div", "meta", metaOf(r)));
-    const row = node("div", "btn-row");
-    if (pending[r.id]) row.append(node("span", "hint", "Copie en attente ↑"));
-    else
-      row.append(
-        button("Recréer dans K-OS", "btn-sm", () => {
-          setPendingCopy(r.id, fromApi(r));
-          render();
-          say("fb", "ok", `Réglages de « ${r.title} » gardés. Suis les 2 étapes dans « Copies en attente ».`);
-        }),
+  const pending = demo ? {} : pendingCopies();
+  $("others").replaceChildren(
+    ...list.map((r) => {
+      const el = node("div", "row");
+      el.append(node("div", "t", r.title), node("span", "read", points(r.cost)));
+      if (pending[r.id]) el.append(node("span", "hint wide", "Copie en attente"));
+      else
+        el.append(
+          button("Recréer dans le K-OS", "btn-sm wide", () => {
+            if (demo) return say("ok", "En démo, rien n'est recréé.");
+            setPendingCopy(r.id, fromApi(r));
+            render();
+            $("pending-panel").scrollIntoView({ block: "nearest" });
+          }),
+        );
+      return el;
+    }),
+  );
+
+  const copies = Object.entries(pending);
+  $("pending-panel").hidden = !copies.length || !!shown;
+  $("pending").replaceChildren(
+    ...copies.map(([oldId, f]) => {
+      const el = node("div", "row");
+      el.append(node("div", "t", f.title), node("span", "read", points(f.cost)));
+      const steps = node("ol", "steps full");
+      const first = node("li");
+      if (all!.some((r) => r.id === oldId)) {
+        const a = node("a", "", "Supprime l'ancienne sur Twitch");
+        a.href = `https://dashboard.twitch.tv/u/${encodeURIComponent(current()?.login ?? "")}/viewer-rewards/channel-points/rewards`;
+        a.target = "_blank";
+        a.rel = "noopener";
+        first.append(a, " : son titre doit être libre.");
+      } else first.textContent = "L'ancienne est bien supprimée.";
+      steps.append(first, node("li", "", "Reviens ici et clique sur « Créer la copie »."));
+      const btns = node("div", "btn-row full");
+      const drop = () => (setPendingCopy(oldId, null), render());
+      btns.append(
+        button("Créer la copie", "btn-sm primary", () => void tryAct(async () => (await api.create(toBody({ ...f, paused: false }, "create")), setPendingCopy(oldId, null)), `« ${f.title} » recréée. Pense à refaire « Lier » dans Directives ou Protocoles.`)),
+        button("Annuler", "btn-sm", drop),
       );
-    c.append(row);
-    box.append(c);
+      el.append(steps, btns);
+      return el;
+    }),
+  );
+}
+
+// ---------- Recherche et filtres ----------
+
+const find = $<HTMLInputElement>("find");
+const FILTERS: [Filter, string][] = [["tout", "Toutes"], ["vente", "En vente"], ["pause", "En pause"], ["creer", "À créer"], ["ailleurs", "Créées ailleurs"]];
+const group = () => groupRewards(all ?? [], manageable, links ?? { bugs: {}, pub: "" });
+const rows = () => (({ bugs, tools }) => [...bugs, ...tools])(group());
+
+/** Choisit les lignes montrées. */
+function show(f: Filter = filter) {
+  if (f === "tout" && f !== filter) find.value = "";
+  filter = f;
+  const q = find.value;
+  if (f === "tout" && !q.trim()) shown = null;
+  else {
+    const list = [...rows().map((r) => ({ key: r.key, title: r.title, f: filterOf(r.reward, false) })), ...group().others.map((r) => ({ key: r.id, title: r.title, f: filterOf(r, true) }))];
+    shown = new Set(list.filter((r) => (f === "tout" || r.f === f) && matches(r.title, q)).map((r) => r.key));
   }
-  $("n-others").textContent = list.length ? String(list.length) : "";
-  $("others-empty").hidden = list.length > 0;
+  render();
 }
-
-function renderPending() {
-  const box = $("pending");
-  box.replaceChildren();
-  const pending = Object.entries(pendingCopies());
-  const login = current()?.login ?? "";
-  for (const [oldId, f] of pending) {
-    const c = card({ title: f.title, cost: f.cost, color: f.color });
-    const stillThere = all.some((r) => r.id === oldId);
-    const steps = node("ol", "steps");
-    const s1 = node("li");
-    if (stillThere) {
-      const a = node("a", "", "supprime l'ancienne sur Twitch");
-      a.href = `https://dashboard.twitch.tv/u/${encodeURIComponent(login)}/viewer-rewards/channel-points/rewards`;
-      a.target = "_blank";
-      a.rel = "noopener";
-      s1.append("Ouvre ton tableau de bord et ", a, " (son titre doit être libre).");
-    } else s1.textContent = "L'ancienne est bien supprimée ✓";
-    steps.append(s1, node("li", "", "Clique sur « Créer la copie »."));
-    c.append(steps);
-    const row = node("div", "btn-row");
-    row.append(
-      button("Créer la copie", "primary btn-sm", async () => {
-        const done = await act("fb", () => createReward(toBody({ ...f, paused: false }, "create")), `« ${f.title} » recréée dans K-OS ✓ Pense à refaire « Lier » dans Directives ou Protocoles.`);
-        if (done) {
-          setPendingCopy(oldId, null);
-          render();
-        }
-      }),
-      button("Annuler", "btn-sm", () => {
-        setPendingCopy(oldId, null);
-        render();
-      }),
-    );
-    c.append(row);
-    box.append(c);
-  }
-  $("pending-panel").hidden = pending.length === 0;
-}
-
-function render() {
-  const { mine, others } = splitRewards(all, manageable);
-  renderMine(mine);
-  renderPending();
-  renderOthers(others);
-  $("total").textContent = `${all.length} / 50 récompenses sur la chaîne`;
-}
-
-// ---------- Formulaire ----------
-
-function fillForm(f: RewardForm) {
-  inp("f-title").value = f.title;
-  inp("f-color").value = f.color;
-  inp("f-cost").value = String(f.cost);
-  inp("f-input").checked = f.input;
-  $<HTMLTextAreaElement>("f-prompt").value = f.prompt;
-  inp("f-cd-on").checked = f.cooldownOn;
-  inp("f-cd").value = String(f.cooldown);
-  inp("f-ms-on").checked = f.maxStreamOn;
-  inp("f-ms").value = String(f.maxStream);
-  inp("f-mu-on").checked = f.maxUserOn;
-  inp("f-mu").value = String(f.maxUser);
-  inp("f-enabled").checked = f.enabled;
-  inp("f-skip").checked = f.skipQueue;
-  syncForm();
-}
-
-function readForm(): RewardForm {
-  const num = (id: string) => (inp(id).value.trim() === "" ? NaN : Number(inp(id).value));
-  return {
-    title: inp("f-title").value,
-    color: inp("f-color").value,
-    cost: num("f-cost"),
-    input: inp("f-input").checked,
-    prompt: $<HTMLTextAreaElement>("f-prompt").value,
-    cooldownOn: inp("f-cd-on").checked,
-    cooldown: num("f-cd"),
-    maxStreamOn: inp("f-ms-on").checked,
-    maxStream: num("f-ms"),
-    maxUserOn: inp("f-mu-on").checked,
-    maxUser: num("f-mu"),
-    enabled: inp("f-enabled").checked,
-    paused: editing?.paused ?? false,
-    skipQueue: inp("f-skip").checked,
-  };
-}
-
-function syncForm() {
-  $("f-prompt-box").hidden = !inp("f-input").checked;
-  inp("f-cd").disabled = !inp("f-cd-on").checked;
-  inp("f-ms").disabled = !inp("f-ms-on").checked;
-  inp("f-mu").disabled = !inp("f-mu-on").checked;
-  $("form-title").textContent = editing ? "Modifier la récompense" : "Nouvelle récompense";
-  $("f-save").textContent = editing ? "Enregistrer" : "Créer";
-  $("f-cancel").hidden = !editing;
-}
-for (const id of ["f-input", "f-cd-on", "f-ms-on", "f-mu-on"]) inp(id).addEventListener("change", syncForm);
-
-function startEdit(r: ApiReward) {
-  editing = { id: r.id, paused: r.is_paused };
-  fillForm(fromApi(r));
-  say("f-fb", "", "");
-  inp("f-title").focus();
-}
-function stopEdit() {
-  editing = null;
-  fillForm(EMPTY_FORM);
-}
-$("f-cancel").addEventListener("click", stopEdit);
-
-$("form").addEventListener("submit", async (e) => {
+find.addEventListener("input", () => show());
+find.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") ((find.value = ""), show());
+  else if (e.key === "Enter" || e.key === "ArrowDown") document.querySelector<HTMLInputElement>(".price input")?.focus();
+  else return;
   e.preventDefault();
-  const f = readForm();
-  const problem = validate(f);
-  if (problem) return say("f-fb", "err", problem);
-  const id = editing?.id;
-  const done = await act("f-fb", () => (id ? updateReward(id, toBody(f, "update")) : createReward(toBody(f, "create"))), id ? `« ${f.title.trim()} » enregistrée ✓` : `« ${f.title.trim()} » créée ✓`);
-  if (done) stopEdit();
+});
+// « / » amène à la recherche, sauf pendant qu'on écrit.
+addEventListener("keydown", (e) => {
+  if (e.key !== "/" || (e.target as HTMLElement).closest("input, textarea")) return;
+  e.preventDefault();
+  find.select();
+});
+$("clear").addEventListener("click", () => {
+  find.value = "";
+  show("tout");
+  find.focus();
 });
 
+function renderFilters() {
+  const g = group();
+  const n: Record<Filter, number> = { tout: g.bugs.length + g.tools.length + g.others.length, vente: 0, pause: 0, creer: 0, ailleurs: g.others.length };
+  for (const r of [...g.bugs, ...g.tools]) n[filterOf(r.reward, false)]++;
+  $("filters").replaceChildren(
+    ...FILTERS.map(([f, text]) => {
+      const b = button(text, "", () => show(f));
+      b.dataset.f = `filtre ${f}`;
+      b.setAttribute("aria-pressed", String(f === filter));
+      b.append(node("b", "", String(n[f])));
+      return b;
+    }),
+  );
+}
+
 // ---------- Chargement ----------
+
+/** Pendant un nouveau dessin : le champ retrouve sa sélection, il ne se resélectionne pas. */
+let restoring = false;
+
+function render() {
+  if (!all || !links) return;
+  // Ce qui a le focus le garde, avec sa sélection.
+  const active = document.activeElement as HTMLInputElement | null;
+  const f = active?.dataset.f;
+  const typed = active?.value ?? "";
+  const [from, to] = [active?.selectionStart ?? null, active?.selectionEnd ?? null];
+  const g = group();
+  const seen = (key: string) => !shown || shown.has(key) || editor?.key === key;
+  const [bugs, tools, others] = [g.bugs.filter((r) => seen(r.key)), g.tools.filter((r) => seen(r.key)), g.others.filter((r) => seen(r.id))];
+  $("bugs").replaceChildren(...bugs.map(rowEl));
+  $("tools").replaceChildren(...tools.map(rowEl));
+  renderOthers(others);
+  $("p-bugs").hidden = !bugs.length;
+  $("p-tools").hidden = !!shown && !tools.length;
+  $("new-row").hidden = !!shown;
+  $("p-others").hidden = !others.length;
+  $("nothing").hidden = bugs.length + tools.length + others.length > 0;
+  $("nothing-text").textContent = find.value.trim() ? `Aucune récompense ne correspond à « ${find.value.trim()} ».` : "Aucune récompense ici.";
+  $("new-form").replaceChildren(...noteEl("new"), ...(editor?.key === "new" ? [editor.el] : []));
+  $("new").setAttribute("aria-expanded", String(editor?.key === "new"));
+  renderFilters();
+  $("fb").replaceChildren(...noteEl(""));
+  renderSave();
+  $("total").textContent = `${all.length} récompenses sur 50 possibles`;
+  if (!f) return;
+  const back = [...document.querySelectorAll<HTMLInputElement>("[data-f]")].find((e) => e.dataset.f === f);
+  restoring = true;
+  back?.focus({ preventScroll: true });
+  if (back?.matches(".price input")) {
+    back.value = typed;
+    back.setSelectionRange(from, to);
+  }
+  restoring = false;
+}
 
 function gate(text: string | null) {
   $("gate").hidden = text === null;
   $("main").hidden = text !== null;
-  if (text !== null) {
-    const p = $("gate-text");
-    const a = node("a", "", "Mon compte");
-    a.href = appUrl("compte.html");
-    p.replaceChildren(text, " Va dans ", a, ".");
-  }
+  if (text === null) return;
+  const a = node("a", "", "Mon compte");
+  a.href = appUrl("compte.html");
+  $("gate-text").replaceChildren(text, " Va dans ", a, ".");
 }
 
 let loading = 0;
 async function load() {
-  const s = current();
-  if (!s) return gate("Twitch n'est pas connecté sur cet appareil.");
-  if (missingTwitchScopes(s).length) return gate("K-OS a besoin de nouveaux droits Twitch : reconnecte Twitch.");
+  if (!demo) {
+    const s = current();
+    if (!s) return gate("Twitch n'est pas connecté sur cet appareil.");
+    if (missingTwitchScopes(s).length) return gate("Le K-OS a besoin de nouveaux droits Twitch : reconnecte Twitch.");
+  }
   gate(null);
   const ticket = ++loading;
   try {
-    const r = await listRewards();
-    if (ticket !== loading) return;
+    const r = await api.list();
+    // Une action attend encore : sa propre relecture suivra.
+    if (ticket !== loading || working) return render();
     all = r.all;
     manageable = r.manageable;
     render();
   } catch (e) {
-    if (ticket === loading) say("fb", "err", (e as Error).message);
+    if (ticket === loading) say("err", (e as Error).message);
   }
 }
 
 $("reload").addEventListener("click", () => void load());
-onTwitchChange(() => void load());
-fillForm(EMPTY_FORM);
+if (!demo) onTwitchChange(() => void load());
+api.watchLinks((l) => {
+  links = l;
+  render();
+});
+renderSave();
 void load();

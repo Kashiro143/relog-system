@@ -6,8 +6,8 @@ import { appUrl } from "../appUrl";
 import { connectChat } from "../twitch/chat";
 import { current as twitchSession, onTwitchChange } from "../twitch/auth";
 import { onEventSubStatus, onRedemption, type EventSubStatus } from "../twitch/eventsub";
-import { createReward, deleteReward, listWaiting, pauseReward, resolveRedemption } from "../twitch/rewards";
-import { EMPTY_FORM, LIMITS, toBody } from "../twitch/rewardsModel";
+import { listWaiting, resolveRedemption } from "../twitch/rewards";
+import { atelierReward, createBugReward } from "../recompenses/kosRewards";
 import { firebaseAtelier } from "../atelier/data";
 import { pickCreation, type AtelierSettings, type Pool } from "../atelier/model";
 import { mountAtelierPanel } from "../atelier/panel";
@@ -184,11 +184,9 @@ $("bugs").addEventListener("click", async (ev) => {
   }
   const bug = BUGS.find((x) => x.id === b.dataset.create);
   if (!bug) return;
-  if (!twitchSession()) return feedback(fb, "err", "Connecte d'abord Twitch dans Mon compte.");
   b.disabled = true;
   try {
-    const r = await createReward(toBody({ ...EMPTY_FORM, title: bug.title, cost: bug.cost, prompt: bug.prompt, color: "#ff4757", cooldownOn: true, cooldown: 60 }, "create"));
-    await saveBarre(me, { [`rewards/${bug.id}`]: r.id });
+    const r = await createBugReward(me, bug.id);
     feedback(fb, "ok", `Récompense « ${r.title} » créée (${r.cost} points).`);
   } catch (e) {
     feedback(fb, "err", (e as Error).message);
@@ -231,59 +229,15 @@ atelier.watchPending((pending) => atelierRedeemer.set({ pending }));
 atelier.watchPlay((play) => atelierRedeemer.set({ play }));
 atelier.watchPool((p) => ((pool = p), atelierRedeemer.set({ pool }), preview.creations(pool)));
 
-const GONE = "La récompense n'existe plus sur Twitch : crée-la à nouveau.";
-/** Pause ou reprise de la récompense. Supprimée sur Twitch : on l'oublie, pour pouvoir la recréer. */
-async function pause(on: boolean) {
-  try {
-    await pauseReward(atSettings.rewardId, on);
-  } catch (e) {
-    if (!(e as Error).message.startsWith("Récompense introuvable")) throw e;
-    await atelier.patch({ "settings/on": false, "settings/rewardId": "" });
-    throw new Error(GONE);
-  }
-}
-
-async function openAtelier(on: boolean) {
-  if (on) {
-    if (!twitchSession()) throw new Error("Connecte d'abord Twitch dans Mon compte.");
-    if (!atSettings.rewardId) throw new Error("Crée d'abord la récompense.");
-    await atelier.patch({ "settings/on": true });
-    try {
-      await pause(false);
-    } catch (e) {
-      await atelier.patch({ "settings/on": false });
-      throw e;
-    }
-    return;
-  }
-  let problem = "";
-  if (atSettings.rewardId) await pause(true).catch((e) => (problem = (e as Error).message));
-  await atelier.patch({ "settings/on": false });
-  if (problem) throw new Error(problem === GONE ? GONE : `Atelier fermé, mais la récompense est encore en vente : mets-la en pause sur Twitch. (${problem})`);
-}
-
-const atelierLink = `${appUrl("atelier.html")}?u=${encodeURIComponent(me)}`;
-async function createAtelierReward() {
-  if (!twitchSession()) throw new Error("Connecte d'abord Twitch dans Mon compte.");
-  const short = `Crée ta pub ici : ${atelierLink} puis écris ton code.`;
-  const long = `${short} Kashiro lit chaque pub avant de l'afficher.`;
-  const r = await createReward(toBody({ ...EMPTY_FORM, title: "Créer une pub", cost: 2000, input: true, prompt: long.length <= LIMITS.prompt ? long : short, color: "#ff4757" }, "create"));
-  await atelier.patch({ "settings/rewardId": r.id }).catch(async (e) => {
-    // Pas enregistrée : K-OS ne verrait pas ses achats, elle ne doit pas rester en vente.
-    await deleteReward(r.id).catch(() => {});
-    throw e;
-  });
-  // Twitch la met en vente tout de suite : en pause tant que l'Atelier est fermé.
-  if (!atSettings.on) await pauseReward(r.id, true);
-}
+const pubReward = atelierReward(me, atelier, () => atSettings);
 
 const atelierPanel = mountAtelierPanel($("atelier"), {
   // Une décision n'est réglée sur Twitch qu'une fois enregistrée.
   store: { ...atelier, patch: (p) => atelierRedeemer.decide(p) },
-  link: atelierLink,
+  link: pubReward.link,
   now: serverNow,
-  openAtelier,
-  createReward: createAtelierReward,
+  openAtelier: pubReward.open,
+  createReward: () => pubReward.create(),
   play(ad) {
     preview.bug("fakead", ad.by ?? "", { now: true, quiet: true, ad });
     $("preview").scrollIntoView({ block: "nearest" });

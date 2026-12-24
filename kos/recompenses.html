@@ -6,30 +6,78 @@
     <title>K-OS // Récompenses</title>
     <link rel="stylesheet" href="/src/theme.css" />
     <style>
-      .page { max-width: 1100px; }
-      .layout { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 22px; align-items: start; }
-      .stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; min-width: 0; }
-      @media (max-width: 900px) { .layout { grid-template-columns: minmax(0, 1fr); } }
-      .kos-in-cockpit .layout, .kos-in-cockpit .stack { gap: 12px; }
-      .cards { display: grid; gap: 10px; }
-      .card { padding: 11px 13px; background: var(--panel-bg-alt); border-left: 4px solid var(--c, var(--accent-neon)); }
-      .card.off { opacity: 0.6; }
-      .card .top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
-      .card .t { font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
-      .card .cost { font: 12px var(--font-mono); color: var(--accent-neon); }
-      .card .meta { margin: 4px 0 9px; font-size: 12px; color: var(--text-dim); overflow-wrap: anywhere; }
-      .card .steps { margin: 0 0 9px; padding-left: 18px; font-size: 13px; }
-      .card .steps a { color: var(--accent-neon); }
-      .btn-row { display: flex; flex-wrap: wrap; gap: 6px; }
-      .btn-sm.on { border-color: var(--accent-neon); color: var(--accent-neon); }
-      .form { display: grid; gap: 10px; }
-      .form input:not([type="checkbox"]):not([type="color"]), .form textarea { width: 100%; }
-      .form textarea { min-height: 54px; resize: vertical; }
-      .pair { display: grid; grid-template-columns: auto 110px; align-items: center; gap: 8px; }
-      .pair input[type="number"] { width: 100%; }
-      .two { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: end; }
+      .page { max-width: 1180px; }
+      /* À gauche ce qui sert tout le temps, à droite la liste : rien ne passe par-dessus. */
+      .cols { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 22px; align-items: start; }
+      .page .side { position: sticky; top: 16px; display: grid; gap: 16px; }
+      .side label.find { display: grid; gap: 6px; font-size: 13px; font-weight: 600; }
+      .side input[type="search"] { width: 100%; }
+      .filters { display: grid; gap: 3px; }
+      .filters button { display: flex; justify-content: space-between; gap: 10px; padding: 8px 14px 8px 10px; font-size: 13.5px; text-align: left; color: var(--text-dim); background: none; border: 0; border-left: 3px solid transparent; box-shadow: none; }
+      .filters button b { font: 13px var(--font-mono); font-variant-numeric: tabular-nums; }
+      .filters button:hover { color: var(--text-strong); background: var(--panel-bg-alt); }
+      .filters button[aria-pressed="true"] { color: var(--text-strong); background: #000; border-left-color: var(--accent-neon); clip-path: polygon(0 0, 100% 0, calc(100% - 10px) 100%, 0 100%); }
+      .stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; }
+      .kos-in-cockpit .stack, .kos-in-cockpit .cols { gap: 12px; }
       .gate { font-size: 14px; }
-      .gate a { color: var(--accent-neon); }
+      .gate a, .steps a { color: var(--accent-neon); }
+
+      .rows { display: grid; }
+      .row { display: grid; grid-template-columns: minmax(0, 1fr) 160px 128px 84px; gap: 6px 14px; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--border); }
+      .row:last-child { border-bottom: 0; }
+      .row .t { font-size: 15px; font-weight: 600; color: var(--text-strong); overflow-wrap: anywhere; }
+      .row .meta { display: block; margin-top: 2px; font-size: 12px; font-weight: 400; color: var(--text-dim); }
+      .row > button { justify-self: stretch; }
+      .row > .edit.on { padding-inline: 4px; color: var(--on-accent); background: var(--accent-neon); border-color: var(--accent-neon); }
+      .row .wide { grid-column: 3 / -1; }
+      .row .full { grid-column: 1 / -1; }
+      .price { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--text-dim); }
+      .price input { width: 96px; min-width: 0; text-align: right; font: 600 15px var(--font-mono); font-variant-numeric: tabular-nums; }
+      .price.changed input { border-color: var(--accent-neon); box-shadow: inset 3px 0 0 var(--accent-neon); }
+      .price.bad input { border-color: var(--status-offline); box-shadow: inset 3px 0 0 var(--status-offline); }
+      .read { font: 14px var(--font-mono); color: var(--text-dim); }
+
+      /* Interrupteur : la barre penchée se charge quand la récompense est en vente. */
+      .sale { display: flex; align-items: center; gap: 8px; padding: 6px 4px; font-size: 13px; text-align: left; background: none; border: 0; box-shadow: none; color: var(--text-dim); cursor: pointer; }
+      .sale i { flex: none; width: 34px; height: 14px; transform: skewX(-24deg); border: 1px solid var(--border-strong); background: linear-gradient(var(--text-faint), var(--text-faint)) 2px 50% / 10px 8px no-repeat; }
+      .sale[aria-checked="true"] { color: var(--text-strong); }
+      .sale[aria-checked="true"] i { border-color: var(--accent-neon); background: linear-gradient(var(--accent-neon), var(--accent-neon)) 2px 50% / 28px 8px no-repeat; }
+      .sale:focus-visible { outline: 2px solid var(--accent-neon); outline-offset: 2px; }
+
+      .save { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 14px; border-top: 1px solid var(--border); }
+      .save span { flex-basis: 100%; font-size: 13px; color: var(--text-dim); }
+      .save #fb { flex-basis: 100%; }
+      #fb:empty { display: none; }
+      .row .feedback, #fb .feedback, #new-form .feedback { min-height: 0; margin: 4px 0 0; }
+      .form .feedback:empty { display: none; }
+      /* Consignes et boutons en police normale : la police de style reste au décor. */
+      .form .field > label { font: 600 13px var(--font-ui); letter-spacing: 0; text-transform: none; color: var(--text-main); }
+      .page button.btn-sm.primary { font: 700 13px var(--font-ui); letter-spacing: 0; text-transform: none; }
+
+      .form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 18px; padding: 14px; background: var(--panel-bg-alt); border-left: 3px solid var(--accent-neon); }
+      .form .full { grid-column: 1 / -1; }
+      .form input:not([type="checkbox"]):not([type="color"]), .form textarea { width: 100%; }
+      .form textarea { min-height: 62px; resize: vertical; }
+      .form .limit { display: grid; grid-template-columns: minmax(0, 1fr) 100px; align-items: center; gap: 8px; }
+      .btn-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+      .btn-row .end { margin-left: auto; }
+      .steps { margin: 6px 0 9px; padding-left: 18px; font-size: 13px; }
+      .sale[aria-busy="true"] { opacity: 0.6; }
+      @media (max-width: 860px) {
+        .cols { grid-template-columns: minmax(0, 1fr); }
+        .page .side { position: relative; top: 0; }
+        .filters { display: flex; flex-wrap: wrap; }
+        .filters button { padding: 8px 14px 8px 8px; }
+      }
+      @media (max-width: 680px) {
+        .row { grid-template-columns: minmax(0, 1fr) auto; }
+        .row .wide { grid-column: auto; }
+        .row:has(> .edit) .t { grid-area: 1 / 1; }
+        .row:not(:has(> .edit)) .t { grid-column: 1 / -1; }
+        .row .edit { grid-area: 1 / 2; min-width: 92px; }
+        .row .sale { justify-self: end; }
+        .form { grid-template-columns: minmax(0, 1fr); padding: 12px; }
+      }
       [hidden] { display: none !important; }
     </style>
   </head>
@@ -37,7 +85,7 @@
     <main class="page">
       <header class="page-head">
         <h1>🎁 Récompenses</h1>
-        <p>Tes récompenses de points de chaîne. K-OS peut modifier, activer et rembourser seulement celles qu'il a créées : recrée les anciennes ici pour qu'il puisse les gérer.</p>
+        <p>Tes points de chaîne : change les prix, mets en vente ou en pause, et règle le reste.</p>
       </header>
 
       <section class="panel gate" id="gate" hidden>
@@ -45,51 +93,42 @@
         <p id="gate-text"></p>
       </section>
 
-      <div class="layout" id="main" hidden>
+      <div class="cols" id="main" hidden>
+        <aside class="panel side">
+          <label class="find">Chercher<input type="search" id="find" placeholder="Nom de la récompense" autocomplete="off" /></label>
+          <div class="filters" id="filters" role="group" aria-label="Afficher"></div>
+          <div class="save">
+            <span id="count"></span>
+            <button class="btn-sm primary" id="save" type="button">Tout enregistrer</button>
+            <button class="btn-sm" id="undo" type="button">Annuler</button>
+            <div id="fb"></div>
+          </div>
+        </aside>
         <div class="stack">
-          <section class="panel">
-            <h4>Gérées par K-OS <span class="count" id="n-mine"></span></h4>
-            <div class="cards" id="mine"></div>
-            <p class="hint" id="mine-empty" style="margin:0">Aucune récompense créée par K-OS pour l'instant.</p>
-          </section>
-          <section class="panel" id="pending-panel" hidden>
-            <h4>Copies en attente</h4>
-            <div class="cards" id="pending"></div>
-          </section>
-          <section class="panel">
-            <h4>Créées ailleurs <span class="count" id="n-others"></span></h4>
-            <p class="hint" style="margin:0 0 10px">Créées sur le tableau de bord Twitch ou par un autre outil : K-OS ne peut que les lire.</p>
-            <div class="cards" id="others"></div>
-            <p class="hint" id="others-empty" style="margin:0">Aucune.</p>
-          </section>
-          <div class="btn-row"><button class="btn-sm" id="reload" type="button">⟳ Actualiser</button><span class="hint" id="total"></span></div>
-          <div class="feedback" id="fb" aria-live="polite"></div>
-        </div>
-
-        <div class="stack">
-          <section class="panel">
-            <h4 id="form-title">Nouvelle récompense</h4>
-            <form class="form" id="form" novalidate>
-              <div class="two">
-                <div class="field"><label for="f-title">Titre</label><input id="f-title" maxlength="45" autocomplete="off" /></div>
-                <div class="field"><label for="f-color">Couleur</label><input id="f-color" type="color" value="#9147ff" /></div>
-              </div>
-              <div class="field"><label for="f-cost">Coût (points)</label><input id="f-cost" type="number" min="1" step="1" value="100" /></div>
-              <label class="check"><input type="checkbox" id="f-input" /> Le viewer écrit un texte</label>
-              <div class="field" id="f-prompt-box" hidden><label for="f-prompt">Consigne affichée au viewer</label><textarea id="f-prompt" maxlength="200"></textarea></div>
-              <div class="pair"><label class="check"><input type="checkbox" id="f-cd-on" /> Délai entre deux utilisations (s)</label><input id="f-cd" type="number" min="1" step="1" value="60" /></div>
-              <div class="pair"><label class="check"><input type="checkbox" id="f-ms-on" /> Maximum par live</label><input id="f-ms" type="number" min="1" step="1" value="1" /></div>
-              <div class="pair"><label class="check"><input type="checkbox" id="f-mu-on" /> Maximum par viewer et par live</label><input id="f-mu" type="number" min="1" step="1" value="1" /></div>
-              <label class="check"><input type="checkbox" id="f-enabled" checked /> Activée (visible par le chat)</label>
-              <label class="check"><input type="checkbox" id="f-skip" /> Validée tout de suite (pas de file, pas de remboursement)</label>
-              <p class="hint" style="margin:0">L'image se change sur Twitch : l'API ne permet pas de l'envoyer.</p>
-              <div class="btn-row">
-                <button class="primary btn-sm" id="f-save" type="submit">Créer</button>
-                <button class="btn-sm" id="f-cancel" type="button" hidden>Annuler</button>
-              </div>
-              <div class="feedback" id="f-fb" aria-live="polite"></div>
-            </form>
-          </section>
+        <section class="panel" id="p-bugs">
+          <h4>Bugs du stream</h4>
+          <div class="rows" id="bugs"></div>
+        </section>
+        <section class="panel" id="p-tools">
+          <h4>Autres outils du K-OS</h4>
+          <div class="rows" id="tools"></div>
+          <div class="btn-row" id="new-row" style="margin-top: 12px"><button class="btn-sm" id="new" type="button">Nouvelle récompense</button></div>
+          <div id="new-form"></div>
+        </section>
+        <section class="panel" id="nothing" hidden>
+          <p style="margin: 0 0 10px" id="nothing-text"></p>
+          <button class="btn-sm" id="clear" type="button">Tout afficher</button>
+        </section>
+        <section class="panel" id="pending-panel" hidden>
+          <h4>Copies en attente</h4>
+          <div class="rows" id="pending"></div>
+        </section>
+        <section class="panel" id="p-others">
+          <h4>Créées ailleurs</h4>
+          <p class="hint" style="margin: 0 0 6px">Twitch interdit au K-OS de changer celles-ci. Pour les régler ici, recrée-les dans le K-OS.</p>
+          <div class="rows" id="others"></div>
+        </section>
+        <div class="btn-row"><button class="btn-sm" id="reload" type="button">Actualiser</button><span class="hint" id="total"></span></div>
         </div>
       </div>
     </main>

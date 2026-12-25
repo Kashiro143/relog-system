@@ -17,27 +17,29 @@ const LOCAL_CAPTCHA_MS = 6000;
 
 export const FAULT_STYLE = `
 .kb .k-flt { z-index: 3; }
-.kb .k-pop { display: flex; min-height: 130px; padding-right: 84px; }
-.kb .k-pop .k-tx { align-self: center; }
-.kb .k-x { position: absolute; right: 12px; top: 12px; width: 60px; height: 60px; display: grid; place-items: center; background: var(--c); color: #000; font: 900 32px var(--ui); }
-.kb .k-life { position: absolute; left: 0; right: 0; bottom: 0; height: 8px; background: var(--c); transform-origin: 0 50%; }
-.kb .k-ask { padding: 20px 28px 0; font: 700 27px/1.3 var(--ui); overflow-wrap: anywhere; }
-.kb .k-ask small { display: block; margin-top: 4px; font: 500 18px var(--ui); color: var(--dim); }
-.kb .k-grid { display: grid; grid-template-columns: repeat(3, 1fr); grid-auto-rows: var(--row, 186px); gap: 10px; padding: 18px 28px; }
-.kb .k-grid > div { --pub: 34px; display: grid; place-items: center; padding: 22px; background: #000; outline: 0 solid var(--c); outline-offset: -8px; }
+.kb .k-flt .pan { min-height: 96px; }
+.kb .k-pop { display: flex; min-height: 96px; padding-right: 62px; }
+.kb .k-pop .k-tx { align-self: center; padding: 16px 20px; font-size: 19px; }
+.kb .k-pop small { margin-top: 5px; font-size: 15px; }
+.kb .k-x { position: absolute; right: 10px; top: 10px; width: 42px; height: 42px; display: grid; place-items: center; background: var(--c); color: #000; font: 900 23px var(--ui); }
+.kb .k-life { position: absolute; left: 0; right: 0; bottom: 0; height: 6px; background: var(--c); transform-origin: 0 50%; }
+.kb .k-ask { padding: 14px 20px 0; font: 700 20px/1.3 var(--ui); overflow-wrap: anywhere; }
+.kb .k-ask small { display: block; margin-top: 3px; font: 500 15px var(--ui); color: var(--dim); }
+.kb .k-grid { display: grid; grid-template-columns: repeat(3, 1fr); grid-auto-rows: var(--row, 122px); gap: 7px; padding: 13px 20px; }
+.kb .k-grid > div { --pub: 22px; display: grid; place-items: center; padding: 15px; background: #000; outline: 0 solid var(--c); outline-offset: -6px; }
 .kb .k-grid svg { height: 100%; min-height: 0; }
-.kb .k-grid .good { outline-width: 8px; }
-.kb .k-list { display: grid; gap: 10px; padding: 20px 28px; }
-.kb .k-list > div { padding: 16px 20px; background: #000; font: 700 25px/1.25 var(--ui); }
-.kb .k-list b { margin-right: 14px; color: var(--c); font-family: var(--mo); }
+.kb .k-grid .good { outline-width: 6px; }
+.kb .k-list { display: grid; gap: 7px; padding: 14px 20px; }
+.kb .k-list > div { padding: 11px 14px; background: #000; font: 700 19px/1.25 var(--ui); }
+.kb .k-list b { margin-right: 10px; color: var(--c); font-family: var(--mo); }
 .kb .k-list .good { background: var(--c); color: #000; }
 .kb .k-list .good b { color: #000; }
-.kb .k-time { height: 20px; margin: 0 28px 24px; background: #ffffff22; overflow: hidden; }
+.kb .k-time { height: 14px; margin: 0 20px 17px; background: #ffffff22; overflow: hidden; }
 .kb .k-time i { display: block; height: 100%; background: repeating-linear-gradient(115deg, var(--c) 0 13px, transparent 13px 20px); transform-origin: 0 50%; }
 `;
 
 /** Dix endroits qui se chevauchent peu, puis dix autres juste à côté. */
-const SPOTS = [[90, 60], [1270, 90], [680, 200], [110, 330], [1300, 380], [700, 480], [130, 610], [1290, 660], [420, 760], [960, 730]];
+const SPOTS = [[90, 60], [1410, 90], [980, 200], [110, 330], [1440, 380], [990, 480], [130, 610], [1430, 660], [540, 760], [980, 740]];
 const popupSpot = (slot: number, hack: boolean) => {
   const [x, y] = SPOTS[slot % 10];
   const more = slot >= 10 ? 1 : 0;
@@ -74,12 +76,12 @@ export function createFaultDisplay(ctx: FaultDisplayCtx) {
     const face = POPUP_FACES[line];
     const w = openWin(fx, {
       ...popupSpot(slot, hack),
-      w: 520,
+      w: 390,
       title: "Erreur",
       icon: "fleches",
       red: true,
       son: "popup",
-      body: `<div class="k-pop">${face ? portrait(face, 130) : ""}<div class="k-tx">${esc(texte(line, user))}${first ? `<small>Lancée par ${esc(user)}</small>` : ""}</div></div><div class="k-x">✕</div>${until ? `<div class="k-life"></div>` : ""}`,
+      body: `<div class="k-pop">${face ? portrait(face, 96) : ""}<div class="k-tx">${esc(texte(line, user))}${first ? `<small>Lancée par ${esc(user)}</small>` : ""}</div></div><div class="k-x">✕</div>${until ? `<div class="k-life"></div>` : ""}`,
     });
     w.el.classList.add("k-flt");
     // La barre se vide : à zéro, la fenêtre en ouvre une autre.
@@ -99,16 +101,16 @@ export function createFaultDisplay(ctx: FaultDisplayCtx) {
       c.kind === "question" ? `<div class="k-list">${c.q.choices.map((x, i) => `<div><b>${i + 1}</b>${esc(texte(x))}</div>`).join("")}</div>` : `<div class="k-grid">${c.tiles.map((t) => `<div>${tile(t)}</div>`).join("")}</div>`;
   };
   const captchaWin = (fx: Pick<Fx, "layer" | "reduced" | "son">, user: string, n: number, hack: boolean, until?: number) => {
-    const w = openWin(fx, { x: hack ? 680 : 600, y: hack ? 170 : 40, w: hack ? 560 : 720, title: "Captcha K-OS", body: `<div class="k-ask"></div><div class="k-in"></div><div class="k-time"${until ? "" : " hidden"}><i></i></div>` });
+    const w = openWin(fx, { x: hack ? 540 : 720, y: hack ? 170 : 150, w: hack ? 420 : 480, title: "Captcha K-OS", body: `<div class="k-ask"></div><div class="k-in"></div><div class="k-time"${until ? "" : " hidden"}><i></i></div>` });
     w.el.classList.add("k-flt");
-    w.el.style.setProperty("--row", hack ? "150px" : "186px");
+    w.el.style.setProperty("--row", hack ? "106px" : "122px");
     fill(w, user, n);
     if (until) countdown(w.el.querySelector(".k-time i")!, TIMED_MS, until);
     return w;
   };
   const verdict = (fx: Pick<Fx, "son">, w: Win, text: string, tone: "ok" | "bad") => {
     if (tone === "bad") w.el.classList.add("red");
-    return stamp(fx, w.el, text, tone, w.el.offsetWidth / 2 - 210, w.el.offsetHeight / 2 - 40);
+    return stamp(fx, w.el, text, tone, w.el.offsetWidth / 2 - 150, w.el.offsetHeight / 2 - 30);
   };
 
   const make = (s: Shown) => {

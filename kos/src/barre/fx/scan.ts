@@ -6,15 +6,15 @@ import { ease, esc, html, openWin, portrait, stamp, type Effect } from "./kit";
 // Scan antivirus : une barre lumineuse passe sur {moi}, puis une fin sur quatre.
 
 export const SCAN_STYLE = `
-.kb .k-scan { display: flex; height: 480px; }
-.kb .k-scan .im { position: relative; width: 480px; flex: none; overflow: hidden; }
-.kb .k-scan .ray { position: absolute; left: 0; top: 0; bottom: 0; width: 120px; border-right: 4px solid var(--c); background: linear-gradient(90deg, transparent, var(--c)); opacity: .75; }
-.kb .k-scan .info { flex: 1; min-width: 0; padding: 36px 40px; }
-.kb .k-scan .pc { font: 400 110px/1 var(--dis); text-transform: uppercase; color: var(--c); font-variant-numeric: tabular-nums; }
-.kb .k-scan .pc.end { font-size: 62px; }
-.kb .k-scan .lb { margin-top: 16px; font: 700 27px/1.3 var(--ui); overflow-wrap: anywhere; }
-.kb .k-scan .ls { margin-top: 26px; font: 500 21px/1.75 var(--mo); color: #c4cdf3; white-space: nowrap; }
-.kb .k-scan .dt { margin-top: 46px; padding: 18px 24px; background: var(--c); color: #000; font: 400 30px/1.3 var(--dis); text-transform: uppercase; overflow-wrap: anywhere; }
+.kb .k-scan { display: flex; height: 304px; }
+.kb .k-scan .im { position: relative; width: 304px; flex: none; overflow: hidden; }
+.kb .k-scan .ray { position: absolute; left: 0; top: 0; bottom: 0; width: 76px; border-right: 3px solid var(--c); background: linear-gradient(90deg, transparent, var(--c)); opacity: .75; }
+.kb .k-scan .info { flex: 1; min-width: 0; padding: 22px 26px; }
+.kb .k-scan .pc { font: 400 68px/1 var(--dis); text-transform: uppercase; color: var(--c); font-variant-numeric: tabular-nums; }
+.kb .k-scan .pc.end { font-size: 38px; }
+.kb .k-scan .lb { margin-top: 10px; font: 700 20px/1.3 var(--ui); overflow-wrap: anywhere; }
+.kb .k-scan .ls { margin-top: 14px; font: 500 15px/1.7 var(--mo); color: #c4cdf3; white-space: nowrap; }
+.kb .k-scan .dt { margin-top: 22px; padding: 11px 15px; background: var(--c); color: #000; font: 400 19px/1.3 var(--dis); text-transform: uppercase; overflow-wrap: anywhere; }
 `;
 
 const SCAN_MS = 3_000;
@@ -24,14 +24,14 @@ const SOUND = ["lose", "win", "alert", "alert"] as const;
 export const scan: Effect = async (fx) => {
   const { user, reduced, son, wait, tween, variant } = fx;
   const w = openWin(fx, {
-    x: 360,
-    y: 210,
-    w: 1200,
+    x: 580,
+    y: 280,
+    w: 760,
     title: "Antivirus K-OS",
-    body: `<div class="k-scan"><div class="im"><div class="ph">${portrait("boit", 480)}</div><div class="ray"></div></div><div class="info"><div class="pc">0 %</div><p class="lb">${esc(texte("Analyse de {moi} en cours…"))}</p><div class="ls"></div></div></div>`,
+    body: `<div class="k-scan"><div class="im"><div class="ph">${portrait("boit", 304)}</div><div class="ray"></div></div><div class="info"><div class="pc">0 %</div><p class="lb">${esc(texte("Analyse de {moi} en cours…"))}</p><div class="ls"></div></div></div>`,
   });
   const q = (s: string) => w.body.querySelector<HTMLElement>(s)!;
-  q(".ray").animate([{ transform: "translateX(-120px)" }, { transform: "translateX(480px)" }], { duration: reduced ? 1500 : PASS_MS, direction: "alternate", iterations: 20, easing: reduced ? "linear" : "cubic-bezier(.5,0,.5,1)" });
+  q(".ray").animate([{ transform: "translateX(-76px)" }, { transform: "translateX(304px)" }], { duration: reduced ? 1500 : PASS_MS, direction: "alternate", iterations: 20, easing: reduced ? "linear" : "cubic-bezier(.5,0,.5,1)" });
   son("scan");
   let lines = 0;
   await tween(SCAN_MS, (p) => {
@@ -49,7 +49,7 @@ export const scan: Effect = async (fx) => {
   q(".pc").textContent = end.title;
   q(".pc").classList.add("end");
   q(".lb").textContent = t(end.result);
-  q(".ph").innerHTML = portrait(end.face, 480);
+  q(".ph").innerHTML = portrait(end.face, 304);
   q(".ls").replaceWith(html(`<div class="dt">${esc(t(end.detail))}</div>`));
 
   // L'antivirus infecté : la corruption entre dans l'écran.
@@ -59,7 +59,7 @@ export const scan: Effect = async (fx) => {
     son("creep", 1.5);
     await tween(1500, (p, time) => arm.draw(reduced ? 0.8 : ease(p) * 0.8, time));
   } else await wait(1500);
-  stamp(fx, w.el, t(end.stamp), end.bad ? "bad" : "ok", 640, 370);
+  stamp(fx, w.el, t(end.stamp), end.bad ? "bad" : "ok", 390, 262);
   if (arm) await tween(2200, (_p, time) => arm.draw(0.8, time));
   else await wait(2200);
   void w.close();

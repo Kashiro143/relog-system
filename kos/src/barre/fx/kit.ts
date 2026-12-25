@@ -75,7 +75,7 @@ export function preloadKit() {
   void document.fonts?.load("40px 'K 8bit'").catch(() => {});
 }
 
-const STAMP_MAX = 620;
+const STAMP_MAX = 400;
 const slide = (fx: Pick<Fx, "reduced">, e: Element, from: string, to: string, ms: number, easing?: string) =>
   fx.reduced ? fade(e, from === "none" ? 1 : 0, from === "none" ? 0 : 1, ms) : anim(e, [{ transform: from }, { transform: to }], ms, easing ? { easing } : {});
 export const slideIn = (fx: Pick<Fx, "reduced">, e: Element, from = "translateX(-1920px)") => slide(fx, e, from, "none", 420);
@@ -188,7 +188,7 @@ export function stamp(fx: Pick<Fx, "son">, parent: HTMLElement, text: string, to
   fx.son("stamp");
   const e = html(`<div class="k-stamp ${tone}" style="left:${x}px;top:${y}px">${esc(text)}</div>`, parent);
   // Un long pseudo rétrécit au lieu de sortir de l'écran.
-  for (let f = 44; f > 18 && e.offsetWidth > STAMP_MAX; f -= 2) e.style.fontSize = `${f}px`;
+  for (let f = 30; f > 14 && e.offsetWidth > STAMP_MAX; f -= 2) e.style.fontSize = `${f}px`;
   anim(e, [{ transform: "rotate(-7deg) scale(2)", opacity: 0 }, { transform: "rotate(-7deg)", opacity: 1 }], 220);
   return e;
 }
@@ -240,7 +240,7 @@ export const KIT_STYLE = `
 .kb .k-tx small { display: block; margin-top: 8px; font: 500 18px var(--ui); color: #b9c2ea; }
 .kb .k-beam { position: absolute; top: -60px; background: linear-gradient(90deg, transparent, var(--c) 25%, #fff 50%, var(--c) 75%, transparent); transform-origin: 50% 0; pointer-events: none; }
 .kb .k-px { position: absolute; background: #fff; box-shadow: -5px 0 0 var(--cy), 5px -5px 0 #ffe14a; }
-.kb .k-stamp { position: absolute; z-index: 3; background: #000; color: var(--cy); border: 5px solid currentColor; box-shadow: 0 0 0 4px #000; font: 400 46px var(--dis); text-transform: uppercase; padding: 12px 30px; transform: rotate(-7deg); white-space: nowrap; }
+.kb .k-stamp { position: absolute; z-index: 3; background: #000; color: var(--cy); border: 4px solid currentColor; box-shadow: 0 0 0 3px #000; font: 400 32px var(--dis); text-transform: uppercase; padding: 8px 20px; transform: rotate(-7deg); white-space: nowrap; }
 .kb .k-stamp.bad { color: var(--rd); }
 .kb .k-cut { position: absolute; left: 0; right: 0; top: 350px; height: 340px; z-index: 40; --c: var(--cy); }
 .kb .k-cut.danger { --c: var(--rd); }

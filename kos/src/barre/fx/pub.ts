@@ -13,23 +13,24 @@ export const PUB_STYLE = `
 .kb .k-ad.coin { --c1: #1c1400; --c2: #6b4a00; --hi: #ffb81c; --btn: #ffb81c; --btx: #1c1400; }
 .kb .k-ad.vpn { --c1: #05060a; --c2: #16305c; --hi: #00d4ff; --btn: #00d4ff; --btx: #00131a; }
 .kb .k-ad.meme { --c1: #ffe08a; --c2: #fff7d6; --hi: #e0392b; --btn: #e0392b; --btx: #fff; --ink: #231a00; }
-.kb .k-ad.main { height: 440px; padding: 48px 56px; }
-.kb .k-ad .tx { width: 620px; }
-.kb .k-ad h2 { font: 900 60px/1.04 var(--ui); color: var(--hi); letter-spacing: -1px; overflow-wrap: anywhere; }
-.kb .k-ad p { margin-top: 20px; font: 700 26px/1.35 var(--ui); overflow-wrap: anywhere; }
-.kb .k-ad .cta { display: inline-block; margin-top: 24px; padding: 16px 34px; border-radius: 40px; background: var(--btn); color: var(--btx); font: 900 27px var(--ui); }
-.kb .k-ad .star { position: absolute; right: 40px; top: 60px; width: 240px; height: 240px; display: flex; align-items: center; justify-content: center; background: var(--hi); color: var(--c1); font: 900 35px/1.05 var(--ui); text-align: center; transform: rotate(12deg); clip-path: polygon(50% 0, 61% 17%, 79% 9%, 81% 29%, 100% 35%, 88% 51%, 100% 68%, 80% 73%, 77% 93%, 59% 84%, 45% 100%, 36% 82%, 16% 88%, 18% 68%, 0 60%, 14% 45%, 4% 26%, 25% 24%, 30% 5%, 45% 15%); }
-.kb .k-ad .skip { position: absolute; right: 0; bottom: 34px; padding: 16px 26px; background: #000d; color: #fff; border: 2px solid #fff6; font: 700 24px var(--ui); font-variant-numeric: tabular-nums; }
+.kb .k-ad.main { height: 310px; padding: 34px 40px; }
+.kb .k-ad .tx { width: 434px; }
+.kb .k-ad h2 { font: 900 42px/1.04 var(--ui); color: var(--hi); letter-spacing: -1px; overflow-wrap: anywhere; }
+.kb .k-ad p { margin-top: 14px; font: 700 20px/1.35 var(--ui); overflow-wrap: anywhere; }
+.kb .k-ad .cta { display: inline-block; margin-top: 16px; padding: 11px 24px; border-radius: 40px; background: var(--btn); color: var(--btx); font: 900 20px var(--ui); }
+.kb .k-ad .star { position: absolute; right: 28px; top: 42px; width: 168px; height: 168px; display: flex; align-items: center; justify-content: center; background: var(--hi); color: var(--c1); font: 900 24px/1.05 var(--ui); text-align: center; transform: rotate(12deg); clip-path: polygon(50% 0, 61% 17%, 79% 9%, 81% 29%, 100% 35%, 88% 51%, 100% 68%, 80% 73%, 77% 93%, 59% 84%, 45% 100%, 36% 82%, 16% 88%, 18% 68%, 0 60%, 14% 45%, 4% 26%, 25% 24%, 30% 5%, 45% 15%); }
+.kb .k-ad .skip { position: absolute; right: 0; bottom: 24px; padding: 11px 18px; background: #000d; color: #fff; border: 2px solid #fff6; font: 700 19px var(--ui); font-variant-numeric: tabular-nums; }
 .kb .k-ad .skip.on { background: #fff; color: #000; }
-.kb .k-ad .sig { position: absolute; left: 56px; bottom: 28px; font: 700 26px/1.2 var(--ui); white-space: nowrap; }
+.kb .k-ad .sig { position: absolute; left: 40px; bottom: 20px; font: 700 20px/1.2 var(--ui); white-space: nowrap; }
 .kb .k-ad .sig b { padding: 2px 12px; background: var(--hi); color: var(--c1); font-weight: 900; }
 .kb .k-ad.stick { position: absolute; z-index: 3; padding: 16px 24px; color: var(--hi); font: 900 25px var(--ui); white-space: nowrap; }
 `;
 
 const SPOTS = [[40, 80], [1520, 50], [80, 690], [1480, 380], [240, 930], [960, 950], [50, 400], [700, 40], [1160, 60], [560, 930], [1500, 930], [60, 560], [1560, 220], [330, 60]];
-/** Fenêtre de la pub et portrait à côté. */
-export const PUB_AT = { x: 420, y: 150, w: 1000 };
-export const MOI_AT = { x: 1330, y: 640, w: 400 };
+/** Fenêtre de la pub, à peine plus du tiers de l'écran pour laisser voir le jeu, et portrait à côté. */
+export const PUB_AT = { x: 560, y: 230, w: 700 };
+export const MOI_AT = { x: 1190, y: 560, w: 340 };
+export const moi = (ad: Ad) => portrait(ad.face, 340, 212);
 
 export const corpsPub = (ad: Ad, t: (s: string) => string) =>
   `<div class="k-ad main ${ad.look}"><div class="tx"><h2>${t(ad.title)}</h2><p>${t(ad.text)}</p><div class="cta">${t(ad.cta)}</div></div><div class="star">100 %<br>GRATUIT</div><div class="skip">Passer l'annonce dans <b>5</b></div>${ad.by ? `<div class="sig">Pub de <b>${esc(ad.by)}</b></div>` : ""}</div>`;
@@ -38,14 +39,14 @@ export const corpsPub = (ad: Ad, t: (s: string) => string) =>
 export function fitPub(main: HTMLElement) {
   const tx = main.querySelector<HTMLElement>(".tx")!;
   const [h2, p, cta] = ["h2", "p", ".cta"].map((s) => tx.querySelector<HTMLElement>(s)!);
-  for (let k = 1; k > 0.5 && tx.offsetHeight > 310; k -= 0.05) {
-    h2.style.fontSize = `${60 * k}px`;
-    p.style.fontSize = `${Math.max(20, 26 * k)}px`;
-    cta.style.fontSize = `${Math.max(20, 27 * k)}px`;
+  for (let k = 1; k > 0.5 && tx.offsetHeight > 218; k -= 0.05) {
+    h2.style.fontSize = `${42 * k}px`;
+    p.style.fontSize = `${Math.max(16, 20 * k)}px`;
+    cta.style.fontSize = `${Math.max(16, 20 * k)}px`;
   }
   // Un long pseudo ne passe pas sous « Passer l'annonce ».
   const sig = main.querySelector<HTMLElement>(".sig");
-  if (sig) for (let f = 26; f > 14 && sig.offsetWidth > 580; f--) sig.style.fontSize = `${f}px`;
+  if (sig) for (let f = 20; f > 12 && sig.offsetWidth > 400; f--) sig.style.fontSize = `${f}px`;
 }
 
 /** La signature est dans la pub : l'onglet dit seulement ce que c'est. */
@@ -68,7 +69,7 @@ export async function pub(fx: Fx, ad: Ad): Promise<void> {
   w.body.style.overflow = "visible";
   if (ad.by) fitPub(w.body.firstElementChild as HTMLElement);
   (w.body.firstElementChild as HTMLElement).style.transform = `rotate(${R(-2.5, 2.5)}deg) scale(1.02)`;
-  const me = openWin(fx, { ...MOI_AT, title: "{moi}", body: portrait(ad.face, 400, 250) });
+  const me = openWin(fx, { ...MOI_AT, title: "{moi}", body: moi(ad) });
   me.el.style.zIndex = "4";
 
   const spots = pickFew(SPOTS, SPOTS.length);

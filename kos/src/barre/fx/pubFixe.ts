@@ -1,7 +1,7 @@
 import type { Ad } from "../bugContent";
 import { texte } from "../identite";
-import { KIT_STYLE, esc, html, portrait, winHtml } from "./kit";
-import { MOI_AT, PUB_AT, PUB_STYLE, corpsPub, fitPub, onglet } from "./pub";
+import { KIT_STYLE, esc, html, winHtml } from "./kit";
+import { MOI_AT, PUB_AT, PUB_STYLE, corpsPub, fitPub, moi, onglet } from "./pub";
 
 // La fausse pub en image fixe, au moment où tout est collé : l'aperçu de l'Atelier.
 // Même dessin que sur le stream, sans animation ni son.
@@ -11,7 +11,7 @@ const H = 1080;
 /** Place et rotation des autocollants : toujours les mêmes, l'aperçu ne bouge pas pendant la frappe. */
 const STICKS = [[40, 80, -8], [1480, 380, 7], [80, 690, 6], [240, 930, -5], [960, 950, 4], [1160, 60, -4]];
 /** Vue rapprochée, pour un téléphone ou une carte du dock : la fenêtre seule, sans morceaux coupés autour. */
-const NEAR = { x: 372, y: 82, w: 1100, h: 619 };
+const NEAR = { x: 525, y: 184, w: 770, h: 433 };
 
 const STYLE = `
 .pub-fixe { position: relative; overflow: hidden; aspect-ratio: 16 / 9; contain: strict; }
@@ -29,7 +29,7 @@ export function pubFixe(root: HTMLElement, ad: Ad, near = false, on = -1): void 
   root.setAttribute("role", "img");
   root.setAttribute("aria-label", `${ad.title}. ${ad.text} Bouton : ${ad.cta}${ad.by ? `. Pub de ${ad.by}` : ""}`);
   const texts = [...ad.bits, ad.cta];
-  const kb = html(`<div class="kb"><div class="k-fx">${winHtml({ ...PUB_AT, title: onglet(ad), icon: "fleches", body: corpsPub(ad, t) })}${winHtml({ ...MOI_AT, title: "{moi}", body: portrait(ad.face, 400, 250) })}${STICKS.map(([x, y, r], i) => `<div class="k-ad stick ${ad.look}${i === on ? " on" : ""}" style="left:${x}px;top:${y}px;transform:rotate(${r}deg)">${t(texts[i % texts.length])}</div>`).join("")}</div></div>`);
+  const kb = html(`<div class="kb"><div class="k-fx">${winHtml({ ...PUB_AT, title: onglet(ad), icon: "fleches", body: corpsPub(ad, t) })}${winHtml({ ...MOI_AT, title: "{moi}", body: moi(ad) })}${STICKS.map(([x, y, r], i) => `<div class="k-ad stick ${ad.look}${i === on ? " on" : ""}" style="left:${x}px;top:${y}px;transform:rotate(${r}deg)">${t(texts[i % texts.length])}</div>`).join("")}</div></div>`);
   const main = kb.querySelector<HTMLElement>(".main")!;
   main.parentElement!.style.overflow = "visible";
   main.style.transform = "rotate(-1deg) scale(1.02)";

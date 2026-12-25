@@ -17,7 +17,7 @@ export function demoBackend(): Backend {
   const minute = { is_enabled: true, global_cooldown_seconds: 60 };
   let all = [
     ...BUGS.slice(0, 5).map((b) => make(`b-${b.id}`, b.title, b.cost, { prompt: b.prompt, global_cooldown_setting: minute })),
-    make("b-maj", "Mise à jour forcée", 750, { prompt: BUGS.at(-1)!.prompt, global_cooldown_setting: minute }),
+    make("b-maj", "Mise à jour forcée", 750, { prompt: BUGS.find((b) => b.id === "maj")!.prompt, global_cooldown_setting: minute }),
     make("pub", PUB.title, PUB.cost, { is_paused: true, is_user_input_required: true, prompt: "Crée ta pub puis écris ton code." }),
     make("defi", "Proposer un défi", 2500, { is_user_input_required: true, prompt: "Ton défi ?", background_color: "#9147FF" }),
     make("tts", "Cookie TTS", 100, { is_user_input_required: true }),

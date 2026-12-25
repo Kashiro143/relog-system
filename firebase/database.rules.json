@@ -1140,6 +1140,8 @@
             "captcha": { ".validate": "newData.isString() && newData.val().length <= 64" },
             "intrusion": { ".validate": "newData.isString() && newData.val().length <= 64" },
             "maj": { ".validate": "newData.isString() && newData.val().length <= 64" },
+            "surcharge": { ".validate": "newData.isString() && newData.val().length <= 64" },
+            "corruption": { ".validate": "newData.isString() && newData.val().length <= 64" },
             "$other": { ".validate": false }
           },
           "event": {
@@ -1151,6 +1153,7 @@
             "at": { ".validate": "newData.isNumber() && newData.val() <= now" },
             "variant": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 9 && newData.val() % 1 == 0" },
             "creation": { ".validate": "newData.isString() && newData.val().matches(/^c[a-z0-9]{10}$/)" },
+            "double": { ".validate": "newData.val() == true" },
             "$other": { ".validate": false }
           },
           "faults": {
@@ -1186,12 +1189,27 @@
             },
             "$other": { ".validate": false }
           },
+          "epreuve": {
+            ".validate": "newData.hasChildren(['kind', 'seq', 'user', 'login', 'at', 'from', 'until', 'crans', 'last'])",
+            "kind": { ".validate": "newData.val() == 'surcharge' || newData.val() == 'corruption'" },
+            "seq": { ".validate": "newData.isNumber()" },
+            "user": { ".validate": "newData.isString() && newData.val().length <= 40" },
+            "login": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40" },
+            "at": { ".validate": "newData.isNumber() && newData.val() <= now" },
+            "from": { ".validate": "newData.isNumber() && newData.val() <= now + 120000" },
+            "until": { ".validate": "newData.isNumber() && newData.val() <= now + 120000" },
+            "crans": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 6 && newData.val() % 1 == 0" },
+            "last": { ".validate": "newData.isNumber() && newData.val() <= now + 5000" },
+            "result": { ".validate": "(newData.val() == 'gagne' || newData.val() == 'perdu') && newData.parent().child('until').exists()" },
+            "endedAt": { ".validate": "newData.isNumber() && newData.val() <= now + 5000 && newData.parent().child('until').exists()" },
+            "$other": { ".validate": false }
+          },
           "effets": {
             "patch": {
               ".validate": "newData.hasChildren(['n', 'from', 'until'])",
               "n": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 4 && newData.val() % 1 == 0" },
               "from": { ".validate": "newData.isNumber() && newData.val() <= now + 120000" },
-              "until": { ".validate": "newData.isNumber() && newData.val() <= now + 120000" },
+              "until": { ".validate": "newData.isNumber() && newData.val() <= now + 180000" },
               "$other": { ".validate": false }
             },
             "travers": {
@@ -1206,6 +1224,28 @@
               "user": { ".validate": "newData.isString() && newData.val().length <= 40" },
               "until": { ".validate": "newData.isNumber() && newData.val() <= now + 120000" },
               "$other": { ".validate": false }
+            },
+            "fusible": {
+              ".validate": "newData.hasChildren(['from', 'until'])",
+              "from": { ".validate": "newData.isNumber() && newData.val() <= now + 120000" },
+              "until": { ".validate": "newData.isNumber() && newData.val() <= now + 120000" },
+              "$other": { ".validate": false }
+            },
+            "bords": {
+              ".validate": "newData.hasChildren(['from', 'until', 'user'])",
+              "from": { ".validate": "newData.isNumber() && newData.val() <= now + 120000" },
+              "until": { ".validate": "newData.isNumber() && newData.val() <= now + 120000" },
+              "user": { ".validate": "newData.isString() && newData.val().length <= 40" },
+              "$other": { ".validate": false }
+            },
+            "boucliers": {
+              "$id": {
+                ".validate": "$id.matches(/^b[0-4]$/) && newData.hasChildren(['user', 'login', 'until'])",
+                "user": { ".validate": "newData.isString() && newData.val().length <= 40" },
+                "login": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40" },
+                "until": { ".validate": "newData.isNumber() && newData.val() <= now + 14700000" },
+                "$other": { ".validate": false }
+              }
             },
             "stop": { ".validate": "newData.isNumber() && newData.val() <= now" },
             "$other": { ".validate": false }
@@ -1223,6 +1263,8 @@
               "captcha": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100 && newData.val() % 1 == 0" },
               "intrusion": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100 && newData.val() % 1 == 0" },
               "maj": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100 && newData.val() % 1 == 0" },
+              "surcharge": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100 && newData.val() % 1 == 0" },
+              "corruption": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100 && newData.val() % 1 == 0" },
               "$other": { ".validate": false }
             },
             "$other": { ".validate": false }

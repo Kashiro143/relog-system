@@ -7,6 +7,7 @@ import { BEAT_MS, isVisible, secondsLeft, type Fault } from "../barre/faults";
 import { defenseStatus, type Status } from "../barre/defenseStatus";
 import { createFaultView, injectTheme, type FaultView } from "../barre/faultView";
 import { icon } from "../barre/fx/theme";
+import { EPREUVE_ID, epreuveFault, epreuvePhase } from "../barre/epreuve";
 import { startHeartbeat } from "../barre/heartbeat";
 import { GRACE_MS, flux, phase } from "../barre/intrusion";
 import { DEFAULT_BARRE, type BarreState } from "../barre/model";
@@ -104,7 +105,8 @@ function renderIntrusion(now: number): boolean {
 
 function render() {
   const now = serverNow();
-  const live = world.faults.filter((f) => isVisible(f, now));
+  const trial = epreuveFault(world.epreuve, now);
+  const live = [...(trial ? [trial] : []), ...world.faults.filter((f) => isVisible(f, now))];
   // Dans la coque, chaque panne a sa fenêtre ; la page garde celles qui n'ont pas pu s'ouvrir.
   const inPage = shell ? shell.sync(live) : live;
   const keys = new Set(inPage.map(keyOf));
@@ -136,24 +138,27 @@ function render() {
 
 let first = true;
 store.watch((s) => {
+  const seq = world.epreuve?.seq;
   held = (first ? null : defenseStatus(world, s, serverNow())) ?? held;
   // Un résultat seulement : ce qui est en cours se recalcule. Et une nouvelle attaque efface l'ancien résultat.
-  if (held?.tone === "info" || s.faults.some((f) => !world.faults.some((o) => o.attack === f.attack))) held = null;
+  if (held?.tone === "info" || s.faults.some((f) => !world.faults.some((o) => o.attack === f.attack)) || (s.epreuve && s.epreuve.seq !== seq)) held = null;
   first = false;
   world = s;
   render();
 });
 // Depuis un Web Worker : cachée derrière le jeu, la page doit quand même retirer une panne à l'heure.
 startHeartbeat(render, 1000);
+// Pendant une épreuve, « Attends ! » doit changer à l'instant juste.
+startHeartbeat(() => ["arrive", "joue"].includes(epreuvePhase(world.epreuve, serverNow())) && render(), 150);
 
 // Clavier, pour le captcha le plus ancien : 1 à 9 cochent une case (ou 1 à 3 répondent), Entrée valide.
-// Sans captcha, Entrée appuie sur le gros bouton.
+// Sans captcha, Entrée appuie sur le gros bouton. Une épreuve passe avant tout.
 addEventListener("keydown", (e) => {
   if (e.repeat || e.ctrlKey || e.altKey || e.metaKey) return;
   // Sur un bouton, Entrée appuie déjà dessus.
   if (e.key === "Enter" && document.activeElement instanceof HTMLButtonElement) return;
   const oldest = (kind: Fault["kind"]) => [...wins.values()].filter((x) => x.f.kind === kind && !x.busy).sort((a, b) => a.f.at - b.f.at)[0];
-  const w = oldest("captcha") ?? oldest("bouton");
+  const w = e.key === "Enter" && [...wins.values()].find((x) => x.f.id === EPREUVE_ID && !x.busy) || (oldest("captcha") ?? oldest("bouton"));
   if (w?.view.key(e.key)) e.preventDefault();
 });
 

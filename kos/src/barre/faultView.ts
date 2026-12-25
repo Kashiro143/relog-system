@@ -1,6 +1,7 @@
 import "./fault.css";
 import { CANCEL_LINES } from "./bugContent";
 import { BUTTONS, CANCEL_BUTTON, POPUP_EVERY_MS, spanOf, captchaOf, popupLineOf, type Fault } from "./faults";
+import { CRANS } from "./epreuve";
 import { BUGS } from "./model";
 import { THEME_VARS, TILE_LABEL, TILE_STYLE, icon, tile } from "./fx/theme";
 import { texte } from "./identite";
@@ -38,14 +39,16 @@ export function createFaultView(f: Fault, on: { close(): void; answer(picks: num
   injectTheme();
   const captcha = f.kind === "captcha";
   const button = f.kind === "bouton" ? (BUTTONS[f.n] ?? BUTTONS[0]) : null;
+  const trial = f.kind === "delester" || f.kind === "recharger" ? f.kind : null;
+  const name = trial ? (trial === "delester" ? "Surcharge" : "Corruption") : button ? (BUGS.find((b) => b.id === button.bug)?.title ?? "") : "";
   const box = el(`win ${f.kind}`, "", "section");
   const time = el("", "", "time");
   const head = el("", "", "header");
   const title = el("tb");
-  title.innerHTML = icon(captcha || button ? "power" : "fleches");
-  title.append(el("", captcha ? "Captcha K-OS" : button ? (BUGS.find((b) => b.id === button.bug)?.title ?? "") : "Erreur", "span"));
+  title.innerHTML = icon(captcha || button || trial ? "power" : "fleches");
+  title.append(el("", captcha ? "Captcha K-OS" : name || "Erreur", "span"));
   head.append(title, el("hz"), time);
-  const txt = el("txt", captcha || button ? "" : texte(popupLineOf(f.n), f.user), "p");
+  const txt = el("txt", captcha || button || trial ? "" : texte(popupLineOf(f.n), f.user), "p");
   const fail = el("fail", "", "p");
   fail.setAttribute("role", "alert");
   const body = el("bd");
@@ -92,7 +95,18 @@ export function createFaultView(f: Fault, on: { close(): void; answer(picks: num
   let n = f.n;
   const big = el("big", button?.label ?? "", "button");
   let refused = 0;
-  if (button) {
+  const crans = el("crans");
+  crans.setAttribute("role", "img");
+  if (trial) {
+    big.textContent = trial === "delester" ? "Délester" : "Recharger";
+    big.addEventListener("click", () => on.close());
+    txt.remove();
+    if (trial === "recharger") {
+      crans.append(...Array.from({ length: CRANS }, () => el("", "", "i")));
+      body.append(crans);
+    }
+    body.append(big, bar);
+  } else if (button) {
     // « Annuler » ne répare rien : il répond.
     big.addEventListener("click", () => (f.n === CANCEL_BUTTON ? (big.textContent = CANCEL_LINES[refused++ % CANCEL_LINES.length]) : on.close()));
     txt.remove();
@@ -126,15 +140,23 @@ export function createFaultView(f: Fault, on: { close(): void; answer(picks: num
       const msg = error || wrong;
       if (fail.textContent !== msg) fail.textContent = msg;
       time.textContent = `${left} s`;
-      box.classList.toggle("busy", busy);
+      // Une épreuve se clique plusieurs fois de suite : elle ne pâlit pas entre deux.
+      box.classList.toggle("busy", busy && !trial);
+      if (trial === "recharger") {
+        [...crans.children].forEach((c, i) => c.classList.toggle("on", i < next.n));
+        crans.setAttribute("aria-label", `${next.n} crans sur ${CRANS}`);
+        box.classList.toggle("rouge", !!next.rouge);
+        const label = next.rouge ? "Attends !" : "Recharger";
+        if (big.textContent !== label) big.textContent = label;
+      }
       // Captcha : temps restant. Pop-up : temps avant qu'elle en ouvre une autre.
       const every = POPUP_EVERY_MS / 1000;
       const total = spanOf(next) / 1000;
-      const part = captcha || button ? left / total : next.until ? (left % every || every) / every : 0;
+      const part = captcha || button || trial ? left / total : next.until ? (left % every || every) / every : 0;
       fill.style.transform = `scaleX(${part})`;
     },
     key(k) {
-      if (button && k === "Enter") return big.click(), true;
+      if ((button || trial) && k === "Enter") return big.click(), true;
       if (!captcha) return false;
       const i = Number(k) - 1;
       if (cells[i]) pick(i);

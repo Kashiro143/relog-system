@@ -169,7 +169,7 @@ test("textes façon système : premier texte de chaque liste", () => {
 });
 
 test("BUGS : prix, notification et limites de récompense", () => {
-  assert.deepEqual(Object.fromEntries(BUGS.map((b) => [b.id, b.cost])), { fakead: 500, popups: 1000, crash: 750, projectile: 300, ecranbleu: 750, scan: 500, captcha: 1000, intrusion: 5000, maj: 750 });
+  assert.deepEqual(Object.fromEntries(BUGS.map((b) => [b.id, b.cost])), { fakead: 500, popups: 1000, crash: 750, projectile: 300, ecranbleu: 750, scan: 500, captcha: 1000, intrusion: 5000, maj: 750, surcharge: 1000, corruption: 1500 });
   assert.match(BUGS.find((b) => b.id === "intrusion")!.prompt, /!maj/);
   for (const b of BUGS) {
     assert.ok(isBug(b.id));

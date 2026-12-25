@@ -695,6 +695,38 @@ describe("Barre K-OS", () => {
     }
     await assertFails(db.ref("relog/barre/Titou/son/volume").set(5));
   });
+  test("surcharge et corruption : épreuve, bouclier, fusible et bords", async () => {
+    const db = as("r", REINDAL);
+    const at = (p) => db.ref(`relog/barre/Reindal/${p}`);
+    const now = Date.now();
+    const epreuve = { kind: "corruption", seq: 30, user: "Bob", login: "bob", at: TS, from: now + 4000, until: now + 19000, crans: 0, last: 0 };
+    for (const bug of ["surcharge", "corruption"]) {
+      await assertSucceeds(at(`rewards/${bug}`).set("abc"));
+      await assertSucceeds(at(`son/bugs/${bug}`).set(80));
+    }
+    await assertSucceeds(at("").update({ event: { seq: 30, kind: "bug", text: "corruption", user: "Bob", at: TS, variant: 0, double: true }, epreuve }));
+    await assertSucceeds(at("epreuve").set({ ...epreuve, crans: 6, last: now, result: "gagne", endedAt: now }));
+    await assertSucceeds(at("").update({ "epreuve/result": "perdu", "epreuve/endedAt": TS, "effets/fusible": { from: now, until: now + 30000 }, "effets/bords": { from: now, until: now + 60000, user: "Bob" } }));
+    await assertSucceeds(at("effets/boucliers/b4").set({ user: "Bob", login: "bob", until: now + 4 * 3600000 }));
+    await assertSucceeds(at("effets/patch").set({ n: 4, from: now + 12500, until: now + 132500 }));
+    await assertSucceeds(anon().ref("relog/barre/Reindal/epreuve").get());
+    const bad = {
+      "epreuve": [{ kind: "scan" }, { crans: 7 }, { crans: 1.5 }, { crans: -1 }, { user: "x".repeat(41) }, { login: "" }, { until: now + 200000 }, { until: null }, { at: now + 3600000 }, { last: now + 3600000 }, { result: "nul" }, { endedAt: now + 3600000 }, { pirate: 1 }].map((x) => ({ ...epreuve, ...x })),
+      "event/double": [false, "oui"],
+      "effets/fusible": [{ from: now }, { from: now, until: now + 200000 }, { from: now, until: now, pirate: 1 }],
+      "effets/bords": [{ from: now, until: now }, { from: now, until: now + 200000, user: "Bob" }, { from: now, until: now, user: "x".repeat(41) }],
+      "effets/boucliers/b5": [{ user: "Bob", login: "bob", until: now }],
+      "effets/boucliers/b0": [{ user: "Bob", login: "", until: now }, { user: "Bob", login: "bob", until: now + 5 * 3600000 }, { user: "Bob", login: "bob", until: now, pirate: 1 }],
+    };
+    for (const [path, values] of Object.entries(bad)) for (const v of values) await assertFails(at(path).set(v));
+    for (const who of [anon(), as("x", STRANGER)]) {
+      await assertFails(who.ref("relog/barre/Reindal/epreuve").set(epreuve));
+      await assertFails(who.ref("relog/barre/Reindal/effets/boucliers/b0").remove());
+    }
+    // Effacée par « Tout arrêter » : un résultat en retard ne la recrée pas.
+    await assertSucceeds(at("epreuve").remove());
+    await assertFails(at("").update({ "epreuve/result": "perdu", "epreuve/endedAt": TS }));
+  });
   test("refuse les valeurs inconnues, les champs en trop et la barre des autres", async () => {
     const db = as("r", REINDAL);
     await assertFails(db.ref("relog/barre/Reindal/current").set({ name: "x", from: "chat" }));

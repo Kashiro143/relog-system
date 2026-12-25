@@ -3,11 +3,11 @@ import assert from "node:assert/strict";
 import { BugRedeemer } from "./redeem.ts";
 
 const r = (rewardId: string, id = "x", user = "Bob") => ({ id, rewardId, rewardTitle: "", cost: 1, userId: "1", login: user.toLowerCase(), user, input: "", at: 0 });
-const REWARDS = { crash: "R1", scan: "R2", intrusion: "RI", ecranbleu: "RB", maj: "RM", fakead: "RP" };
+const REWARDS = { crash: "R1", scan: "R2", intrusion: "RI", ecranbleu: "RB", maj: "RM", fakead: "RP", surcharge: "RS", corruption: "RC" };
 
-function setup(o: { fireFails?: boolean; fulfillFails?: boolean; start?: "started" | "absent" | "busy" | "erreur" } = {}) {
+function setup(o: { fireFails?: boolean; fulfillFails?: boolean; start?: "started" | "absent" | "busy" | "erreur"; epreuve?: "started" | "prolongee" | "absent" | "busy"; shieldFails?: boolean } = {}) {
   const calls: string[] = [];
-  const s = { calls, busy: false, now: 1_000_000, onWait: () => {} };
+  const s = { calls, busy: false, trial: false, shields: new Set<string>(), now: 1_000_000, onWait: () => {} };
   const red = new BugRedeemer({
     fire: async (bug, user) => {
       calls.push(`fire ${bug} ${user}`);
@@ -24,7 +24,19 @@ function setup(o: { fireFails?: boolean; fulfillFails?: boolean; start?: "starte
       if ((o.start ?? "started") === "started") s.busy = true;
       return o.start ?? "started";
     },
-    busy: () => s.busy,
+    epreuve: async (kind, user, login) => {
+      calls.push(`epreuve ${kind} ${user} ${login}`);
+      if (s.busy || s.trial) return "busy";
+      if ((o.epreuve ?? "started") === "started") s.trial = true;
+      return o.epreuve ?? "started";
+    },
+    blocked: async (login) => {
+      if (!s.shields.has(login)) return false;
+      if (o.shieldFails) throw new Error("db");
+      s.shields.delete(login);
+      return true;
+    },
+    busy: () => (s.busy ? "intrusion" : s.trial ? "epreuve" : ""),
     now: () => s.now,
     wait: async (ms) => {
       calls.push(`wait ${ms}`);
@@ -165,4 +177,79 @@ test("deux plein écran : un départ raté est remboursé et ne lance pas la pau
   await red.handle(r("RB", "a"));
   await red.handle(r("RM", "b"));
   assert.deepEqual(acts(), ["fire ecranbleu Bob", "CANCELED RB a", "fire maj Bob", "CANCELED RM b"]);
+});
+
+test("épreuve : validée si elle part ou se prolonge, remboursée sans Défense", async () => {
+  for (const [epreuve, st] of [["started", "FULFILLED"], ["prolongee", "FULFILLED"], ["absent", "CANCELED"]] as const) {
+    const { red, acts } = setup({ epreuve });
+    await red.setRewards(REWARDS);
+    await red.handle(r("RC"));
+    assert.deepEqual(acts(), ["epreuve corruption Bob bob", `${st} RC x`]);
+  }
+  // Remboursée : elle ne retarde pas le prochain bug plein écran.
+  const { red, acts } = setup({ epreuve: "absent" });
+  await red.setRewards(REWARDS);
+  await red.handle(r("RS", "a"));
+  await red.handle(r("RB", "b"));
+  assert.deepEqual(acts().slice(1), ["CANCELED RS a", "fire ecranbleu Bob", "FULFILLED RB b"]);
+});
+
+test("épreuve en cours : tous les achats attendent, intrusion comprise, puis partent un par un", async () => {
+  const { red, s, acts, calls } = setup();
+  await red.setRewards(REWARDS);
+  await red.handle(r("RC", "a"));
+  await red.handle(r("R1", "b", "Zoé"));
+  await red.handle(r("RI", "c", "Max"));
+  await red.release();
+  assert.deepEqual(acts(), ["epreuve corruption Bob bob", "FULFILLED RC a"]);
+  assert.ok(calls.some((c) => c.startsWith("log Zoé") && c.includes("fin de l'épreuve")));
+  s.trial = false;
+  await red.release();
+  assert.deepEqual(acts().slice(2), ["fire crash Zoé", "FULFILLED R1 b", "wait 6000", "start Max max", "FULFILLED RI c", "wait 6000"]);
+});
+
+test("deux épreuves achetées en même temps : la seconde attend, rien n'est perdu", async () => {
+  const { red, s, acts } = setup();
+  await red.setRewards(REWARDS);
+  await Promise.all([red.handle(r("RC", "a")), red.handle(r("RC", "b", "Zoé"))]);
+  assert.deepEqual(acts().filter((c) => c.startsWith("FULFILLED") || c.startsWith("CANCELED")), ["FULFILLED RC a"]);
+  s.trial = false;
+  await red.release();
+  assert.ok(acts().includes("FULFILLED RC b"));
+});
+
+test("bouclier : bloque une seule fois, remboursé, sans lancer la pause plein écran", async () => {
+  const { red, s, acts } = setup();
+  await red.setRewards(REWARDS);
+  s.shields.add("bob");
+  await red.handle(r("RB", "a"));
+  await red.handle(r("RM", "b"));
+  assert.deepEqual(acts(), ["CANCELED RB a", "fire maj Bob", "FULFILLED RM b"]);
+  s.shields.add("bob");
+  await red.handle(r("RI", "c"));
+  assert.deepEqual(acts().slice(3), ["CANCELED RI c"]);
+  // Déjà une intrusion : remboursé sans user le bouclier.
+  s.busy = true;
+  s.shields.add("bob");
+  await red.handle(r("RI", "d"));
+  assert.deepEqual([acts().at(-1), s.shields.has("bob")], ["CANCELED RI d", true]);
+});
+
+test("bouclier : un achat en attente est vérifié à son départ", async () => {
+  const { red, s, acts } = setup();
+  await red.setRewards(REWARDS);
+  s.trial = true;
+  await red.handle(r("R1", "a"));
+  s.shields.add("bob");
+  s.trial = false;
+  await red.release();
+  assert.deepEqual(acts().slice(0, 1), ["CANCELED R1 a"]);
+});
+
+test("bouclier impossible à retirer : remboursé, le bug ne part pas", async () => {
+  const { red, s, acts } = setup({ shieldFails: true });
+  await red.setRewards(REWARDS);
+  s.shields.add("bob");
+  await red.handle(r("R1", "a"));
+  assert.deepEqual([acts(), s.shields.has("bob")], [["CANCELED R1 a"], true]);
 });

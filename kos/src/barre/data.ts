@@ -29,10 +29,11 @@ export function saveProgram(actorId: string, p: Pick<BarreState, "current" | "ne
 }
 
 /** Envoie un événement, ses pannes et ses effets (`extra`) d'un seul coup : la source reçoit toujours tout ensemble. */
-export function fireBarreEvent(actorId: string, prevSeq: number, kind: "bug" | "test", text: string, user?: string, faults: NewFaults = {}, variant = 0, extra: Record<string, unknown> = {}, creation?: string): Promise<void> {
+export function fireBarreEvent(actorId: string, prevSeq: number, kind: "bug" | "test", text: string, user?: string, faults: NewFaults = {}, variant = 0, extra: Record<string, unknown> = {}, creation?: string, double = false): Promise<void> {
   const event: Record<string, unknown> = { seq: prevSeq + 1, kind, text: text.slice(0, 40), at: serverTimestamp(), variant };
   if (user) event.user = user.slice(0, 40);
   if (creation) event.creation = creation;
+  if (double) event.double = true;
   const rows = Object.entries(faults).map(([id, f]) => [`faults/${id}`, { ...f, at: serverTimestamp() }]);
   return saveBarre(actorId, { event, ...extra, ...Object.fromEntries(rows) });
 }

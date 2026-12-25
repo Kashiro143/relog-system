@@ -35,7 +35,7 @@ export const maj: Effect = async (fx) => {
   const t = (s: string) => esc(texte(s, fx.user));
   const e = html(
     `<div class="k-maj"><div class="s1"></div><div class="s2"><div class="n">0</div>
-    <div class="nv" hidden><b>Notes de version · K-OS ${version}</b><ul><li>Nouveau : ${t(patch.line)} (60 s)</li>${pickFew(MAJ_NOTES, 3).map((n) => `<li>· ${t(n)}</li>`).join("")}</ul></div>
+    <div class="nv" hidden><b>Notes de version · K-OS ${version}</b><ul><li>Nouveau : ${t(patch.line)} (${fx.double ? 120 : 60} s)</li>${pickFew(MAJ_NOTES, 3).map((n) => `<li>· ${t(n)}</li>`).join("")}</ul></div>
     <div class="st"><div class="rg"><svg viewBox="0 0 200 200"><g fill="none" stroke-width="17"><circle cx="100" cy="100" r="88" stroke="#0b2a8c" stroke-dasharray="${SEG} ${GAP}"/><circle class="go" cx="100" cy="100" r="88" stroke="currentColor" stroke-dasharray="0 999" transform="rotate(-90 100 100)" pathLength="552.9"/></g></svg><div>${icon("power")}</div></div>
     <div><h2>Mise à jour forcée</h2><p class="l"></p></div></div></div></div>`,
     layer,
@@ -82,5 +82,5 @@ export const maj: Effect = async (fx) => {
   son("whoosh", 0.3);
   slideOut(fx, e, "translateX(1400px)");
   await wait(340);
-  fx.note(`Patch ${version}`, `${patch.name} · 60 s`);
+  fx.note(`Patch ${version}`, `${patch.name} · ${fx.double ? 120 : 60} s`);
 };

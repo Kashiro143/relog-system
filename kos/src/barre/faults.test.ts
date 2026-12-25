@@ -133,6 +133,22 @@ test("bouton : un seul, aux heures du bug, seulement s'il y a de quoi agir", () 
   assert.equal(BUTTONS.length, 5);
 });
 
+test("fusible grillé : deux fois plus de pannes, boutons plus tard, jamais pour une commande d'intrusion", () => {
+  const now = 120_000;
+  const plan = (bug: string, variant = 1, hack = false) => Object.values(planFaults(bug, "Bob", 7, { faults: [], defenseSeen: now }, now, Math.random, hack, variant, true));
+  const times = (bug: string, variant = 1) => plan(bug, variant).map((x) => [x.from! - now, x.until! - now]);
+  assert.deepEqual([plan("popups").length, plan("captcha").length, plan("popups", 1, true).length], [10, 2, 4]);
+  assert.deepEqual(times("fakead"), [[10_000, 25_000]]);
+  assert.deepEqual([times("ecranbleu"), times("ecranbleu", 0)], [[[8_500, 23_000]], [[12_500, 23_000]]]);
+  assert.deepEqual(times("crash"), [[7_000, 23_500]]);
+  assert.deepEqual(times("projectile"), [[5_500, 64_500]]);
+  assert.deepEqual(times("maj"), [[1_100, 12_500]]);
+});
+
+test("les épreuves ne sont jamais lues dans faults", () => {
+  for (const kind of ["delester", "recharger"]) assert.deepEqual(normalizeFaults({ f00: { kind, attack: "b1", user: "Bob", at: 1, n: 0 } }), []);
+});
+
 test("bouton : invisible avant son heure, et n'empêche pas l'effet du stream", () => {
   const b = f("f00", 1000, { kind: "bouton", from: 6000, until: 21_000, attack: "b7" });
   assert.deepEqual([isVisible(b, 5999), isVisible(b, 6000), isVisible(b, 21_000)], [false, true, false]);

@@ -34,7 +34,13 @@ export const scan: Effect = async (fx) => {
   q(".ray").animate([{ transform: "translateX(-76px)" }, { transform: "translateX(304px)" }], { duration: reduced ? 1500 : PASS_MS, direction: "alternate", iterations: 20, easing: reduced ? "linear" : "cubic-bezier(.5,0,.5,1)" });
   son("scan");
   let lines = 0;
-  await tween(SCAN_MS, (p) => {
+  const rounds = fx.double ? 2 : 1;
+  let again = fx.double;
+  await tween(SCAN_MS * rounds, (p) => {
+    if (again && p >= 0.5) {
+      again = false;
+      son("scan");
+    }
     q(".pc").textContent = `${Math.round(p * 97)} %`;
     while (lines < Math.floor(p * SCAN_LINES.length)) html(`<div>${esc(SCAN_LINES[lines++])}</div>`, q(".ls"));
   });

@@ -100,8 +100,9 @@ export function createFaultDisplay(ctx: FaultDisplayCtx) {
     w.body.querySelector(".k-in")!.innerHTML =
       c.kind === "question" ? `<div class="k-list">${c.q.choices.map((x, i) => `<div><b>${i + 1}</b>${esc(texte(x))}</div>`).join("")}</div>` : `<div class="k-grid">${c.tiles.map((t) => `<div>${tile(t)}</div>`).join("")}</div>`;
   };
-  const captchaWin = (fx: Pick<Fx, "layer" | "reduced" | "son">, user: string, n: number, hack: boolean, until?: number) => {
-    const w = openWin(fx, { x: hack ? 540 : 720, y: hack ? 170 : 150, w: hack ? 420 : 480, title: "Captcha K-OS", body: `<div class="k-ask"></div><div class="k-in"></div><div class="k-time"${until ? "" : " hidden"}><i></i></div>` });
+  const captchaWin = (fx: Pick<Fx, "layer" | "reduced" | "son">, user: string, n: number, hack: boolean, until?: number, side?: number) => {
+    // Fusible grillé : deux captchas côte à côte.
+    const w = openWin(fx, { x: side !== undefined ? 470 + side * 500 : hack ? 540 : 720, y: hack ? 170 : 150, w: hack ? 420 : 480, title: "Captcha K-OS", body: `<div class="k-ask"></div><div class="k-in"></div><div class="k-time"${until ? "" : " hidden"}><i></i></div>` });
     w.el.classList.add("k-flt");
     w.el.style.setProperty("--row", hack ? "106px" : "122px");
     fill(w, user, n);
@@ -115,7 +116,7 @@ export function createFaultDisplay(ctx: FaultDisplayCtx) {
 
   const make = (s: Shown) => {
     const { f, hack } = s;
-    s.win = f.kind === "captcha" ? captchaWin(kit("captcha"), f.user, f.n, hack, f.until) : popupWin(kit("popups"), Number(f.id.slice(1)), f.user, f.n, s.rank === 0, hack, f.until);
+    s.win = f.kind === "captcha" ? captchaWin(kit("captcha"), f.user, f.n, hack, f.until, last.filter((o) => o.attack === f.attack).length > 1 || s.rank ? s.rank : undefined) : popupWin(kit("popups"), Number(f.id.slice(1)), f.user, f.n, s.rank === 0, hack, f.until);
   };
   const passed = async (s: Shown) => {
     const { win } = s;
@@ -193,7 +194,7 @@ export function createFaultDisplay(ctx: FaultDisplayCtx) {
   const localPopups: Effect = async (fx) => {
     const start = Math.floor(Math.random() * 100);
     const wins: Win[] = [];
-    for (let i = 0; i < POPUP_COUNT; i++) {
+    for (let i = 0; i < POPUP_COUNT * (fx.double ? 2 : 1); i++) {
       wins.push(popupWin(fx, i, fx.user, start + i, i === 0, fx.quiet));
       await fx.wait(STEP_MS);
     }
@@ -205,9 +206,10 @@ export function createFaultDisplay(ctx: FaultDisplayCtx) {
     fx.note("K-OS", "Les fenêtres se sont lassées");
     await fx.wait(400);
   };
-  const localCaptcha: Effect = async (fx) => {
+  const localCaptcha: Effect = async (fx) => void (await Promise.all(fx.double ? [oneCaptcha(fx, 0), oneCaptcha(fx, 1)] : [oneCaptcha(fx)]));
+  const oneCaptcha = async (fx: Fx, side?: number) => {
     const n = Math.floor(Math.random() * 100);
-    const win = captchaWin(fx, fx.user, n, fx.quiet);
+    const win = captchaWin(fx, fx.user, n, fx.quiet, undefined, side);
     await fx.wait(LOCAL_CAPTCHA_MS);
     const c = captchaOf(n);
     const cells = [...win.body.querySelectorAll(c.kind === "question" ? ".k-list > div" : ".k-grid > div")];
@@ -218,7 +220,7 @@ export function createFaultDisplay(ctx: FaultDisplayCtx) {
       await fx.wait(600);
     }
     verdict(fx, win, "Accès autorisé", "ok");
-    fx.note("Vérifié", texte("{moi} n'est pas un robot. Juste un virus."), "ok", "win");
+    if (!side) fx.note("Vérifié", texte("{moi} n'est pas un robot. Juste un virus."), "ok", "win");
     await fx.wait(2000);
     await win.close();
   };

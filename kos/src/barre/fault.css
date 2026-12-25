@@ -1,7 +1,8 @@
 /* Une panne, dans la page K-OS Défense ou dans sa propre fenêtre Windows.
    Couleurs et polices : fx/theme.ts. */
 .win { --c: var(--rd); position: relative; display: flex; flex-direction: column; background: var(--pan); color: #fff; border-right: 2px solid var(--c); border-bottom: 2px solid var(--c); }
-.win.captcha, .win.bouton { --c: var(--cy); }
+.win:is(.captcha, .bouton, .delester, .recharger) { --c: var(--cy); }
+.win.recharger.rouge { --c: var(--rd); }
 .win.busy { opacity: 0.55; }
 .win header { display: flex; align-items: stretch; height: 44px; flex: none; background: #0a0d2c; }
 .win .tb { display: flex; align-items: center; gap: 10px; min-width: 50%; padding: 0 44px 0 14px; background: #000; clip-path: polygon(0 0, calc(100% - 34px) 0, 100% 100%, 0 100%); font: 400 13px var(--dis); letter-spacing: 1.5px; text-transform: uppercase; white-space: nowrap; }
@@ -27,9 +28,14 @@
 .win .ok { min-width: 150px; min-height: 48px; padding: 0 30px 0 20px; border: 0; background: var(--c); color: #000; font: 400 17px var(--dis); text-transform: uppercase; clip-path: polygon(0 0, calc(100% - 18px) 0, 100% 100%, 0 100%); cursor: pointer; }
 .win .ok:hover:enabled { background: #fff; }
 .win .ok:disabled { background: #26305e; color: #dfe4ff; opacity: 1; cursor: default; }
-.win .big { flex: 1; min-height: 72px; margin: 4px 0 12px; padding: 8px 16px; border: 0; background: var(--c); color: #000; font: 400 22px/1.2 var(--dis); text-transform: uppercase; cursor: pointer; }
+.win .big { transition: none; flex: 1; min-height: 72px; margin: 4px 0 12px; padding: 8px 16px; border: 0; background: var(--c); color: #000; font: 400 22px/1.2 var(--dis); text-transform: uppercase; cursor: pointer; }
 .win .big:hover { background: #fff; }
 .win .big:active { transform: translateY(3px); }
+/* Elle résiste : le bouton se vide, on le voit aussi sans la couleur. */
+.win.rouge .big { background: transparent; color: var(--c); box-shadow: inset 0 0 0 4px var(--c); }
+.win .crans { display: flex; gap: 6px; margin: 4px 0 8px; }
+.win .crans i { flex: 1; height: 26px; background: #ffffff22; transform: skewX(-20deg); }
+.win .crans i.on { background: var(--cy); }
 .choices { display: grid; gap: 10px; margin: 14px 0; }
 .choices button { min-height: 60px; padding: 10px 14px; border: 1px solid #ffffff40; background: #000; color: #fff; font: 600 17px/1.3 var(--ui); text-align: left; cursor: pointer; }
 .choices button:hover { background: var(--c); color: #000; }

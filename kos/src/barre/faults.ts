@@ -23,8 +23,9 @@ export const HACK_POPUPS = 4;
 const CAPTCHAS = 100;
 
 export interface FaultData {
-  /** bouton : le gros bouton qui répare un bug déjà en cours (BUTTONS). */
-  kind: "popup" | "captcha" | "bouton";
+  /** delester, recharger : une épreuve (epreuve.ts), jamais écrite dans `faults`.
+   *  bouton : le gros bouton qui répare un bug déjà en cours (BUTTONS). */
+  kind: "popup" | "captcha" | "bouton" | "delester" | "recharger";
   /** Attaque d'origine : avec la place, identifie la panne. */
   attack: string;
   user: string;
@@ -37,6 +38,8 @@ export interface FaultData {
   until?: number;
   /** Captcha raté : une seule chance. */
   ko?: true;
+  /** La corruption résiste : cliquer coûte un cran. */
+  rouge?: true;
 }
 export interface Fault extends FaultData {
   /** Place f00 à f19 : la limite de 20 est tenue par les règles Firebase. */
@@ -60,6 +63,8 @@ export const BUTTONS: { bug: string; label: string; done: string; from: number; 
 ];
 export const PROJECTILE_BUTTON = 3;
 export const CANCEL_BUTTON = 4;
+/** Fusible grillé : l'écran bleu couvre déjà tout, il ne dure qu'un peu plus. */
+export const DOUBLE_BLUE_MS = 3_000;
 /** L'écran bleu complet met plus de temps à s'éteindre. */
 const FULL_BLUE_FROM = 9_500;
 
@@ -85,8 +90,8 @@ export const secondsLeft = (f: FaultData, now: number) => Math.max(0, Math.min(s
 export const spanOf = (f: FaultData) => (!f.until ? FAULT_MS : f.from ? f.until - f.from : TIMED_MS);
 export const defensePresent = (seen: number, now: number) => seen > 0 && now - seen <= DEFENSE_LOST_MS;
 
-/** Pannes à écrire pour un bug. Vide : Défense absente, bug sans panne, ou plus de place. `hack` : commande d'une intrusion. */
-export function planFaults(bug: string, user: string, seq: number, s: { faults: Fault[]; defenseSeen: number }, now: number, rng: () => number = Math.random, hack = false, variant = 0): NewFaults {
+/** Pannes à écrire pour un bug. Vide : Défense absente, bug sans panne, ou plus de place. `hack` : commande d'une intrusion. `double` : fusible grillé. */
+export function planFaults(bug: string, user: string, seq: number, s: { faults: Fault[]; defenseSeen: number }, now: number, rng: () => number = Math.random, hack = false, variant = 0, double = false): NewFaults {
   if (!defensePresent(s.defenseSeen, now)) return {};
   const taken = new Set(s.faults.filter((f) => isLive(f, now)).map((f) => f.id));
   const button = BUTTONS.findIndex((b) => b.bug === bug);
@@ -95,10 +100,12 @@ export function planFaults(bug: string, user: string, seq: number, s: { faults: 
     // La vitre fêlée laisse la barre droite : rien à redresser.
     if (hack || !id || (button === PROJECTILE_BUTTON && variant !== 1)) return {};
     const { from, until } = BUTTONS[button];
-    return { [id]: { kind: "bouton", attack: attackOf(seq), user: user.slice(0, 40), n: button, from: now + (bug === "ecranbleu" && variant === 0 ? FULL_BLUE_FROM : from), until: now + until } };
+    const more = !double ? 0 : button === PROJECTILE_BUTTON ? CROOKED_MS : bug === "ecranbleu" ? DOUBLE_BLUE_MS : button === CANCEL_BUTTON ? 0 : from;
+    const later = button === PROJECTILE_BUTTON ? 0 : more;
+    return { [id]: { kind: "bouton", attack: attackOf(seq), user: user.slice(0, 40), n: button, from: now + (bug === "ecranbleu" && variant === 0 ? FULL_BLUE_FROM : from) + later, until: now + until + more } };
   }
   if (bug !== "popups" && bug !== "captcha") return {};
-  const free = SLOTS.filter((id) => !taken.has(id)).slice(0, bug === "popups" ? (hack ? HACK_POPUPS : POPUP_COUNT) : 1);
+  const free = SLOTS.filter((id) => !taken.has(id)).slice(0, hack ? (bug === "popups" ? HACK_POPUPS : 1) : (bug === "popups" ? POPUP_COUNT : 1) * (double ? 2 : 1));
   const size = bug === "popups" ? POPUP_LINES.length : CAPTCHAS;
   const start = Math.floor(rng() * size);
   const kind = bug === "popups" ? "popup" : "captcha";

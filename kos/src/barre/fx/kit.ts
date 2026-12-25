@@ -19,6 +19,8 @@ export interface Fx {
   bar: HTMLElement;
   user: string;
   variant: number;
+  /** Fusible grillé : ce bug compte double. */
+  double: boolean;
   /** Fausse pub : à jouer à la place d'une pub maison. */
   ad?: Ad;
   /** Bug d'une intrusion : aucune notification dans le coin. */

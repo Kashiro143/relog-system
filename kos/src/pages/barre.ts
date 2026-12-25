@@ -4,6 +4,7 @@ import { mountBarre } from "../barre/barreDisplay";
 import { demoFaultStore } from "../barre/faultStore";
 import { startHeartbeat } from "../barre/heartbeat";
 import { parseHack } from "../barre/intrusion";
+import type { EpreuveKind } from "../barre/epreuve";
 import { DEFAULT_BARRE, bugNotif, infoNotif, normalizeBarre, type BugId } from "../barre/model";
 import { drawVariant } from "../barre/variants";
 import { setImages } from "../barre/identite";
@@ -31,11 +32,11 @@ if (demo) {
   if (import.meta.env.DEV && q.get("visages") !== "0") setImages({ yeux: "/prive/yeux.webp", coeur: "/prive/coeur.webp", salut: "/prive/salut.webp", boit: "/prive/boit.webp" });
   const base = normalizeBarre({ ...DEFAULT_BARRE, current: { name: "Just Chatting", from: "dock" }, next: { n00: { name: "Lost Ark" }, n01: { name: "Game" } }, intensity: q.get("intensity") ?? "normal" });
   const store = demoFaultStore();
-  store.watch((s) => barre.apply({ ...base, faults: s.faults, defenseSeen: s.defenseSeen, intrusion: s.intrusion, effets: s.effets, son: s.son }));
+  store.watch((s) => barre.apply({ ...base, faults: s.faults, defenseSeen: s.defenseSeen, intrusion: s.intrusion, epreuve: s.epreuve, effets: s.effets, son: s.son }));
   const fire = (bug: BugId, user = "Bob", variant = drawVariant(bug)) => {
     barre.notify(bugNotif(bug, user));
-    const { faults, attack } = store.fire(bug, user, variant);
-    if (!faults) barre.bug(bug, user, { variant, attack });
+    const { faults, attack, double } = store.fire(bug, user, variant);
+    if (!faults) barre.bug(bug, user, { variant, attack, double });
   };
   // Intrusion de démo : kosBarre.intrusion("Bob"), puis kosBarre.chat("bob", "!popups").
   const intrusion = async (user: string) => {
@@ -49,6 +50,14 @@ if (demo) {
     if (res === "go" && hack && hack !== "popups" && hack !== "captcha") barre.bug(hack, login, { quiet: true, variant: normalizeBarre(store.raw()).event?.variant });
     return res;
   };
+  // Épreuve de démo : kosBarre.epreuve("surcharge", "Bob"), à jouer dans defense.html?demo=1.
+  const epreuve = async (kind: EpreuveKind, user = "Bob") => {
+    const res = await store.epreuveDriver.start(kind, user, user);
+    if (res === "started" || res === "prolongee") barre.notify(bugNotif(kind, user));
+    return res;
+  };
+  // Un bug bloqué : kosBarre.bloque("Bob").
+  const bloque = (user = "Bob") => (barre.notify(infoNotif("bouclier", user)), barre.blocked(user));
   // kosBarre.creation({ look: "love", title: "…", text: "…", cta: "…", bits: [] }, "Bob") ; kosBarre.creations({}) la retire.
   const creation = (ad: ViewerAd, by = "Bob") => {
     const id = "cdemodemo00";
@@ -57,8 +66,8 @@ if (demo) {
     barre.bug("fakead", by, { creation: id });
     return adOf({ ad, by });
   };
-  startHeartbeat(() => (void store.driver.tick(), void store.faultDriver.tick()), 1000);
-  (window as unknown as { kosBarre: object }).kosBarre = { ...barre, fire, creation, intrusion, chat, stopAll: store.stopAll, effets: (e: object) => store.patch({ effets: { stop: 0, ...e } }), reglages: (son: object) => store.patch({ son }) };
+  startHeartbeat(() => (void store.driver.tick(), void store.faultDriver.tick(), void store.epreuveDriver.tick()), 1000);
+  (window as unknown as { kosBarre: object }).kosBarre = { ...barre, fire, epreuve, bloque, creation, intrusion, chat, stopAll: store.stopAll, effets: (e: object) => store.patch({ effets: { stop: 0, ...e } }), reglages: (son: object) => store.patch({ son }) };
 } else {
   const key = keyOf(location.hash);
   if (key) loadVisages(actorId, key).catch((e) => console.warn("Images privées :", (e as Error).message));

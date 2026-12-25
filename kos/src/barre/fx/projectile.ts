@@ -95,14 +95,14 @@ export const projectile: Effect = async (fx) => {
   aim.classList.add("miss");
 
   if (hitsBar) {
-    fx.note("Barre touchée", "Elle reste de travers 30 s", "bad", null);
+    fx.note("Barre touchée", `Elle reste de travers ${fx.double ? 60 : 30} s`, "bad", null);
     const s = barOnTop ? 1 : -1;
     if (!reduced) anim(bar, [0, 4, 1.4, 2.4, 2].map((d) => ({ rotate: `${d * s}deg` })), 900, { fill: "none" });
     await wait(900);
     fade(aim, 1, 0, 300);
   } else {
     fx.note("Vitre fêlée", texte("{moi} n'a rien. La vitre, si."), "bad", null);
-    await wait(700);
+    await wait(fx.double ? 3_500 : 700);
     fade(aim, 1, 0, 300);
     await wait(500);
   }

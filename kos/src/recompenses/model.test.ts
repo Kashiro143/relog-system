@@ -8,7 +8,7 @@ const all = [r("m", "Mise à jour forcée", 750), r("p", "Créer une pub", 2000,
 
 test("groupes : tous les bugs dans l'ordre, créés ou non", () => {
   const g = groupRewards(all, new Set(["m", "p", "x"]), { bugs: { maj: "m" }, pub: "p" });
-  assert.equal(g.bugs.length, 9);
+  assert.equal(g.bugs.length, 11);
   assert.deepEqual(g.bugs.filter((x) => x.reward).map((x) => [x.bug, x.title, x.cost]), [["maj", "Mise à jour forcée", 750]]);
   assert.deepEqual(g.bugs[0], { key: "bug:fakead", bug: "fakead", title: "Fausse pub", cost: 500 });
   assert.deepEqual(g.tools.map((x) => [x.key, x.kind ?? "libre"]), [["pub", "pub"], ["x", "libre"]]);

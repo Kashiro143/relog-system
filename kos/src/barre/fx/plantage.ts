@@ -74,7 +74,7 @@ export const plantage: Effect = async (fx) => {
   const r = html(`<div class="k-rescue">${icon("power")}<span>Barre introuvable</span><div>${"<i></i>".repeat(SEGMENTS)}</div></div>`, layer);
   if (reduced) fade(r, 0, 1, 300);
   else anim(r, [{ transform: "translateY(60px)" }, { transform: "none" }], 300);
-  const how = await repaired(fx, 900, 2000, () => son("freeze"));
+  const how = await repaired(fx, fx.double ? 5_000 : 900, 2000, () => son("freeze"));
   r.classList.add("ok");
   r.querySelector("span")!.textContent = "Barre de secours";
   for (const [i, s] of [...r.querySelectorAll("i")].entries()) {

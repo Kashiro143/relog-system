@@ -56,3 +56,20 @@ test("bouton : annoncé avant son heure, puis dit ce qu'il a réparé", () => {
   assert.deepEqual(say({ faults: { f00: b } }, {}), ["ok", "K-OS rallumé"]);
   assert.notDeepEqual(say({ faults: { f00: b } }, {}, until), ["ok", "K-OS rallumé"]);
 });
+
+test("épreuve : annoncée, puis son résultat, puis ce qui reste", () => {
+  const e = { kind: "surcharge", seq: 4, user: "Bob", login: "bob", at: NOW - 1000, from: NOW + 2500, until: NOW + 10_500, crans: 0, last: 0 };
+  assert.match(defenseStatus(null, S({ epreuve: e }), NOW)!.text, /bouton/);
+  const done = (over: object) => ({ epreuve: { ...e, endedAt: NOW, ...over } });
+  assert.deepEqual(say({ epreuve: e }, done({ result: "gagne" })), ["ok", "Énergie délestée"]);
+  assert.deepEqual(say({ epreuve: e }, done({ result: "perdu" })), ["bad", "Fusible grillé"]);
+  const c = { ...e, kind: "corruption" };
+  assert.deepEqual(say({ epreuve: c }, done({ kind: "corruption", result: "gagne" })), ["ok", "Corruption chassée"]);
+  assert.deepEqual(say({ epreuve: c }, done({ kind: "corruption", result: "perdu" })), ["bad", "La corruption s'installe"]);
+  // Pendant le jeu, le bouton parle déjà.
+  assert.equal(say(null, { epreuve: { ...e, from: NOW } }), null);
+  const span = { from: NOW - 1, until: NOW + 30_000 };
+  assert.equal(defenseStatus(null, S({ effets: { fusible: span } }), NOW)!.title, "Bugs doublés");
+  assert.equal(defenseStatus(null, S({ effets: { bords: { ...span, user: "Bob" } } }), NOW)!.title, "Bords corrompus");
+  assert.deepEqual(say({}, { event: { seq: 9, kind: "info", text: "bouclier", user: "Bob", at: NOW } }), ["ok", "Bug bloqué"]);
+});

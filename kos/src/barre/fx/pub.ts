@@ -53,6 +53,8 @@ export function fitPub(main: HTMLElement) {
 export const onglet = (ad: Ad) => (ad.by ? "Contenu sponsorisé" : "Source externe");
 
 const FIRST = 6;
+/** Fusible grillé : dix secondes au lieu de cinq. */
+const FIRST_DOUBLE = 17;
 const EVERY_MS = 2_000;
 
 export async function pub(fx: Fx, ad: Ad): Promise<void> {
@@ -88,9 +90,9 @@ export async function pub(fx: Fx, ad: Ad): Promise<void> {
   };
   const skip = w.body.querySelector<HTMLElement>(".skip")!;
   const count = (n: number) => (skip.querySelector("b")!.textContent = String(n));
-  for (let i = 0; i < FIRST; i++) {
+  for (let i = 0; i < (fx.double ? FIRST_DOUBLE : FIRST); i++) {
     stick();
-    count(5 - Math.floor(i / 1.5));
+    count((fx.double ? 12 : 5) - Math.floor(i / 1.5));
     await wait(450);
   }
   count(1);

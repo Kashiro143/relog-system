@@ -9,8 +9,10 @@ import { BUG_STYLE, EFFECTS, preload } from "./bugEffects";
 import { watchBarre } from "./data";
 import { FAULT_STYLE, createFaultDisplay } from "./faultDisplay";
 import { attackOf, createButtons, hasFaultsOf } from "./faults";
+import { EPREUVE_STYLE, createEpreuveDisplay } from "./epreuveDisplay";
 import { EFFETS_STYLE, createEffets } from "./fx/effets";
 import { KIT_STYLE, preloadKit, type Effect, type Fx } from "./fx/kit";
+import { bloque } from "./fx/surcharge";
 import { createRunner, type RunOpts } from "./fx/run";
 import { INTRUSION_STYLE, createIntrusionDisplay } from "./intrusionDisplay";
 import {
@@ -109,7 +111,7 @@ function injectStyleOnce() {
   if (document.getElementById("kb-style")) return;
   const s = document.createElement("style");
   s.id = "kb-style";
-  s.textContent = STYLE + KIT_STYLE + BUG_STYLE + FAULT_STYLE + INTRUSION_STYLE + EFFETS_STYLE;
+  s.textContent = STYLE + KIT_STYLE + BUG_STYLE + FAULT_STYLE + INTRUSION_STYLE + EFFETS_STYLE + EPREUVE_STYLE;
   document.head.appendChild(s);
 }
 
@@ -121,6 +123,8 @@ export interface BarreSources {
   onNotif(n: Notif): void;
   /** Un bug payé (ou testé) à jouer, sauf s'il a créé des pannes : elles sont dans l'état. */
   onBug?(id: BugId, user: string, o: RunOpts): void;
+  /** Un bouclier vient de bloquer le bug de ce viewer. */
+  onBlocked?(user: string): void;
   /** Nouvel état de la barre (programme, intensité). */
   onState?(s: BarreState): void;
   onStatus?(s: "connecting" | "connected" | "closed" | "nochannel"): void;
@@ -150,7 +154,7 @@ export function listenBarreSources(actorId: string, h: BarreSources): () => void
     if (!isFresh(e.at, serverNow()) || (first && serverNow() - e.at > 4000)) return;
     // Des pannes sont arrivées avec l'événement : la source les affiche, l'effet qui se referme seul ne part pas.
     const faults = hasFaultsOf(s.faults, e.seq);
-    const o: RunOpts = { variant: e.variant ?? 0, attack: attackOf(e.seq), quiet: e.kind === "hack", creation: e.creation };
+    const o: RunOpts = { variant: e.variant ?? 0, attack: attackOf(e.seq), quiet: e.kind === "hack", double: e.double, creation: e.creation };
     if (e.kind === "bug" && isBug(e.text)) {
       h.onNotif(bugNotif(e.text, e.user ?? "Agent"));
       if (!faults) h.onBug?.(e.text, e.user ?? "Agent", o);
@@ -158,6 +162,7 @@ export function listenBarreSources(actorId: string, h: BarreSources): () => void
       if (!faults) h.onBug?.(e.text, e.user ?? "Agent", o);
     } else if (e.kind === "info" && isInfo(e.text)) {
       h.onNotif(infoNotif(e.text, e.user ?? "Agent"));
+      if (e.text === "bouclier") h.onBlocked?.(e.user ?? "Agent");
     } else if (e.kind === "test") {
       if (isBug(e.text)) {
         h.onNotif(bugNotif(e.text, "Agent_Test"));
@@ -198,6 +203,8 @@ export interface BarreDisplay {
   notify(n: Notif): void;
   /** Se termine avec le bug, qu'il finisse ou qu'il soit arrêté. */
   bug(id: BugId, user: string, o?: RunOpts): Promise<void>;
+  /** Le bug d'un viewer rebondit sur le bouclier. */
+  blocked(user: string): void;
   /** Arrête tout de suite les bugs en cours, image et son. */
   stop(): void;
   /** Créations acceptées. Une création retirée pendant qu'elle passe s'arrête aussitôt. */
@@ -254,6 +261,7 @@ export function mountBarre(root: HTMLElement, actorId: string, opts: { live?: bo
   const faultsUi = createFaultDisplay({ layer: faultLayer, reduced, son, note: sayAs("popups"), play: (bug, effect, user, o) => void runner.run(bug, effect, user, o) });
   const intrusionUi = createIntrusionDisplay({ root, bar, reduced, son });
   const effetsUi = createEffets({ root, bar, jeu: !!opts.jeu, reduced, son, note: sayAs("projectile"), holdUp });
+  const epreuveUi = createEpreuveDisplay({ root, bar, reduced, son, noteAs: sayAs, holdUp });
 
   // ---------- Programme ----------
   const renderTabs = (names: string[], animate = true) => {
@@ -288,6 +296,7 @@ export function mountBarre(root: HTMLElement, actorId: string, opts: { live?: bo
     faultsUi.sync(s.faults.filter((f) => f.kind !== "bouton"), new Set((s.intrusion?.attacks ?? []).map((a) => attackOf(a.seq))));
     intrusionUi.sync(s);
     effetsUi.sync(s.effets);
+    epreuveUi.sync(s);
   };
 
   // ---------- Notifications (une à la fois) ----------
@@ -406,6 +415,7 @@ export function mountBarre(root: HTMLElement, actorId: string, opts: { live?: bo
   const stop = () => {
     runner.stop();
     faultsUi.clear();
+    epreuveUi.clear();
   };
 
   const effects: Partial<Record<BugId, Effect>> = { ...EFFECTS, popups: faultsUi.localPopups, captcha: faultsUi.localCaptcha };
@@ -419,6 +429,8 @@ export function mountBarre(root: HTMLElement, actorId: string, opts: { live?: bo
     await runner.run(id, effect, user, { ...o, creation, ad: o?.ad ?? adOf(pool[creation ?? ""]) ?? undefined });
   };
 
+  const blocked = (user: string) => void runner.run("surcharge", bloque, user, { now: true, quiet: true });
+
   let pool: Pool = {};
   const creations = (p: Pool) => {
     pool = p;
@@ -428,7 +440,7 @@ export function mountBarre(root: HTMLElement, actorId: string, opts: { live?: bo
   apply(state);
   if (opts.live !== false && actorId) {
     firebaseAtelier(actorId).watchPool(creations);
-    listenBarreSources(actorId, { onNotif: notify, onBug: (id, user, o) => void bug(id, user, o), onState: apply });
+    listenBarreSources(actorId, { onNotif: notify, onBug: (id, user, o) => void bug(id, user, o), onBlocked: blocked, onState: apply });
   }
-  return { apply, notify, bug, stop, creations, son };
+  return { apply, notify, bug, blocked, stop, creations, son };
 }

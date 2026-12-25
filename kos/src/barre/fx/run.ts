@@ -29,6 +29,8 @@ export interface RunOpts {
   variant?: number;
   /** Attaque d'origine, pour retrouver son bouton de K-OS Défense. */
   attack?: string;
+  /** Fusible grillé : ce bug compte double. */
+  double?: boolean;
   /** Fausse pub : la création de viewer jouée, et sa pub complète. */
   creation?: string;
   ad?: Ad;
@@ -50,7 +52,7 @@ export function createRunner(ctx: RunnerCtx) {
   const live = new Map<AbortController, string | undefined>();
   const halt = (s: AbortController) => s.abort(new Error("arrêté"));
   return {
-    async run(bug: BugId, effect: Effect, user: string, { quiet = false, now = false, variant = 0, attack = "", creation, ad }: RunOpts = {}) {
+    async run(bug: BugId, effect: Effect, user: string, { quiet = false, now = false, variant = 0, attack = "", double = false, creation, ad }: RunOpts = {}) {
       const stop = new AbortController();
       const { signal } = stop;
       const layer = document.createElement("div");
@@ -70,6 +72,7 @@ export function createRunner(ctx: RunnerCtx) {
         bar: ctx.bar,
         user,
         variant,
+        double,
         ad,
         quiet,
         jeu: ctx.jeu,

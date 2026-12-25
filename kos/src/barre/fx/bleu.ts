@@ -107,7 +107,7 @@ export const bleu: Effect = async (fx) => {
     for (const { b, to } of bits) reduced ? fade(b, 0, 0.6, 300) : anim(b, [{ transform: "none" }, { transform: to, opacity: 0.55 }], 900, { easing: "cubic-bezier(.3,.6,.6,1)" });
     await wait(1100);
     // C'est le geste de {moi} dans Défense qui le fait refuser.
-    await repaired(fx, 400, 1500, () => son("beat", 0.35));
+    await repaired(fx, fx.double ? 3_400 : 400, 1500, () => son("beat", 0.35));
     const say = q(".say");
     for (let i = 1; i <= REFUSED.length; i++) {
       say.textContent = REFUSED.slice(0, i);
@@ -126,7 +126,7 @@ export const bleu: Effect = async (fx) => {
     soul.style.visibility = "";
     [left, right].forEach((h, i) => anim(h, [{ transform: apart[i] }, { transform: "none" }], 260, { easing: "cubic-bezier(.6,0,.4,1.4)" }));
     await wait(260);
-  } else await repaired(fx, 100, 1200, () => pulse(0.7));
+  } else await repaired(fx, fx.double ? 3_100 : 100, 1200, () => pulse(0.7));
 
   // ---------- Il se rallume ----------
   son("powerOn");

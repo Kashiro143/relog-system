@@ -18,13 +18,15 @@ import { barreUrl } from "../barre/visages";
 import { loadMyVisages } from "../barre/visagesData";
 import { fireBarreEvent, saveBarre, saveProgram, watchBarre } from "../barre/data";
 import { firebaseFaultStore } from "../barre/faultStore";
+import { epreuveBusy, isEpreuveKind, type EpreuveKind } from "../barre/epreuve";
+import { EpreuveDriver } from "../barre/epreuveDriver";
 import { FaultDriver } from "../barre/faultDriver";
 import { attackOf, defensePresent, planFaults } from "../barre/faults";
 import { END_LABELS } from "../barre/bugContent";
 import { createSon, type SonName } from "../barre/son";
-import { drawVariant, isBugId, isFull, lasting } from "../barre/variants";
+import { drawVariant, isBugId, isDouble, isFull, lasting, shieldOf } from "../barre/variants";
 import { startHeartbeat } from "../barre/heartbeat";
-import { IntrusionDriver } from "../barre/intrusion";
+import { IntrusionDriver, STAMP } from "../barre/intrusion";
 import { serverNow } from "../relog/serverTime";
 import { readCategory } from "../barre/twitchCategory";
 import { BugRedeemer } from "../barre/redeem";
@@ -52,9 +54,10 @@ const nextSeq = () => (lastSeq = Math.max(lastSeq, state.event?.seq ?? 0) + 1);
 const fire = (kind: "test" | "bug", text: string, user?: string, variant = isBugId(text) ? drawVariant(text) : 0, creation?: string) => {
   const seq = nextSeq();
   const now = serverNow();
-  const faults = planFaults(text, user ?? "Agent_Test", seq, state, now, Math.random, false, variant);
-  const extra = isBugId(text) ? lasting(text, variant, now) : {};
-  return { faults: Object.values(faults).some((f) => f.kind !== "bouton"), variant, attack: attackOf(seq), sent: fireBarreEvent(me, seq - 1, kind, text, user, faults, variant, extra, creation) };
+  const double = isBugId(text) && isDouble(state.effets, now);
+  const faults = planFaults(text, user ?? "Agent_Test", seq, state, now, Math.random, false, variant, double);
+  const extra = isBugId(text) ? lasting(text, variant, now, double) : {};
+  return { faults: Object.values(faults).some((f) => f.kind !== "bouton"), variant, double, attack: attackOf(seq), sent: fireBarreEvent(me, seq - 1, kind, text, user, faults, variant, extra, creation, double) };
 };
 const faultStore = firebaseFaultStore(me);
 
@@ -69,6 +72,16 @@ const driver = new IntrusionDriver({
   chatReady: () => !worker || chatOn,
   write: (p) => saveBarre(me, p),
 });
+const epreuveDriver = new EpreuveDriver({ world: () => state, now: serverNow, nextSeq, write: (p) => saveBarre(me, p) });
+/** Une intrusion ou une épreuve occupe l'écran : les achats attendent. */
+const busy = () => (state.intrusion ? "intrusion" : epreuveBusy(state.epreuve, serverNow()) ? "epreuve" : "");
+/** Le bouclier sert une fois. Retrait et annonce partent ensemble. */
+async function blocked(login: string, user: string) {
+  const shield = shieldOf(state.effets, login, serverNow());
+  if (!shield) return false;
+  await saveBarre(me, { [`effets/boucliers/${shield.id}`]: null, event: { seq: nextSeq(), kind: "info", text: "bouclier", user: user.slice(0, 40), at: STAMP } });
+  return true;
+}
 const channelName = async () => (await get(ref(db, `registry/users/${me}/twitch`))).val();
 
 function feedback(el: HTMLElement, kind: "ok" | "err" | "", text: string) {
@@ -178,6 +191,7 @@ $("bugs").addEventListener("click", async (ev) => {
   if (!b) return;
   const fb = $("bug-fb");
   if (b.dataset.testBug === "intrusion") return testIntrusion();
+  if (isEpreuveKind(b.dataset.testBug)) return testEpreuve(b.dataset.testBug);
   if (b.dataset.testBug) {
     const end = $("bugs").querySelector<HTMLSelectElement>(`select[data-end="${b.dataset.testBug}"]`)?.value;
     return test("bug", b.dataset.testBug, end ? Number(end) : undefined);
@@ -219,8 +233,8 @@ const atelierRedeemer = new AtelierRedeemer({
   resolve: resolveRedemption,
   listWaiting,
   launch: (cid, by) => buyAd(by, cid),
-  // Avant le premier état lu, on ne sait pas si une intrusion est en cours.
-  busy: () => !loaded || !!state.intrusion,
+  // Avant le premier état lu, on ne sait pas si quelque chose est en cours.
+  busy: () => !loaded || !!busy(),
   now: serverNow,
   log,
 });
@@ -263,15 +277,29 @@ $("tests").addEventListener("click", (ev) => {
 });
 
 async function test(kind: "test" | "bug", what: string, end?: number) {
-  const { faults, variant, attack, sent } = fire("test", what, undefined, end);
+  const { faults, variant, double, attack, sent } = fire("test", what, undefined, end);
   if (kind === "bug") {
     preview.notify(bugNotif(what as BugId, "Agent_Test"));
-    if (!faults) preview.bug(what as BugId, "Agent_Test", { variant, attack });
+    if (!faults) preview.bug(what as BugId, "Agent_Test", { variant, attack, double });
   } else preview.notify(testNotif(what));
   try {
     await sent;
   } catch (e) {
     feedback($("bug-fb"), "err", `Test non envoyé : ${(e as Error).message}`);
+  }
+}
+
+/** La vraie épreuve, comme un achat : elle se joue dans K-OS Défense. */
+async function testEpreuve(kind: EpreuveKind) {
+  const fb = $("bug-fb");
+  try {
+    const res = await epreuveDriver.start(kind, "Agent_Test", "agent_test");
+    if (res === "started") feedback(fb, "ok", kind === "surcharge" ? "Surcharge lancée : clique « Délester » dans K-OS Défense." : "Corruption lancée : clique « Recharger » dans K-OS Défense.");
+    else if (res === "prolongee") feedback(fb, "ok", "La corruption tenait déjà les bords : elle y reste plus longtemps.");
+    else if (res === "busy") feedback(fb, "err", "Attends la fin de ce qui est en cours.");
+    else feedback(fb, "err", "Ouvre d'abord K-OS Défense : sans elle, l'achat serait remboursé.");
+  } catch (e) {
+    feedback(fb, "err", `Test non lancé : ${(e as Error).message}`);
   }
 }
 
@@ -281,6 +309,7 @@ async function testIntrusion() {
   try {
     const channel = await channelName();
     if (typeof channel !== "string" || !channel) return feedback(fb, "err", "Aucune chaîne Twitch sur ta fiche : tes commandes n'arriveraient pas.");
+    if (busy() === "epreuve") return feedback(fb, "err", "Attends la fin de l'épreuve en cours.");
     const res = await driver.start("Agent_Test", channel);
     if (res === "started") {
       preview.notify(bugNotif("intrusion", "Agent_Test"));
@@ -302,7 +331,7 @@ $("intensity").addEventListener("click", (ev) => {
 
 const listen = createSon("dock");
 /** Un son qui résume bien chaque bug. */
-const SAMPLE_OF: Record<BugId, SonName> = { fakead: "jingle", popups: "popup", crash: "fall", projectile: "glass", ecranbleu: "powerOn", scan: "scanEnd", captcha: "win", intrusion: "crunch", maj: "done" };
+const SAMPLE_OF: Record<BugId, SonName> = { fakead: "jingle", popups: "popup", crash: "fall", projectile: "glass", ecranbleu: "powerOn", scan: "scanEnd", captcha: "win", intrusion: "crunch", maj: "done", surcharge: "powerOff", corruption: "crunch" };
 const sonFb = $("son-fb");
 const slider = (id: string, label: string) => `<label for="${id}">${esc(label)}</label><input type="range" id="${id}" min="0" max="100" step="5" /><output for="${id}"></output>`;
 $("son-bugs").innerHTML = BUGS.map((b) => `<div class="vol">${slider(`vol-${b.id}`, b.title)}<button class="btn btn-sm" data-listen="${b.id}" aria-label="Écouter ${esc(b.title)}">Écouter</button></div>`).join("");
@@ -361,11 +390,18 @@ const renderDefense = () => {
   const on = defensePresent(state.defenseSeen, serverNow());
   pill("p-defense", on ? "ok" : "", `Défense : ${on ? "connectée" : "absente"}`);
 };
-setInterval(renderDefense, 5000);
+setInterval(() => (renderDefense(), renderShields()), 5000);
+/** Une ligne, seulement quand il y a un bouclier. */
+function renderShields() {
+  const now = serverNow();
+  const names = (state.effets.boucliers ?? []).filter((s) => now < s.until).map((s) => s.user);
+  $("shields").hidden = !names.length;
+  $("shields").textContent = `Bouclier prêt contre le prochain bug de : ${names.join(", ")}`;
+}
 $("stop-all").addEventListener("click", () => {
   // Une pub « Accepter et lancer » qui attendait la fin de l'intrusion ne part pas non plus.
   atelier.patch({ play: null }).catch(() => {});
-  faultStore.stopAll().then(() => feedback($("bug-fb"), "ok", "Pannes et intrusion arrêtées."), (e) => feedback($("bug-fb"), "err", `Arrêt impossible : ${(e as Error).message}`));
+  faultStore.stopAll().then(() => feedback($("bug-fb"), "ok", "Tout est arrêté, boucliers compris."), (e) => feedback($("bug-fb"), "err", `Arrêt impossible : ${(e as Error).message}`));
 });
 
 const faultDriver = new FaultDriver({ world: () => state, now: serverNow, write: (p) => saveBarre(me, p) });
@@ -392,6 +428,7 @@ watchBarre(me, (s) => {
   const e = s.event;
   if (e?.kind === "bug" && isBugId(e.text) && isFull(e.text)) redeemer.sawFull(e.at);
   renderDefense();
+  ifChanged("shields", s.effets.boucliers, renderShields);
   document.querySelectorAll<HTMLButtonElement>("#intensity button").forEach((b) => b.classList.toggle("on", b.dataset.v === s.intensity));
 });
 
@@ -471,12 +508,21 @@ function beat() {
   }
   void atelierRedeemer.tick().then(atelierPanel.refresh);
   faultDriver.tick().catch((e) => console.warn("pannes", e));
+  const trial = state.epreuve;
+  epreuveDriver.tick().then(
+    (res) => {
+      if (res !== "ended" || !trial) return;
+      if (trial.result) log(`Surcharge : délestée, bouclier contre ${trial.user}`);
+      else log(trial.kind === "surcharge" ? "Surcharge : fusible grillé, bugs doublés 30 s" : `Corruption : ${trial.user} garde les bords`);
+    },
+    (e) => console.warn("épreuve", e),
+  );
   const before = state.intrusion;
   driver.tick().then(
     (res) => {
       if (res === "ended") log(state.intrusion?.result === "pirate" ? `Intrusion : ${state.intrusion.user} a gagné` : "Intrusion : Kashiro a gagné");
       else if (res === "cleared" && !before?.result) log("Intrusion arrêtée sans gagnant");
-      if (!state.intrusion) void redeemer.release();
+      void redeemer.release();
     },
     (e) => console.warn("intrusion", e),
   );
@@ -485,7 +531,9 @@ function beat() {
 const redeemer = new BugRedeemer({
   fire: (bug, user) => (bug === "fakead" ? buyAd(user) : fire("bug", bug, user).sent),
   start: (user, login) => driver.start(user, login),
-  busy: () => !!state.intrusion,
+  epreuve: (kind, user, login) => epreuveDriver.start(kind, user, login),
+  blocked,
+  busy,
   now: serverNow,
   wait: (ms) => new Promise((resolve) => waiters.push({ at: serverNow() + ms, resolve })),
   resolve: resolveRedemption,

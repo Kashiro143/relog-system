@@ -8,6 +8,9 @@ const R = (a: number, b: number) => a + Math.random() * (b - a);
 interface Spike {
   x: number;
   y: number;
+  /** Base repoussée hors de l'écran. */
+  px: number;
+  py: number;
   ang: number;
   bend: number;
   phase: number;
@@ -31,8 +34,8 @@ interface Square {
 
 export interface Arm {
   el: HTMLCanvasElement;
-  /** level : 0 rien, 1 toutes les pointes sorties. t : temps en ms. */
-  draw(level: number, t: number): void;
+  /** level : 0 rien, 1 toutes les pointes sorties. t : temps en ms. push : recul vers les bords, en pixels ; négatif, elle s'allonge. */
+  draw(level: number, t: number, push?: number): void;
 }
 
 export function createArm(reduced: boolean): Arm {
@@ -44,7 +47,7 @@ export function createArm(reduced: boolean): Arm {
   const spikes: Spike[] = [];
   const squares: Square[] = [];
   const add = (x: number, y: number, ang: number, len: number, w: number, t: number) => {
-    const s: Spike = { x, y, ang, bend: R(-0.3, 0.3), phase: R(0, 9), dx: Math.cos(ang), dy: Math.sin(ang), ex: 0, ey: 0, len, w, t, shine: R(-0.25, 0.25) };
+    const s: Spike = { x, y, px: x, py: y, ang, bend: R(-0.3, 0.3), phase: R(0, 9), dx: Math.cos(ang), dy: Math.sin(ang), ex: 0, ey: 0, len, w, t, shine: R(-0.25, 0.25) };
     spikes.push(s);
     for (let i = 0; i < 2; i++) squares.push({ s, k: R(0.25, 1), side: R(-1, 1), size: [10, 12, 16, 26][Math.floor(Math.random() * 4)], phase: R(0, 9) });
   };
@@ -59,7 +62,7 @@ export function createArm(reduced: boolean): Arm {
   const at = (s: Spike, k: number, L: number): [number, number] => {
     const a = Math.min(k, 0.5) * L;
     const b = Math.max(0, k - 0.5) * L;
-    return [s.x + s.dx * a + s.ex * b, s.y + s.dy * a + s.ey * b];
+    return [s.px + s.dx * a + s.ex * b, s.py + s.dy * a + s.ey * b];
   };
   const blade = (s: Spike, L: number, w: number, o: number) => {
     const nx = -s.dy;
@@ -67,16 +70,16 @@ export function createArm(reduced: boolean): Arm {
     const [mx, my] = at(s, 0.5, L);
     const [tx, ty] = at(s, 1, L);
     g.beginPath();
-    g.moveTo(s.x + nx * (o - w), s.y + ny * (o - w));
+    g.moveTo(s.px + nx * (o - w), s.py + ny * (o - w));
     g.lineTo(mx + nx * (o * 0.6 - w * 0.52), my + ny * (o * 0.6 - w * 0.52));
     g.lineTo(tx, ty);
     g.lineTo(mx + nx * (o * 0.6 + w * 0.66), my + ny * (o * 0.6 + w * 0.66));
-    g.lineTo(s.x + nx * (o + w), s.y + ny * (o + w));
+    g.lineTo(s.px + nx * (o + w), s.py + ny * (o + w));
     g.closePath();
   };
   const paint = (s: Spike, L: number, stops: [number, string][]) => {
     const [tx, ty] = at(s, 1, L);
-    const q = g.createLinearGradient(s.x, s.y, tx, ty);
+    const q = g.createLinearGradient(s.px, s.py, tx, ty);
     for (const [k, c] of stops) q.addColorStop(k, c);
     g.fillStyle = q;
     g.fill();
@@ -93,16 +96,19 @@ export function createArm(reduced: boolean): Arm {
 
   return {
     el,
-    draw(level, t) {
+    draw(level, t, push = 0) {
       g.clearRect(0, 0, W, H);
       if (level <= 0) return;
       const long = new Map<Spike, number>();
       for (const s of spikes) {
+        // Elle avance en s'allongeant : sa base reste cachée hors de l'écran.
+        s.px = s.x - s.dx * Math.max(0, push);
+        s.py = s.y - s.dy * Math.max(0, push);
         const sway = s.ang + s.bend + (reduced ? 0 : 0.06 * Math.sin(t / 420 + s.phase));
         s.ex = Math.cos(sway);
         s.ey = Math.sin(sway);
         const breath = reduced ? 1 : 1 + 0.03 * Math.sin(t / 260 + s.t * 40);
-        long.set(s, s.len * Math.min(1, Math.max(0, (level - s.t * 0.75) / 0.42)) * breath);
+        long.set(s, s.len * Math.min(1, Math.max(0, (level - s.t * 0.75) / 0.42)) * breath * (1 + Math.max(0, -push) / 600));
       }
       for (const [s, L] of long) {
         if (L < 4) continue;

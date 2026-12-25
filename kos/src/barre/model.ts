@@ -3,6 +3,7 @@
 
 import type { ChatEvent, ChatMessage } from "../twitch/chat";
 import { isCid } from "../atelier/model.ts";
+import { normalizeEpreuve, type Epreuve } from "./epreuve.ts";
 import { normalizeFaults, type Fault } from "./faults.ts";
 import { normalizeIntrusion, type Intrusion } from "./intrusion.ts";
 import { DEFAULT_SON, normalizeSon, type Son } from "./sonModel.ts";
@@ -32,13 +33,13 @@ export interface ProgramItem {
   name: string;
 }
 
-export type BugId = "fakead" | "popups" | "crash" | "projectile" | "ecranbleu" | "scan" | "captcha" | "intrusion" | "maj";
+export type BugId = "fakead" | "popups" | "crash" | "projectile" | "ecranbleu" | "scan" | "captcha" | "intrusion" | "maj" | "surcharge" | "corruption";
 
 export interface BarreEvent {
   seq: number;
   /** hack : bug lancé par le pirate, sans notification ; info : message système. */
   kind: "bug" | "test" | "hack" | "info";
-  /** bug, hack : id du bug ; test : type de notification ; info : « injoignable » ou « occupee ». */
+  /** bug, hack : id du bug ; test : type de notification ; info : « injoignable », « occupee » ou « bouclier ». */
   text: string;
   user?: string;
   at: number;
@@ -46,6 +47,8 @@ export interface BarreEvent {
   variant?: number;
   /** Fausse pub : création de viewer à jouer à la place d'une pub maison. */
   creation?: string;
+  /** Fusible grillé au lancement : ce bug compte double. */
+  double?: true;
 }
 
 export interface BarreState {
@@ -60,6 +63,8 @@ export interface BarreState {
   /** Dernier signal de K-OS Défense (0 = jamais). */
   defenseSeen: number;
   intrusion?: Intrusion;
+  /** Surcharge ou corruption en cours. */
+  epreuve?: Epreuve;
   /** Effets qui durent après leur bug. */
   effets: Effets;
   son: Son;
@@ -95,6 +100,8 @@ export const BUGS: { id: BugId; title: string; prompt: string; cost: number }[] 
   { id: "captcha", title: "Captcha", prompt: "Kashiro doit prouver ne pas être un virus.", cost: 1000 },
   { id: "intrusion", title: "Intrusion", prompt: "Pendant 90 s, lance tous les bugs depuis le chat : !pub !popups !plantage !projectile !ecranbleu !scan !captcha !maj", cost: 5000 },
   { id: "maj", title: "Mise à jour forcée", prompt: "Le K-OS installe une mise à jour que personne n'a demandée.", cost: 750 },
+  { id: "surcharge", title: "Surcharge", prompt: "Tu envoies trop d'énergie au K-OS. Si Kashiro ne déleste pas à temps, les bugs comptent double.", cost: 1000 },
+  { id: "corruption", title: "Corruption", prompt: "La corruption entre par les bords. Kashiro doit recharger le power pour la chasser.", cost: 1500 },
 ];
 
 export const isBug = (v: unknown): v is BugId => BUGS.some((b) => b.id === v);
@@ -139,9 +146,11 @@ export function normalizeBarre(raw: unknown): BarreState {
     son: normalizeSon(r.son),
   };
   if (ev && typeof ev.seq === "number" && ["bug", "test", "hack", "info"].includes(ev.kind) && typeof ev.text === "string")
-    out.event = { seq: ev.seq, kind: ev.kind, text: ev.text, user: typeof ev.user === "string" ? ev.user : undefined, at: Number(ev.at) || 0, variant: Number.isInteger(ev.variant) && ev.variant >= 0 && ev.variant <= 9 ? ev.variant : 0, ...(isCid(ev.creation) ? { creation: ev.creation } : {}) };
+    out.event = { seq: ev.seq, kind: ev.kind, text: ev.text, user: typeof ev.user === "string" ? ev.user : undefined, at: Number(ev.at) || 0, variant: Number.isInteger(ev.variant) && ev.variant >= 0 && ev.variant <= 9 ? ev.variant : 0, ...(isCid(ev.creation) ? { creation: ev.creation } : {}), ...(ev.double === true ? { double: true as const } : {}) };
   const intrusion = normalizeIntrusion(r.intrusion);
   if (intrusion) out.intrusion = intrusion;
+  const epreuve = normalizeEpreuve(r.epreuve);
+  if (epreuve) out.epreuve = epreuve;
   return out;
 }
 
@@ -329,6 +338,17 @@ export const PHRASES = {
     P("CORRECTIF URGENT", "{u}.exe", "corrige ce qui marchait"),
     P("VERSION 2.0", "{u}", "installe sans prévenir"),
   ],
+  surcharge: [
+    P("SURTENSION", "{u}.exe", "envoie beaucoup trop d'énergie"),
+    P("TENSION ANORMALE", "{u}", "a branché une centrale"),
+    P("FUSIBLE EN DANGER", "{u}.sys", "pousse tout à fond"),
+  ],
+  corruption: [
+    P("DONNÉES CORROMPUES", "{u}.exe", "a touché le bras"),
+    P("CONTAMINATION", "{u}", "laisse entrer quelque chose"),
+    P("INTÉGRITÉ PERDUE", "{u}.dll", "ronge les bords du système"),
+  ],
+  bouclier: [P("ACCÈS BLOQUÉ", "{u}.exe", "bloqué, crédits rendus")],
   injoignable: [P("CIBLE INJOIGNABLE", "{u}.exe", "crédits rendus")],
   occupee: [P("CIBLE OCCUPÉE", "{u}.exe", "crédits rendus")],
 } satisfies Record<string, Phrase[]>;
@@ -405,11 +425,12 @@ export function bugNotif(bug: BugId, user: string, p: Phrases = phrases): Notif 
 /** Résultat d'un bug, affiché dans le coin à la place de son annonce. */
 export const resultNotif = (title: string, text: string, tone: "ok" | "bad"): Notif => ({ kind: "bug", title, who: "", text, color: tone === "bad" ? "#ff3347" : "#00d4ff", popup: false, level: 2 });
 
-/** Message système : une intrusion n'a pas pu partir. */
-export function infoNotif(text: "injoignable" | "occupee", user: string, p: Phrases = phrases): Notif {
+export type InfoId = "injoignable" | "occupee" | "bouclier";
+/** Message système : un bug n'a pas pu partir. */
+export function infoNotif(text: InfoId, user: string, p: Phrases = phrases): Notif {
   return mk("bug", text, p, { user, level: 1, popup: true });
 }
-export const isInfo = (v: unknown): v is "injoignable" | "occupee" => v === "injoignable" || v === "occupee";
+export const isInfo = (v: unknown): v is InfoId => v === "injoignable" || v === "occupee" || v === "bouclier";
 
 /** Notification de démonstration pour le bouton « Tester » du dock. */
 export function testNotif(kind: string): Notif {

@@ -9,7 +9,7 @@ import { DEFAULT_SON, SAMPLES, audible, gainOf, type Sample, type Son } from "./
 /** Équilibre : chocs devant, signaux au milieu, petits bruits derrière. */
 const GAIN: Partial<Record<string, number>> = {
   info: 1.2, alert: 0.65, lose: 1.4, open: 2.2, close: 2.6, popup: 1.8, tick: 4, type: 3, whoosh: 1.6, charge: 2.2, count: 3.2, seg: 3.2, pop: 2.6, jingle: 2,
-  glitch: 0.8, scan: 0.75, scanEnd: 0.6, glass: 0.8, clang: 0.8, seek: 1.7, lock: 2, gather: 1.3, powerOn: 0.5, powerOff: 0.6, wave: 0.7,
+  glitch: 0.8, scan: 0.75, scanEnd: 0.6, glass: 0.8, clang: 0.8, seek: 1.7, lock: 2, gather: 1.3, powerOn: 0.5, powerOff: 0.6, wave: 0.7, strain: 1.4, bounce: 0.9,
 };
 /** Le missile au loin, pendant le verrouillage. */
 const APPROACH: Sample = "thrusterFire_001";
@@ -139,6 +139,14 @@ const SOUNDS = {
     n(st(-5), st(7), dur, { t: "sine", p: 0.08, at: 0.5, hold: 0.88 });
     h(dur, { c0: 300, c1: 1800, q: 1.2, p: 0.1, at: dur * 0.6, hold: 0.88 });
   },
+  // surcharge : une seule montée d'une octave, ronde, sans grain ni battement
+  strain: ({ n, h }: Tools, dur = 11) => {
+    n(st(-24), st(-12), dur, { t: "triangle", c0: 500, c1: 2400, p: 0.14, at: 0.6, hold: 0.95 });
+    n(st(-17), st(-5), dur, { t: "sine", p: 0.07, at: dur * 0.5, hold: 0.95 });
+    h(dur, { c0: 180, c1: 1500, q: 1, p: 0.12, at: dur * 0.8, hold: 0.95 });
+  },
+  // le bouclier renvoie : un choc souple, puis un souffle qui s'éloigne
+  bounce: ({ f, h, sub }: Tools) => (sub(0.4, 0, 0.3, 150), f("forceField_000", { p: 0.5, v: 0.9, c0: 5000 }), h(0.4, { c0: 1800, c1: 350, p: 0.16, d: 0.05 })),
   hang: ({ n }: Tools, dur = 2.4) => (n(st(0), st(0), dur, { t: "sine", p: 0.12, at: 0.2, hold: 0.25 }), n(st(-12), st(-12), dur, { t: "sine", p: 0.1, at: 0.2, hold: 0.25 })),
   done: ({ n }: Tools) => [-12, -5, 0, 7].forEach((k, i) => n(st(k), st(k), 1.3, { t: "sine", p: [0.08, 0.055, 0.055, 0.025][i], at: 0.14, hold: 0.12, d: i * 0.03 })),
   powerOn: ({ n, chord }: Tools) => {
@@ -222,6 +230,8 @@ export interface SonEngine {
   set(s: Son): void;
   reduced(on: boolean): void;
   stop(): void;
+  /** Coupe les sons en cours d'un seul bug. */
+  cut(bug: BugId): void;
   /** À appeler sur un clic quand la page n'est pas dans OBS. false : le navigateur refuse encore. */
   unlock(): Promise<boolean>;
   /** Niveau de sortie du moment, de 0 à 1, pour les vérifications. */
@@ -288,6 +298,13 @@ export function createSon(mode: "source" | "dock" | "muet"): SonEngine {
     for (const b of old.values()) b.gain.setTargetAtTime(0, ac.currentTime, 0.02);
     setTimeout(() => old.forEach((b) => b.disconnect()), 100);
   };
+  const cut = (bug: BugId) => {
+    const b = buses.get(bug);
+    if (!b || !ac) return;
+    buses.delete(bug);
+    b.gain.setTargetAtTime(0, ac.currentTime, 0.03);
+    setTimeout(() => b.disconnect(), 200);
+  };
   const check = () => heard() || stop();
   const levels = () => buses.forEach((b, bug) => (b.gain.value = level(bug)));
 
@@ -324,6 +341,7 @@ export function createSon(mode: "source" | "dock" | "muet"): SonEngine {
       levels();
     },
     stop,
+    cut,
     async unlock() {
       open();
       if (!ac) return false;

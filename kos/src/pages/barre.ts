@@ -1,3 +1,4 @@
+import { garderLHeure } from "../barre/minuteries";
 import { adOf, type ViewerAd } from "../atelier/model";
 import { mountBarre } from "../barre/barreDisplay";
 import { demoFaultStore } from "../barre/faultStore";
@@ -16,6 +17,7 @@ import { watchActorTools } from "../toolsLive";
 // ?demo=1 : aperçu sans Firebase ni chat. kosBarre.fire("popups", "Bob") lance un bug ;
 // avec defense.html?demo=1 ouvert dans un autre onglet, il crée des pannes à réparer.
 
+garderLHeure();
 const q = new URLSearchParams(location.search);
 const actorId = q.get("u") ?? "";
 const demo = q.get("demo") === "1" || !actorId;

@@ -32,7 +32,7 @@ export interface Effets {
   patch?: Span & { n: number };
   /** Barre percutée par le projectile. */
   travers?: Span;
-  /** Pop-ups oubliées, accrochées au-dessus de la barre. */
+  /** Pop-ups oubliées, rangées dans la barre. */
   restes?: { n: number; user: string; until: number };
   /** Heure du dernier « Tout arrêter » (0 = jamais). */
   stop: number;

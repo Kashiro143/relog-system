@@ -240,11 +240,11 @@ export function createFaultDisplay(ctx: FaultDisplayCtx) {
   };
 }
 
-/** Pop-ups oubliées : elles restent accrochées en bas de l'écran. */
+/** Pop-ups oubliées : elles restent rangées dans la barre. */
 export function drawRestes(layer: HTMLElement, n: number, reduced: boolean, son: (i: number) => void) {
   layer.replaceChildren();
   for (let i = 0; i < n; i++) {
-    const e = html(`<div class="k-reste" style="left:${20 + i * 128}px">Erreur<b>✕</b></div>`, layer);
+    const e = html(`<div class="k-reste"><span>Erreur</span><b>✕</b></div>`, layer);
     anim(e, reduced ? [{ opacity: 0 }, { opacity: 1 }] : [{ transform: "translateY(-240px)", opacity: 0 }, { transform: "none", opacity: 1 }], 300, { delay: i * 70 });
     son(i);
   }

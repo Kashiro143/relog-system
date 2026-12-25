@@ -10,15 +10,26 @@ import { html, type Fx } from "./kit";
 
 /** Dans l'ordre des fins de « maj ». */
 export const PATCH_CLASSES = ["p-bonbon", "p-haut", "p-comic", "p-miroir", "p-xxl"];
+/** Largeur du bouton power et du coin de notifications ; agrandis par le patch XXL, le programme aussi. */
+const POWER_W = 74;
+const CORNER_W = 560;
+const XXL = PATCH_CLASSES.indexOf("p-xxl");
 /** Scène de jeu : la barre monte le temps de voir ce qui lui arrive. */
 const SHOW_MS = 6_000;
 
 const BAR = ".kb .bar";
 export const EFFETS_STYLE = `
-.kb .k-restes { position: absolute; inset: 0; z-index: 3; }
-.kb .k-reste { position: absolute; bottom: 64px; width: 120px; height: 46px; box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; padding: 0 12px; background: #000; border-bottom: 4px solid var(--rd); color: #fff; font: 700 18px var(--ui); }
+/* Rangées dans la barre, entre le programme et le coin : elles se serrent si la place manque. */
+.kb .k-restes { position: absolute; left: var(--l, 74px); right: var(--r, 560px); bottom: 0; height: 40px; display: flex; gap: 6px; }
+.kb .k-reste { flex: 0 1 120px; min-width: 0; height: 100%; box-sizing: border-box; display: flex; gap: 6px; align-items: center; justify-content: space-between; padding: 0 12px; background: #000; border-bottom: 4px solid var(--rd); color: #fff; font: 700 18px var(--ui); }
+.kb .k-reste span { min-width: 0; overflow: hidden; }
 .kb .k-reste b { color: var(--rd); }
-.kb.jeu .k-reste, .kb.p-haut .k-reste { bottom: 8px; }
+/* Trop serrées pour le mot : juste les croix, sur un fond plein. */
+.kb .k-restes.serre { background: #000; }
+.kb .k-restes.serre .k-reste { justify-content: center; padding: 0; }
+.kb .k-restes.serre span { display: none; }
+.kb.jeu .bar:not(.up) .k-restes { left: 20px; bottom: 8px; }
+.kb .bar.gone .k-restes { visibility: hidden; }
 /* Barre percutée. rotate et scale restent séparés : un patch et un choc se cumulent. */
 ${BAR} { transform-origin: 0 100%; transition: opacity .5s, rotate .4s cubic-bezier(.2,.8,.2,1); }
 .kb.travers .bar { rotate: -2deg; }
@@ -45,7 +56,18 @@ ${BAR} { transform-origin: 0 100%; transition: opacity .5s, rotate .4s cubic-bez
 
 export function createEffets(ctx: { root: HTMLElement; bar: HTMLElement; jeu: boolean; reduced(): boolean; son: SonEngine; note: Fx["note"]; holdUp(): () => void }) {
   const layer = html(`<div class="k-restes"></div>`);
-  ctx.root.insertBefore(layer, ctx.bar);
+  const tabs = ctx.bar.querySelector<HTMLElement>(".tabs")!;
+  tabs.after(layer);
+  /** Juste après le programme, sans jamais passer sous le coin. */
+  const place = () => {
+    const k = ctx.root.classList.contains(PATCH_CLASSES[XXL]) ? 1.6 : 1;
+    const right = CORNER_W * k;
+    const left = Math.min((POWER_W + tabs.offsetWidth) * k, 1920 - right - 300);
+    layer.style.setProperty("--l", `${left}px`);
+    layer.style.setProperty("--r", `${right}px`);
+    layer.classList.toggle("serre", layer.childElementCount * 116 > 1920 - right - left);
+  };
+  new ResizeObserver(place).observe(tabs);
   let e: Effets = { stop: 0 };
   /** Heure de fin de la barre de travers affichée, et arrêt général connu à ce moment. */
   let crookedUntil = 0;
@@ -67,6 +89,7 @@ export function createEffets(ctx: { root: HTMLElement; bar: HTMLElement; jeu: bo
 
     const key = a.restes ? `${a.restes.n}/${e.restes!.until}` : "";
     if (key !== restes) drawRestes(layer, a.restes?.n ?? 0, ctx.reduced(), () => {});
+    place();
     if (key && key !== restes) ctx.son.of("popups")("tick");
     restes = key;
 

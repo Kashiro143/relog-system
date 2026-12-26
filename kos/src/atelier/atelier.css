@@ -1,4 +1,4 @@
-/* L'Atelier : page du viewer (.at-*), champs partagés avec le dock (.ad-*), zone du dock (.atp-*).
+/* L'Atelier : page du viewer (.at-*), champs partagés avec le dock (.bf-*), zone du dock (.atp-*).
    Rien ne flotte : le bug d'un côté, ce qu'il y a à faire de l'autre (l'un sous l'autre sur
    téléphone). Le dessin est celui des fenêtres de bug : onglet noir coupé en biais,
    rayures, filet décalé. L'énergie (cyan) montre ce qui est rempli, puis ce qui part. */
@@ -24,7 +24,7 @@
 
 /* Le type de bug : sans défilement de côté, la rangée passe à la ligne. */
 .at-types { display: grid; grid-template-columns: repeat(3, auto); gap: 8px 4px; margin: 0 0 24px; padding: 0 6px; border: 0; min-width: 0; }
-.at-types legend, .ad-looks legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.at-types legend, .bf-looks legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .at-types label { position: relative; display: grid; place-items: center; min-height: 44px; padding: 0 14px; background: var(--ink); color: var(--ink-text); font: 700 14px/1.2 var(--font-ui); transform: skewX(-20deg); cursor: pointer; transition: background 0.15s, color 0.15s; }
 .at-types span { transform: skewX(20deg); }
 .at-types input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
@@ -92,44 +92,44 @@
 @keyframes at-key { from { opacity: 0; transform: translateY(-60%); } to { opacity: 1; transform: none; } }
 
 /* ---------- Champs d'une pub ---------- */
-.ad-form { display: grid; gap: 18px; }
-.ad-looks { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0 9px; border: 0; min-width: 0; }
-.ad-looks label { position: relative; min-height: 48px; background: linear-gradient(120deg, var(--a), var(--b)); box-shadow: inset 0 -6px 0 var(--t); transform: skewX(-20deg); cursor: pointer; transition: transform 0.15s; }
-.ad-looks input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
-.ad-looks label:has(:checked) { outline: 3px solid var(--text-strong); outline-offset: 3px; transform: skewX(-20deg) scaleY(1.06); }
-.ad-looks label:has(:focus-visible) { outline: 3px solid var(--accent-neon); outline-offset: 3px; }
+.bf-form { display: grid; gap: 18px; }
+.bf-looks { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0 9px; border: 0; min-width: 0; }
+.bf-looks label { position: relative; min-height: 48px; background: linear-gradient(120deg, var(--a), var(--b)); box-shadow: inset 0 -6px 0 var(--t); transform: skewX(-20deg); cursor: pointer; transition: transform 0.15s; }
+.bf-looks input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.bf-looks label:has(:checked) { outline: 3px solid var(--text-strong); outline-offset: 3px; transform: skewX(-20deg) scaleY(1.06); }
+.bf-looks label:has(:focus-visible) { outline: 3px solid var(--accent-neon); outline-offset: 3px; }
 /* Un champ : onglet noir posé sur la case, voyant éteint puis allumé une fois écrit. */
-.ad-line { position: relative; display: grid; grid-template-columns: auto 1fr; align-items: end; margin-right: 6px; }
-.ad-line label { display: flex; align-items: center; gap: 10px; min-height: 32px; padding: 0 36px 0 12px; background: var(--ink); color: var(--ink-text); font: 700 14px/1.2 var(--font-ui); clip-path: polygon(0 0, calc(100% - 22px) 0, 100% 100%, 0 100%); transition: background 0.15s, color 0.15s; }
-.ad-line label::before { content: ""; width: 14px; height: 10px; transform: skewX(-30deg); box-shadow: inset 0 0 0 2px var(--accent-neon); }
-.ad-line:has(> :is(input, textarea):not(:placeholder-shown)) label::before { background: var(--accent-neon); }
-.ad-line:focus-within label { background: var(--accent-neon); color: var(--on-accent); }
-.ad-line:focus-within label::before { background: var(--on-accent); box-shadow: none; }
-.ad-line output { justify-self: end; padding-bottom: 6px; font: 600 13px var(--font-mono); color: var(--warn); }
-.ad-line :is(input, textarea, select) { display: block; grid-column: 1 / -1; width: 100%; padding: 14px; border: 0; background: var(--field-bg); box-shadow: 6px 6px 0 -4px var(--border-strong), inset 0 2px 0 var(--ink); font: 500 17px/1.4 var(--font-ui); resize: none; scroll-margin: 90px 0 24px; transition: box-shadow 0.15s; }
-.ad-line :is(input, textarea):not(:placeholder-shown) { box-shadow: 6px 6px 0 -4px rgba(var(--accent-rgb), 0.75), inset 0 2px 0 var(--ink); }
-.ad-line :is(input, textarea, select):focus { box-shadow: 6px 6px 0 -4px var(--accent-neon), inset 0 2px 0 var(--accent-neon); }
-.ad-line select { background: var(--chevron) no-repeat right 14px center / 11px 8px, var(--field-bg); }
-.ad-line .err { grid-column: 1 / -1; margin: 10px 0 0; font-size: 14px; font-weight: 600; color: #ff8297; }
-.ad-line .err:empty { display: none; }
-.ad-form .ad-line [aria-invalid="true"] { box-shadow: 6px 6px 0 -4px var(--status-offline), inset 0 2px 0 var(--status-offline); }
+.bf-line { position: relative; display: grid; grid-template-columns: auto 1fr; align-items: end; margin-right: 6px; }
+.bf-line label { display: flex; align-items: center; gap: 10px; min-height: 32px; padding: 0 36px 0 12px; background: var(--ink); color: var(--ink-text); font: 700 14px/1.2 var(--font-ui); clip-path: polygon(0 0, calc(100% - 22px) 0, 100% 100%, 0 100%); transition: background 0.15s, color 0.15s; }
+.bf-line label::before { content: ""; width: 14px; height: 10px; transform: skewX(-30deg); box-shadow: inset 0 0 0 2px var(--accent-neon); }
+.bf-line:has(> :is(input, textarea):not(:placeholder-shown)) label::before { background: var(--accent-neon); }
+.bf-line:focus-within label { background: var(--accent-neon); color: var(--on-accent); }
+.bf-line:focus-within label::before { background: var(--on-accent); box-shadow: none; }
+.bf-line output { justify-self: end; padding-bottom: 6px; font: 600 13px var(--font-mono); color: var(--warn); }
+.bf-line :is(input, textarea, select) { display: block; grid-column: 1 / -1; width: 100%; padding: 14px; border: 0; background: var(--field-bg); box-shadow: 6px 6px 0 -4px var(--border-strong), inset 0 2px 0 var(--ink); font: 500 17px/1.4 var(--font-ui); resize: none; scroll-margin: 90px 0 24px; transition: box-shadow 0.15s; }
+.bf-line :is(input, textarea):not(:placeholder-shown) { box-shadow: 6px 6px 0 -4px rgba(var(--accent-rgb), 0.75), inset 0 2px 0 var(--ink); }
+.bf-line :is(input, textarea, select):focus { box-shadow: 6px 6px 0 -4px var(--accent-neon), inset 0 2px 0 var(--accent-neon); }
+.bf-line select { background: var(--chevron) no-repeat right 14px center / 11px 8px, var(--field-bg); }
+.bf-line .err { grid-column: 1 / -1; margin: 10px 0 0; font-size: 14px; font-weight: 600; color: #ff8297; }
+.bf-line .err:empty { display: none; }
+.bf-form .bf-line [aria-invalid="true"] { box-shadow: 6px 6px 0 -4px var(--status-offline), inset 0 2px 0 var(--status-offline); }
 /* Captcha : la bonne réponse se coche devant son champ. */
-.ad-reps { display: grid; gap: 14px; margin: 0; padding: 0; border: 0; min-width: 0; }
-.ad-reps legend { margin-bottom: 10px; padding: 0; font: 600 15px/1.3 var(--font-ui); }
-.ad-reps > div { display: grid; grid-template-columns: 44px minmax(0, 1fr); align-items: end; }
-.ad-reps input[type="radio"] { appearance: none; width: 28px; height: 28px; margin: 0 0 11px; padding: 0; border: 0; border-radius: 0; background: var(--ink); box-shadow: inset 0 0 0 2px var(--accent-neon); transform: skewX(-20deg); cursor: pointer; position: relative; }
-.ad-reps input[type="radio"]::before { content: ""; position: absolute; inset: -8px; }
-.ad-reps input[type="radio"]:checked { background: var(--accent-neon); box-shadow: inset 0 0 0 2px var(--accent-neon), inset 0 0 0 7px var(--ink); }
-.ad-reps input[type="radio"]:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
-.ad-reps .err { margin: 0; font-size: 14px; font-weight: 600; color: #ff8297; }
-.ad-reps > .err:empty { display: none; }
-.ad-form summary { display: flex; align-items: center; gap: 12px; width: fit-content; min-height: 44px; list-style: none; font: 600 15px/1.2 var(--font-ui); color: var(--accent-neon); cursor: pointer; }
-.ad-form summary::before { content: "+"; display: grid; place-items: center; width: 28px; height: 28px; background: var(--ink); font: 700 20px/1 var(--font-ui); transform: skewX(-20deg); }
-.ad-form details[open] summary::before { content: "−"; }
-.ad-form summary:hover { color: var(--text-strong); }
-.ad-form summary::-webkit-details-marker { display: none; }
-.ad-plus { display: grid; gap: 20px; margin-top: 10px; }
-.ad-bits { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px 8px; }
+.bf-reps { display: grid; gap: 14px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.bf-reps legend { margin-bottom: 10px; padding: 0; font: 600 15px/1.3 var(--font-ui); }
+.bf-reps > div { display: grid; grid-template-columns: 44px minmax(0, 1fr); align-items: end; }
+.bf-reps input[type="radio"] { appearance: none; width: 28px; height: 28px; margin: 0 0 11px; padding: 0; border: 0; border-radius: 0; background: var(--ink); box-shadow: inset 0 0 0 2px var(--accent-neon); transform: skewX(-20deg); cursor: pointer; position: relative; }
+.bf-reps input[type="radio"]::before { content: ""; position: absolute; inset: -8px; }
+.bf-reps input[type="radio"]:checked { background: var(--accent-neon); box-shadow: inset 0 0 0 2px var(--accent-neon), inset 0 0 0 7px var(--ink); }
+.bf-reps input[type="radio"]:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+.bf-reps .err { margin: 0; font-size: 14px; font-weight: 600; color: #ff8297; }
+.bf-reps > .err:empty { display: none; }
+.bf-form summary { display: flex; align-items: center; gap: 12px; width: fit-content; min-height: 44px; list-style: none; font: 600 15px/1.2 var(--font-ui); color: var(--accent-neon); cursor: pointer; }
+.bf-form summary::before { content: "+"; display: grid; place-items: center; width: 28px; height: 28px; background: var(--ink); font: 700 20px/1 var(--font-ui); transform: skewX(-20deg); }
+.bf-form details[open] summary::before { content: "−"; }
+.bf-form summary:hover { color: var(--text-strong); }
+.bf-form summary::-webkit-details-marker { display: none; }
+.bf-plus { display: grid; gap: 20px; margin-top: 10px; }
+.bf-bits { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px 8px; }
 
 @media (prefers-reduced-motion: reduce) {
   .at *, .at *::before { animation: none !important; transition: none !important; }

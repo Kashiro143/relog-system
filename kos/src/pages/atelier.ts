@@ -145,10 +145,10 @@ $("types").addEventListener("change", (e) => {
 });
 
 // L'autocollant qu'on écrit ressort dans l'aperçu.
-$("fields").addEventListener("focusin", (e) => (e.target as HTMLElement).closest(".ad-bits") && draw());
-$("fields").addEventListener("focusout", (e) => (e.target as HTMLElement).closest(".ad-bits") && setTimeout(draw));
+$("fields").addEventListener("focusin", (e) => (e.target as HTMLElement).closest(".bf-bits") && draw());
+$("fields").addEventListener("focusout", (e) => (e.target as HTMLElement).closest(".bf-bits") && setTimeout(draw));
 // Le clavier du téléphone s'ouvre après le toucher : le champ remonte au-dessus de lui.
-addEventListener("resize", () => document.activeElement?.closest(".ad-line") && document.activeElement.scrollIntoView({ block: "nearest" }));
+addEventListener("resize", () => document.activeElement?.closest(".bf-line") && document.activeElement.scrollIntoView({ block: "nearest" }));
 
 const ideas = Object.fromEntries(TYPES.map((t) => [t.id, t.id === "pub" ? IDEAS.map((ad) => ({ ad })) : PETIT_IDEAS[t.id].map((petit) => ({ petit }))])) as Record<BugType, Contenu[]>;
 let idea = Math.floor(Math.random() * 100);

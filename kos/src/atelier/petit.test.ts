@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { PETIT_IDEAS, cleanPetit, isPetitIdea, petitFilled, petitProblem, type Petit } from "./petit.ts";
@@ -46,4 +47,9 @@ test("idées : chaque type en a au moins deux, refusées telles quelles", () => 
       assert.equal(isPetitIdea({ ...p, text: "La mienne" }), false);
     }
   }
+});
+test("les noms des champs échappent aux bloqueurs de pub", () => {
+  // EasyList cache .ad-line, .ad-text… : le viewer ne verrait plus ses champs.
+  for (const f of ["form.ts", "panel.ts", "atelier.css", "../pages/atelier.ts", "../../atelier.html"])
+    assert.doesNotMatch(readFileSync(new URL(f, import.meta.url), "utf8"), /(?<![\w-])ad(s|vert)?-[a-z]|["`#]ad(\$|\d)/, f);
 });

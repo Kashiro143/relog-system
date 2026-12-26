@@ -28,15 +28,15 @@ let count = 0;
 type Field = HTMLInputElement | HTMLTextAreaElement;
 
 const line = (id: string, label: string, max: number, hint: string, big = false) =>
-  `<div class="ad-line"><label for="${id}">${label}</label><output for="${id}"></output>
+  `<div class="bf-line"><label for="${id}">${label}</label><output for="${id}"></output>
     ${big ? `<textarea id="${id}" rows="2" maxlength="${max}" placeholder="${hint}"></textarea>` : `<input id="${id}" maxlength="${max}" autocomplete="off" placeholder="${hint}" />`}
     <p class="err" id="${id}-err"></p></div>`;
 
 const pick = (id: string, label: string, options: [value: string, label: string][]) =>
-  `<div class="ad-line"><label for="${id}">${label}</label><select id="${id}"><option value="">Au choix du K-OS</option>${options.map(([v, l]) => `<option value="${v}">${l}</option>`).join("")}</select></div>`;
+  `<div class="bf-line"><label for="${id}">${label}</label><select id="${id}"><option value="">Au choix du K-OS</option>${options.map(([v, l]) => `<option value="${v}">${l}</option>`).join("")}</select></div>`;
 /** Le volet de ce qui est facultatif. */
-const plus = (inside: string) => `<details><summary>Aller plus loin (facultatif)</summary><div class="ad-plus">${inside}</div></details>`;
-const lines = (id: string, n: number, label: (i: number) => string, max: number) => `<div class="ad-bits">${Array.from({ length: n }, (_, i) => line(`${id}${i}`, label(i), max, "Choisi par le K-OS")).join("")}</div>`;
+const plus = (inside: string) => `<details><summary>Aller plus loin (facultatif)</summary><div class="bf-plus">${inside}</div></details>`;
+const lines = (id: string, n: number, label: (i: number) => string, max: number) => `<div class="bf-bits">${Array.from({ length: n }, (_, i) => line(`${id}${i}`, label(i), max, "Choisi par le K-OS")).join("")}</div>`;
 /** Le champ où se trouve ce texte nettoyé. */
 const holding = (list: Field[], text = "") => list.find((f) => cleanText(f.value, f.maxLength) === text) ?? list[0];
 
@@ -69,9 +69,9 @@ const errOf = (f: Field) => f.parentElement!.querySelector<HTMLElement>(".err")!
 export const mountBugForm = (root: HTMLElement, c: Contenu, onInput: () => void): BugForm => (c.petit ? mountPetitForm(root, c.petit, onInput) : mountAdForm(root, c.ad, onInput));
 
 function mountAdForm(root: HTMLElement, ad: ViewerAd, onInput: () => void): BugForm {
-  const id = `ad${count++}`;
-  root.innerHTML = `<div class="ad-form">
-    <fieldset class="ad-looks"><legend>Style</legend>${LOOKS.map((l) => `<label title="${l.label}" style="--a:${COLORS[l.id][0]};--b:${COLORS[l.id][1]};--t:${COLORS[l.id][2]}"><input type="radio" name="${id}-look" value="${l.id}" aria-label="${l.label}" /></label>`).join("")}</fieldset>
+  const id = `bf${count++}`;
+  root.innerHTML = `<div class="bf-form">
+    <fieldset class="bf-looks"><legend>Style</legend>${LOOKS.map((l) => `<label title="${l.label}" style="--a:${COLORS[l.id][0]};--b:${COLORS[l.id][1]};--t:${COLORS[l.id][2]}"><input type="radio" name="${id}-look" value="${l.id}" aria-label="${l.label}" /></label>`).join("")}</fieldset>
     ${line(`${id}-title`, "Titre", MAX.title, "Ex. : Ton clavier t'aime")}${line(`${id}-text`, "Texte", MAX.text, "Ex. : 104 touches veulent te parler ce soir.", true)}${line(`${id}-cta`, "Bouton", MAX.cta, "Ex. : Je craque")}
     ${plus(`${line(`${id}-star`, "Étoile", MAX.star, "100 % GRATUIT")}${pick(`${id}-face`, "Réaction à côté", FACES.map((f) => [f.id, f.label]))}${lines(`${id}-bit`, MAX.bits, (i) => `Autocollant ${i + 1}`, MAX.bit)}`)}</div>`;
   const texts = ["title", "text", "cta", "star", ...Array.from({ length: MAX.bits }, (_, i) => `bit${i}`)].map((n) => root.querySelector<Field>(`#${id}-${n}`)!);
@@ -116,17 +116,17 @@ const CHOICE_HINTS = ["Ex. : Des cookies", "Ex. : Tes fichiers", "Ex. : Rien, il
 
 function mountPetitForm(root: HTMLElement, petit: Petit, onInput: () => void): BugForm {
   const { type } = petit;
-  const id = `ad${count++}`;
+  const id = `bf${count++}`;
   const asks = type === "captcha";
   const [label, hint] = PETIT_LABEL[type];
-  root.innerHTML = `<div class="ad-form">${line(`${id}-text`, label, PETIT_MAX[type], hint, true)}
-    ${asks ? `<fieldset class="ad-reps"><legend>Coche la bonne réponse.</legend>${CHOICE_HINTS.map((h, i) => `<div><input type="radio" name="${id}-good" value="${i}" aria-label="La réponse ${i + 1} est la bonne" />${line(`${id}-c${i}`, `Réponse ${i + 1}`, CHOICE_MAX, h)}</div>`).join("")}<p class="err" id="${id}-good-err"></p></fieldset>` : plus(`${lines(`${id}-more`, MORE[type].n, MORE_LABEL[type], MORE[type].max)}${type === "maj" ? `${lines(`${id}-load`, LOADS.n, (i) => `Chargement ${i + 1}`, LOADS.max)}${pick(`${id}-patch`, "Effet sur la barre", PATCHES.map((p, i) => [String(i), p.name]))}` : ""}`)}</div>`;
+  root.innerHTML = `<div class="bf-form">${line(`${id}-text`, label, PETIT_MAX[type], hint, true)}
+    ${asks ? `<fieldset class="bf-reps"><legend>Coche la bonne réponse.</legend>${CHOICE_HINTS.map((h, i) => `<div><input type="radio" name="${id}-good" value="${i}" aria-label="La réponse ${i + 1} est la bonne" />${line(`${id}-c${i}`, `Réponse ${i + 1}`, CHOICE_MAX, h)}</div>`).join("")}<p class="err" id="${id}-good-err"></p></fieldset>` : plus(`${lines(`${id}-more`, MORE[type].n, MORE_LABEL[type], MORE[type].max)}${type === "maj" ? `${lines(`${id}-load`, LOADS.n, (i) => `Chargement ${i + 1}`, LOADS.max)}${pick(`${id}-patch`, "Effet sur la barre", PATCHES.map((p, i) => [String(i), p.name]))}` : ""}`)}</div>`;
   const all = (name: string) => [...root.querySelectorAll<HTMLInputElement>(`input[id^="${id}-${name}"]`)];
   const [more, loads] = [all("more"), all("load")];
   const patch = root.querySelector<HTMLSelectElement>(`#${id}-patch`);
   const details = root.querySelector("details");
   const text = root.querySelector<Field>(`#${id}-text`)!;
-  const choices = [...root.querySelectorAll<HTMLInputElement>(".ad-reps .ad-line input")];
+  const choices = [...root.querySelectorAll<HTMLInputElement>(".bf-reps .bf-line input")];
   const goods = [...root.querySelectorAll<HTMLInputElement>("input[type=radio]")];
   // Un message tient sur une ligne : Entrée n'en ajoute pas, comme dans les autres champs elle envoie.
   text.addEventListener("keydown", (e) => {

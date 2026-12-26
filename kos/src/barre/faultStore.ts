@@ -52,7 +52,7 @@ export function firebaseFaultStore(actorId: string): FaultStore {
 
 export interface DemoFaultStore extends FaultStore {
   /** Lance un bug. `faults` : ses pannes remplacent l'effet (Défense ouverte). */
-  fire(bug: BugId, user: string, variant: number): { faults: boolean; double: boolean; attack: string };
+  fire(bug: BugId, user: string, variant: number, made?: Parameters<typeof planFaults>[9]): { faults: boolean; double: boolean; attack: string };
   /** Écrit dans l'état, chemins à « / ». */
   patch(p: Patch): Promise<void>;
   raw(): unknown;
@@ -130,13 +130,13 @@ export function demoFaultStore(): DemoFaultStore {
     beat: async () => write({ ...read(), defense: { seen: serverNow() } }),
     raw: read,
     patch,
-    fire(bug, user, variant) {
+    fire(bug, user, variant, made) {
       const r = read();
       const seq = (r.seq ?? 0) + 1;
       const now = serverNow();
       const s = normalizeBarre(r);
       const double = isDouble(s.effets, now);
-      const plan = planFaults(bug, user, seq, s, now, Math.random, false, variant, double);
+      const plan = planFaults(bug, user, seq, s, now, Math.random, false, variant, double, made);
       const added = Object.fromEntries(Object.entries(plan).map(([id, f]) => [id, { ...f, at: now }]));
       write({ ...r, seq, faults: { ...r.faults, ...added } });
       void patch(lasting(bug, variant, now, double));

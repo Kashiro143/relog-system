@@ -1,5 +1,5 @@
 /* L'Atelier : page du viewer (.at-*), champs partagés avec le dock (.ad-*), zone du dock (.atp-*).
-   Rien ne flotte : la pub d'un côté, ce qu'il y a à faire de l'autre (l'un sous l'autre sur
+   Rien ne flotte : le bug d'un côté, ce qu'il y a à faire de l'autre (l'un sous l'autre sur
    téléphone). Le dessin est celui des fenêtres de bug : onglet noir coupé en biais,
    rayures, filet décalé. L'énergie (cyan) montre ce qui est rempli, puis ce qui part. */
 
@@ -21,6 +21,16 @@
 .at-tools button { min-height: 44px; padding-inline: 14px; font-size: 14px; }
 /* Les rayures //// des fenêtres K-OS. */
 .at-hz { display: block; flex: 1; min-width: 0; height: 12px; background: linear-gradient(90deg, currentColor 9px, transparent 9px) 0 0 / 16px 100%; transform: skewX(-42deg); }
+
+/* Le type de bug : sans défilement de côté, la rangée passe à la ligne. */
+.at-types { display: grid; grid-template-columns: repeat(3, auto); gap: 8px 4px; margin: 0 0 24px; padding: 0 6px; border: 0; min-width: 0; }
+.at-types legend, .ad-looks legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.at-types label { position: relative; display: grid; place-items: center; min-height: 44px; padding: 0 14px; background: var(--ink); color: var(--ink-text); font: 700 14px/1.2 var(--font-ui); transform: skewX(-20deg); cursor: pointer; transition: background 0.15s, color 0.15s; }
+.at-types span { transform: skewX(20deg); }
+.at-types input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.at-types label:hover { background: #0a1a8a; }
+.at-types label:has(:checked) { background: var(--accent-neon); color: #000; }
+.at-types label:has(:focus-visible) { outline: 3px solid #fff; outline-offset: 2px; }
 
 /* Le bouton, à la suite des champs. */
 .at-send { margin: 26px 6px 0 0; }
@@ -84,7 +94,6 @@
 /* ---------- Champs d'une pub ---------- */
 .ad-form { display: grid; gap: 18px; }
 .ad-looks { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0 9px; border: 0; min-width: 0; }
-.ad-looks legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .ad-looks label { position: relative; min-height: 48px; background: linear-gradient(120deg, var(--a), var(--b)); box-shadow: inset 0 -6px 0 var(--t); transform: skewX(-20deg); cursor: pointer; transition: transform 0.15s; }
 .ad-looks input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .ad-looks label:has(:checked) { outline: 3px solid var(--text-strong); outline-offset: 3px; transform: skewX(-20deg) scaleY(1.06); }
@@ -97,18 +106,30 @@
 .ad-line:focus-within label { background: var(--accent-neon); color: var(--on-accent); }
 .ad-line:focus-within label::before { background: var(--on-accent); box-shadow: none; }
 .ad-line output { justify-self: end; padding-bottom: 6px; font: 600 13px var(--font-mono); color: var(--warn); }
-.ad-line :is(input, textarea) { display: block; grid-column: 1 / -1; width: 100%; padding: 14px; border: 0; background: var(--field-bg); box-shadow: 6px 6px 0 -4px var(--border-strong), inset 0 2px 0 var(--ink); font: 500 17px/1.4 var(--font-ui); resize: none; scroll-margin: 90px 0 24px; transition: box-shadow 0.15s; }
+.ad-line :is(input, textarea, select) { display: block; grid-column: 1 / -1; width: 100%; padding: 14px; border: 0; background: var(--field-bg); box-shadow: 6px 6px 0 -4px var(--border-strong), inset 0 2px 0 var(--ink); font: 500 17px/1.4 var(--font-ui); resize: none; scroll-margin: 90px 0 24px; transition: box-shadow 0.15s; }
 .ad-line :is(input, textarea):not(:placeholder-shown) { box-shadow: 6px 6px 0 -4px rgba(var(--accent-rgb), 0.75), inset 0 2px 0 var(--ink); }
-.ad-line :is(input, textarea):focus { box-shadow: 6px 6px 0 -4px var(--accent-neon), inset 0 2px 0 var(--accent-neon); }
+.ad-line :is(input, textarea, select):focus { box-shadow: 6px 6px 0 -4px var(--accent-neon), inset 0 2px 0 var(--accent-neon); }
+.ad-line select { background: var(--chevron) no-repeat right 14px center / 11px 8px, var(--field-bg); }
 .ad-line .err { grid-column: 1 / -1; margin: 10px 0 0; font-size: 14px; font-weight: 600; color: #ff8297; }
 .ad-line .err:empty { display: none; }
 .ad-form .ad-line [aria-invalid="true"] { box-shadow: 6px 6px 0 -4px var(--status-offline), inset 0 2px 0 var(--status-offline); }
+/* Captcha : la bonne réponse se coche devant son champ. */
+.ad-reps { display: grid; gap: 14px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.ad-reps legend { margin-bottom: 10px; padding: 0; font: 600 15px/1.3 var(--font-ui); }
+.ad-reps > div { display: grid; grid-template-columns: 44px minmax(0, 1fr); align-items: end; }
+.ad-reps input[type="radio"] { appearance: none; width: 28px; height: 28px; margin: 0 0 11px; padding: 0; border: 0; border-radius: 0; background: var(--ink); box-shadow: inset 0 0 0 2px var(--accent-neon); transform: skewX(-20deg); cursor: pointer; position: relative; }
+.ad-reps input[type="radio"]::before { content: ""; position: absolute; inset: -8px; }
+.ad-reps input[type="radio"]:checked { background: var(--accent-neon); box-shadow: inset 0 0 0 2px var(--accent-neon), inset 0 0 0 7px var(--ink); }
+.ad-reps input[type="radio"]:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+.ad-reps .err { margin: 0; font-size: 14px; font-weight: 600; color: #ff8297; }
+.ad-reps > .err:empty { display: none; }
 .ad-form summary { display: flex; align-items: center; gap: 12px; width: fit-content; min-height: 44px; list-style: none; font: 600 15px/1.2 var(--font-ui); color: var(--accent-neon); cursor: pointer; }
 .ad-form summary::before { content: "+"; display: grid; place-items: center; width: 28px; height: 28px; background: var(--ink); font: 700 20px/1 var(--font-ui); transform: skewX(-20deg); }
 .ad-form details[open] summary::before { content: "−"; }
 .ad-form summary:hover { color: var(--text-strong); }
 .ad-form summary::-webkit-details-marker { display: none; }
-.ad-bits { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px 8px; margin-top: 10px; }
+.ad-plus { display: grid; gap: 20px; margin-top: 10px; }
+.ad-bits { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px 8px; }
 
 @media (prefers-reduced-motion: reduce) {
   .at *, .at *::before { animation: none !important; transition: none !important; }
@@ -117,6 +138,7 @@
 /* Ordinateur : la pub reste à gauche, à la même place du début à la fin. */
 @media (min-width: 820px) {
   .at { max-width: 1040px; }
+  .at-types label { padding: 0 9px; }
   .at-flow { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); grid-template-rows: auto 1fr; gap: 0 40px; align-items: start; }
   /* Seule dans sa colonne, elle suit le défilement sans rien cacher. */
   .at-view { grid-column: 1; grid-row: 1 / 3; position: sticky; top: 72px; }
@@ -136,7 +158,8 @@
 .atp-list { display: grid; gap: 28px; margin-top: 18px; }
 .atp-list .empty { padding: 0; font-size: 14px; }
 .atp-card { display: grid; gap: 14px; max-width: 600px; }
-.atp-warn, .atp-bits { margin: 0; font-size: 14px; }
+.atp-title { margin: 0; font: 700 16px/1.3 var(--font-ui); letter-spacing: 0; text-transform: none; color: var(--text-strong); overflow-wrap: anywhere; }
+.atp-warn, .atp-bits { margin: 0; font-size: 14px; white-space: pre-line; overflow-wrap: anywhere; }
 .atp-warn { font-weight: 700; color: var(--warn); }
 .atp-secret { margin-top: 14px; }
 .atp-do { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
@@ -151,4 +174,5 @@
 .atp-row { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 12px; align-items: start; padding: 10px 0; font-size: 14px; }
 .atp-row > input { margin-top: 2px; }
 .atp-row summary { overflow-wrap: anywhere; cursor: pointer; }
-.atp-row p { margin: 8px 0; color: var(--text-dim); overflow-wrap: anywhere; }
+.atp-row summary + .atp-do { margin-top: 8px; }
+.atp-row p { margin: 8px 0; white-space: pre-line; color: var(--text-dim); overflow-wrap: anywhere; }

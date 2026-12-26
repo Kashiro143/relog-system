@@ -1,5 +1,6 @@
 import { BLUE_CAUSES, BLUE_MODULES } from "../bugContent";
 import { texte } from "../identite";
+import type { PetitSigne } from "../../atelier/model";
 import { R, anim, ease, esc, fade, html, icon, pickFew, portrait, repaired, type Effect } from "./kit";
 
 // Écran bleu : le K-OS s'éteint et le power le relance. Une fois sur cinq, la scène
@@ -14,6 +15,7 @@ export const BLEU_STYLE = `
 .kb .k-blue h2 { margin-top: 36px; font: 400 70px/1.15 var(--dis); letter-spacing: 4px; text-transform: uppercase; }
 .kb .k-blue .sep { width: 620px; height: 4px; margin: 28px 0; background: var(--cy); }
 .kb .k-blue .why { max-width: 860px; font: 700 30px/1.4 var(--ui); overflow-wrap: anywhere; }
+.kb .k-blue .why small { display: block; margin-top: 6px; font: 500 22px var(--ui); color: var(--dim); }
 .kb .k-blue .en { margin-top: 30px; font: 400 54px/1.2 var(--dis); text-transform: uppercase; color: var(--cy); font-variant-numeric: tabular-nums; }
 .kb .k-blue .en.sm { font-size: 34px; overflow-wrap: anywhere; }
 .kb .k-blue .mods { display: flex; width: 860px; margin-top: 30px; background: #000; clip-path: polygon(0 0, 100% 0, calc(100% - 60px) 100%, 0 100%); }
@@ -36,17 +38,27 @@ const REFUSED = "But it refused.";
 const OFF = [0.15, 0.35, 0.55, 0.75, 0.97];
 const ON = [0.15, 0.3, 0.45, 0.6, 0.85];
 
+/** Le haut de l'écran bleu. La cause d'un viewer s'affiche telle quelle, signée. */
+export const corpsBleu = (cause: string, petit?: PetitSigne) =>
+  `<div class="k-hz"></div><h2>${esc(texte("{moi}.exe"))}<br>ne répond plus</h2><div class="sep"></div><p class="why">Cause : ${esc(petit?.text ?? cause)}${petit ? `<small>Signé ${esc(petit.by)}</small>` : ""}</p>`;
+
+/** Les modules qui s'éteignent. Ceux d'un viewer d'abord ; « Détermination » reste la dernière. */
+const modules = (petit?: PetitSigne) => {
+  const own = petit?.more ?? [];
+  return [...own, ...pickFew(BLUE_MODULES.filter((m) => !own.includes(m)), 4 - own.length), "Détermination"];
+};
+export const corpsMods = (mods: string[]) => `<div class="mods">${portrait("boit", 230)}<div class="md">${mods.map((m) => `<div>${esc(m.padEnd(22))}<b>en marche</b></div>`).join("")}</div></div>`;
+
 export const bleu: Effect = async (fx) => {
   const { layer, user, reduced, son, wait, tween } = fx;
   const full = fx.variant === 0 && !fx.quiet;
   // Couvre aussi la barre.
   layer.classList.add("over");
-  const cause = esc(texte(pickFew(BLUE_CAUSES, 1)[0], user));
-  const mods = [...pickFew(BLUE_MODULES, 4), "Détermination"];
+  const cause = texte(pickFew(BLUE_CAUSES, 1)[0], user);
   const e = html(
     `<div class="k-blue"><div class="big" style="color:#0a0f9c">${icon("power")}</div><div class="big lit" style="color:#1d4bff">${icon("power")}</div>
-    <div class="main"><div class="k-hz"></div><h2>${esc(texte("{moi}.exe"))}<br>ne répond plus</h2><div class="sep"></div><p class="why">Cause : ${cause}</p><p class="en">Énergie 100 %</p>
-    <div class="mods">${portrait("boit", 230)}<div class="md">${mods.map((m) => `<div>${m.padEnd(22)}<b>en marche</b></div>`).join("")}</div></div></div>
+    <div class="main">${corpsBleu(cause, fx.petit)}<p class="en">Énergie 100 %</p>
+    ${corpsMods(modules(fx.petit))}</div>
     <div class="night"><div class="soul"><div>${icon("power")}</div><div>${icon("power")}</div></div><p class="say"></p></div></div>`,
     layer,
   );

@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DRAFT_MS, PLAY_MS, normalizePending, type Draft, type Pending, type Pool, type ViewerAd } from "./model.ts";
+import type { Petit } from "./petit.ts";
 import { AtelierRedeemer } from "./redeem.ts";
 import type { Redemption } from "../twitch/eventsubModel.ts";
 
@@ -15,7 +16,7 @@ const POOL: Pool = { cabcdefghij: { ad: AD, by: "Bob", at: 1, on: true } };
 function setup(o: { drafts?: Record<string, Draft>; pending?: Record<string, Pending>; play?: Record<string, number>; on?: boolean; load?: boolean } = {}) {
   const calls: string[] = [];
   const db: Record<string, any> = { drafts: o.drafts ?? { u1: draft() }, pending: { ...o.pending }, status: {}, play: { ...o.play }, pool: { ...POOL } };
-  const s = { now: T + 100, busy: false, list: [] as Redemption[] | null, patchFails: false, refuse: "", onRead: () => {}, bans: { banned: {}, bannedLogins: {} } as { banned: Record<string, boolean>; bannedLogins: Record<string, boolean> } };
+  const s = { now: T + 100, busy: false, full: false, list: [] as Redemption[] | null, patchFails: false, refuse: "", onRead: () => {}, bans: { banned: {}, bannedLogins: {} } as { banned: Record<string, boolean>; bannedLogins: Record<string, boolean> } };
   const patches: Record<string, unknown>[] = [];
   const settings = { on: o.on ?? true, rewardId: "R" };
   const push = () => red.set({ pending: normalizePending(db.pending), play: { ...db.play }, pool: { ...db.pool } });
@@ -47,8 +48,8 @@ function setup(o: { drafts?: Record<string, Draft>; pending?: Record<string, Pen
       if (!s.list) throw new Error("illisible");
       return s.list;
     },
-    launch: async (cid, by) => void calls.push(`launch ${cid} ${by}`),
-    busy: () => s.busy,
+    launch: async (cid, by, bug) => void calls.push(`launch ${cid} ${by}${bug === "fakead" ? "" : ` ${bug}`}`),
+    busy: (bug) => s.busy || (bug === "ecranbleu" && s.full),
     now: () => s.now,
     log: (t) => calls.push(`log ${t}`),
   });
@@ -341,4 +342,24 @@ test("tick : une création désactivée pendant l'attente ne part pas", async ()
   x.load();
   await x.red.tick();
   assert.deepEqual(x.acts(), ["patch play/cabcdefghij"]);
+});
+
+test("petit texte : proposé avec son type, copié tel quel", async () => {
+  const petit: Petit = { type: "bleu", text: "Bob a mordu le câble" };
+  const x = setup({ drafts: { u1: { code: "K7RF", at: T - 1000, petit } } });
+  await x.red.handle(buy());
+  assert.deepEqual(x.db.pending.a1.petit, petit);
+  assert.equal("ad" in x.db.pending.a1, false);
+  assert.match(x.logs().join(), /propose un bug \(Écran bleu\)/);
+});
+test("Accepter et lancer : un écran bleu attend la pause de 2 minutes", async () => {
+  const x = setup({ play: { cabcdefghij: T } });
+  x.db.pool.cabcdefghij = { petit: { type: "bleu", text: "Panne" }, by: "Bob", at: 1, on: true };
+  x.load();
+  x.s.full = true;
+  await x.red.tick();
+  assert.deepEqual(x.acts(), []);
+  x.s.full = false;
+  await x.red.tick();
+  assert.equal(x.acts().at(-1), "launch cabcdefghij Bob ecranbleu");
 });

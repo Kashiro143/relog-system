@@ -4,9 +4,9 @@ import { appUrl } from "../appUrl";
 import { saveBarre } from "../barre/data";
 import { BUGS, type BugId } from "../barre/model";
 import { current } from "../twitch/auth";
-import { createReward, deleteReward, pauseReward, type ApiReward } from "../twitch/rewards";
+import { createReward, deleteReward, listRewards, pauseReward, updateReward, type ApiReward } from "../twitch/rewards";
 import { EMPTY_FORM, LIMITS, toBody } from "../twitch/rewardsModel";
-import { PUB } from "./model";
+import { PUB, PUB_BEFORE } from "./model";
 
 // Récompenses liées à un outil du K-OS : les bugs de la barre et l'Atelier.
 // Le dock et la page Récompenses passent tous les deux par ici.
@@ -33,6 +33,8 @@ export async function createBugReward(me: string, id: BugId, cost?: number): Pro
 
 export function atelierReward(me: string, store: Pick<AtelierStore, "patch">, settings: () => AtelierSettings) {
   const link = `${appUrl("atelier.html")}?u=${encodeURIComponent(me)}`;
+  const long = `Crée ton bug ici : ${link} puis écris ton code. Kashiro lit tout avant de l'afficher.`;
+  const prompt = long.length <= LIMITS.prompt ? long : `Crée ton bug ici : ${link} puis écris ton code.`;
   /** Pause ou reprise de la récompense. Supprimée sur Twitch : on l'oublie, pour pouvoir la recréer. */
   async function pause(on: boolean) {
     try {
@@ -47,12 +49,21 @@ export function atelierReward(me: string, store: Pick<AtelierStore, "patch">, se
     link,
     async create(cost = PUB.cost) {
       needTwitch();
-      const short = `Crée ta pub ici : ${link} puis écris ton code.`;
-      const long = `${short} Kashiro lit chaque pub avant de l'afficher.`;
-      const r = await createReward(toBody({ ...EMPTY_FORM, title: PUB.title, cost, input: true, prompt: long.length <= LIMITS.prompt ? long : short, color: "#ff4757" }, "create"));
+      const r = await createReward(toBody({ ...EMPTY_FORM, title: PUB.title, cost, input: true, prompt, color: "#ff4757" }, "create"));
       await keep(r, store.patch({ "settings/rewardId": r.id }));
       // Twitch la met en vente tout de suite : en pause tant que l'Atelier est fermé.
       if (!settings().on) await pauseReward(r.id, true);
+    },
+    /** La récompense porte encore son nom d'avant. */
+    async outdated() {
+      const id = settings().rewardId;
+      if (!id || !current()) return false;
+      return (await listRewards()).all.some((r) => r.id === id && r.title === PUB_BEFORE);
+    },
+    /** Nouveau nom et nouveau texte. Prix, pause et achats en attente ne changent pas. */
+    async rename() {
+      needTwitch();
+      await updateReward(settings().rewardId, { title: PUB.title, prompt });
     },
     /** L'Atelier et sa récompense s'ouvrent et se ferment ensemble. */
     async open(on: boolean) {

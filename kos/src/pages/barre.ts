@@ -1,5 +1,5 @@
 import { garderLHeure } from "../barre/minuteries";
-import { adOf, type ViewerAd } from "../atelier/model";
+import { petitOf, typeInfo, type Contenu, type Creation } from "../atelier/model";
 import { mountBarre } from "../barre/barreDisplay";
 import { demoFaultStore } from "../barre/faultStore";
 import { startHeartbeat } from "../barre/heartbeat";
@@ -33,10 +33,11 @@ if (demo) {
   const base = normalizeBarre({ ...DEFAULT_BARRE, current: { name: "Just Chatting", from: "dock" }, next: { n00: { name: "Lost Ark" }, n01: { name: "Game" } }, intensity: q.get("intensity") ?? "normal" });
   const store = demoFaultStore();
   store.watch((s) => barre.apply({ ...base, faults: s.faults, defenseSeen: s.defenseSeen, intrusion: s.intrusion, epreuve: s.epreuve, effets: s.effets, son: s.son }));
-  const fire = (bug: BugId, user = "Bob", variant = drawVariant(bug)) => {
+  const fire = (bug: BugId, user = "Bob", variant = drawVariant(bug), made?: { cid: string; c: Creation }) => {
     barre.notify(bugNotif(bug, user));
-    const { faults, attack, double } = store.fire(bug, user, variant);
-    if (!faults) barre.bug(bug, user, { variant, attack, double });
+    const petit = petitOf(made?.c) ?? undefined;
+    const { faults, attack, double } = store.fire(bug, user, variant, petit && { cid: made!.cid, petit });
+    if (!faults) barre.bug(bug, user, { variant, attack, double, creation: made?.cid });
   };
   // Intrusion de démo : kosBarre.intrusion("Bob"), puis kosBarre.chat("bob", "!popups").
   const intrusion = async (user: string) => {
@@ -58,13 +59,12 @@ if (demo) {
   };
   // Un bug bloqué : kosBarre.bloque("Bob").
   const bloque = (user = "Bob") => (barre.notify(infoNotif("bouclier", user)), barre.blocked(user));
-  // kosBarre.creation({ look: "love", title: "…", text: "…", cta: "…", bits: [] }, "Bob") ; kosBarre.creations({}) la retire.
-  const creation = (ad: ViewerAd, by = "Bob") => {
-    const id = "cdemodemo00";
-    barre.creations({ [id]: { ad, by, at: 0, on: true } });
-    barre.notify(bugNotif("fakead", by));
-    barre.bug("fakead", by, { creation: id });
-    return adOf({ ad, by });
+  // kosBarre.creation({ petit: { type: "popup", text: "…" } }, "Bob") ou { ad: { look: "love", title: "…", … } } ; kosBarre.creations({}) la retire.
+  const creation = (what: Contenu, by = "Bob", variant?: number, user = "Zed") => {
+    const cid = "cdemodemo00";
+    const c = { ...what, by, at: 0, on: true } as Creation;
+    barre.creations({ [cid]: c });
+    fire(typeInfo(c).bug, user, variant ?? c.petit?.patch, { cid, c });
   };
   startHeartbeat(() => (void store.driver.tick(), void store.faultDriver.tick(), void store.epreuveDriver.tick()), 1000);
   (window as unknown as { kosBarre: object }).kosBarre = { ...barre, fire, epreuve, bloque, creation, intrusion, chat, stopAll: store.stopAll, effets: (e: object) => store.patch({ effets: { stop: 0, ...e } }), reglages: (son: object) => store.patch({ son }) };

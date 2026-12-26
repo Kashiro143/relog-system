@@ -1158,7 +1158,7 @@
           },
           "faults": {
             "$id": {
-              ".validate": "$id.matches(/^f[01][0-9]$/) && newData.hasChildren(['kind', 'attack', 'user', 'at', 'n'])",
+              ".validate": "$id.matches(/^f[01][0-9]$/) && newData.hasChildren(['kind', 'attack', 'user', 'at', 'n']) && (!newData.hasChild('petit') || newData.child('petit/type').val() == newData.child('kind').val() && newData.hasChild('c'))",
               "kind": { ".validate": "newData.val() == 'popup' || newData.val() == 'captcha' || newData.val() == 'bouton'" },
               "attack": { ".validate": "newData.isString() && newData.val().length <= 40" },
               "user": { ".validate": "newData.isString() && newData.val().length <= 40" },
@@ -1167,6 +1167,19 @@
               "from": { ".validate": "newData.isNumber() && newData.val() <= now + 120000" },
               "until": { ".validate": "newData.isNumber() && newData.val() <= now + 120000" },
               "ko": { ".validate": "newData.val() == true" },
+              "c": { ".validate": "newData.isString() && newData.val().matches(/^c[a-z0-9]{10}$/) && newData.parent().hasChild('petit')" },
+              "petit": {
+                ".validate": "newData.child('type').val() == 'captcha' ? newData.hasChildren(['type', 'text', 'choices', 'good', 'by']) : newData.hasChildren(['type', 'text', 'by']) && !newData.hasChild('choices') && !newData.hasChild('good')",
+                "type": { ".validate": "newData.isString() && newData.val().matches(/^(popup|captcha)$/)" },
+                "text": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 80" },
+                "choices": {
+                  ".validate": "newData.hasChildren(['0', '1', '2'])",
+                  "$i": { ".validate": "$i.matches(/^[0-2]$/) && newData.isString() && newData.val().length >= 1 && newData.val().length <= 30" }
+                },
+                "good": { ".validate": "newData.val() == 0 || newData.val() == 1 || newData.val() == 2" },
+                "by": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40" },
+                "$other": { ".validate": false }
+              },
               "$other": { ".validate": false }
             }
           },
@@ -1681,15 +1694,37 @@
             "$uid": {
               ".read": "auth != null && auth.uid == $uid",
               ".write": "auth != null && auth.uid == $uid && newData.exists() && root.child('relog/atelier').child($actor).child('settings/on').val() == true && !root.child('relog/instances').child($actor).child('banned').child($uid).exists() && root.child('relog/atelier').child($actor).child('status').child($uid).child('state').val() != 'pending'",
-              ".validate": "newData.hasChildren(['code', 'at', 'ad'])",
+              ".validate": "newData.hasChildren(['code', 'at']) && newData.hasChild('ad') != newData.hasChild('petit')",
               "code": { ".validate": "newData.isString() && newData.val().matches(/^[ACDEFHJKMNPRTUVWXY3479]{4}$/)" },
               "at": { ".validate": "newData.isNumber() && newData.val() == now" },
+              "petit": {
+                ".validate": "newData.child('type').val() == 'captcha' ? newData.hasChildren(['type', 'text', 'choices', 'good']) : newData.hasChildren(['type', 'text']) && !newData.hasChild('choices') && !newData.hasChild('good')",
+                "type": { ".validate": "newData.isString() && newData.val().matches(/^(popup|maj|bleu|captcha|scan)$/)" },
+                "text": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 80" },
+                "choices": {
+                  ".validate": "newData.hasChildren(['0', '1', '2'])",
+                  "$i": { ".validate": "$i.matches(/^[0-2]$/) && newData.isString() && newData.val().length >= 1 && newData.val().length <= 30" }
+                },
+                "good": { ".validate": "newData.val() == 0 || newData.val() == 1 || newData.val() == 2" },
+                "more": {
+                  ".validate": "newData.hasChildren() && newData.parent().child('type').val() != 'captcha'",
+                  "$i": { ".validate": "$i.matches(/^[0-3]$/) && newData.isString() && newData.val().length >= 1 && newData.val().length <= 60" }
+                },
+                "loads": {
+                  ".validate": "newData.hasChildren() && newData.parent().child('type').val() == 'maj'",
+                  "$i": { ".validate": "$i.matches(/^[0-2]$/) && newData.isString() && newData.val().length >= 1 && newData.val().length <= 36" }
+                },
+                "patch": { ".validate": "newData.parent().child('type').val() == 'maj' && newData.isNumber() && newData.val() >= 0 && newData.val() <= 4 && newData.val() % 1 == 0" },
+                "$other": { ".validate": false }
+              },
               "ad": {
                 ".validate": "newData.hasChildren(['look', 'title', 'text', 'cta'])",
                 "look": { ".validate": "newData.isString() && newData.val().matches(/^(gold|love|clean|coin|vpn|meme)$/)" },
                 "title": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40" },
                 "text": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 140" },
                 "cta": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 24" },
+                "star": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 16" },
+                "face": { ".validate": "newData.isString() && newData.val().matches(/^(coeur|salut|boit)$/)" },
                 "bits": {
                   ".validate": "newData.hasChildren()",
                   "$i": { ".validate": "$i.matches(/^[0-5]$/) && newData.isString() && newData.val().length >= 1 && newData.val().length <= 28" }
@@ -1701,19 +1736,41 @@
           },
           "pending": {
             "$id": {
-              ".validate": "$id.matches(/^[A-Za-z0-9-]{1,64}$/) && newData.hasChildren(['uid', 'cid', 'user', 'login', 'rewardId', 'at', 'ad'])",
+              ".validate": "$id.matches(/^[A-Za-z0-9-]{1,64}$/) && newData.hasChildren(['uid', 'cid', 'user', 'login', 'rewardId', 'at']) && newData.hasChild('ad') != newData.hasChild('petit')",
               "uid": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 128" },
               "cid": { ".validate": "newData.isString() && newData.val().matches(/^c[a-z0-9]{10}$/)" },
               "user": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40" },
               "login": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40" },
               "rewardId": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 64" },
               "at": { ".validate": "newData.isNumber() && newData.val() <= now + 60000" },
+              "petit": {
+                ".validate": "newData.child('type').val() == 'captcha' ? newData.hasChildren(['type', 'text', 'choices', 'good']) : newData.hasChildren(['type', 'text']) && !newData.hasChild('choices') && !newData.hasChild('good')",
+                "type": { ".validate": "newData.isString() && newData.val().matches(/^(popup|maj|bleu|captcha|scan)$/)" },
+                "text": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 80" },
+                "choices": {
+                  ".validate": "newData.hasChildren(['0', '1', '2'])",
+                  "$i": { ".validate": "$i.matches(/^[0-2]$/) && newData.isString() && newData.val().length >= 1 && newData.val().length <= 30" }
+                },
+                "good": { ".validate": "newData.val() == 0 || newData.val() == 1 || newData.val() == 2" },
+                "more": {
+                  ".validate": "newData.hasChildren() && newData.parent().child('type').val() != 'captcha'",
+                  "$i": { ".validate": "$i.matches(/^[0-3]$/) && newData.isString() && newData.val().length >= 1 && newData.val().length <= 60" }
+                },
+                "loads": {
+                  ".validate": "newData.hasChildren() && newData.parent().child('type').val() == 'maj'",
+                  "$i": { ".validate": "$i.matches(/^[0-2]$/) && newData.isString() && newData.val().length >= 1 && newData.val().length <= 36" }
+                },
+                "patch": { ".validate": "newData.parent().child('type').val() == 'maj' && newData.isNumber() && newData.val() >= 0 && newData.val() <= 4 && newData.val() % 1 == 0" },
+                "$other": { ".validate": false }
+              },
               "ad": {
                 ".validate": "newData.hasChildren(['look', 'title', 'text', 'cta'])",
                 "look": { ".validate": "newData.isString() && newData.val().matches(/^(gold|love|clean|coin|vpn|meme)$/)" },
                 "title": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40" },
                 "text": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 140" },
                 "cta": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 24" },
+                "star": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 16" },
+                "face": { ".validate": "newData.isString() && newData.val().matches(/^(coeur|salut|boit)$/)" },
                 "bits": {
                   ".validate": "newData.hasChildren()",
                   "$i": { ".validate": "$i.matches(/^[0-5]$/) && newData.isString() && newData.val().length >= 1 && newData.val().length <= 28" }
@@ -1739,13 +1796,35 @@
           "pool": {
             ".read": true,
             "$cid": {
-              ".validate": "$cid.matches(/^c[a-z0-9]{10}$/) && newData.hasChildren(['ad', 'by', 'at', 'on'])",
+              ".validate": "$cid.matches(/^c[a-z0-9]{10}$/) && newData.hasChildren(['by', 'at', 'on']) && newData.hasChild('ad') != newData.hasChild('petit')",
+              "petit": {
+                ".validate": "newData.child('type').val() == 'captcha' ? newData.hasChildren(['type', 'text', 'choices', 'good']) : newData.hasChildren(['type', 'text']) && !newData.hasChild('choices') && !newData.hasChild('good')",
+                "type": { ".validate": "newData.isString() && newData.val().matches(/^(popup|maj|bleu|captcha|scan)$/)" },
+                "text": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 80" },
+                "choices": {
+                  ".validate": "newData.hasChildren(['0', '1', '2'])",
+                  "$i": { ".validate": "$i.matches(/^[0-2]$/) && newData.isString() && newData.val().length >= 1 && newData.val().length <= 30" }
+                },
+                "good": { ".validate": "newData.val() == 0 || newData.val() == 1 || newData.val() == 2" },
+                "more": {
+                  ".validate": "newData.hasChildren() && newData.parent().child('type').val() != 'captcha'",
+                  "$i": { ".validate": "$i.matches(/^[0-3]$/) && newData.isString() && newData.val().length >= 1 && newData.val().length <= 60" }
+                },
+                "loads": {
+                  ".validate": "newData.hasChildren() && newData.parent().child('type').val() == 'maj'",
+                  "$i": { ".validate": "$i.matches(/^[0-2]$/) && newData.isString() && newData.val().length >= 1 && newData.val().length <= 36" }
+                },
+                "patch": { ".validate": "newData.parent().child('type').val() == 'maj' && newData.isNumber() && newData.val() >= 0 && newData.val() <= 4 && newData.val() % 1 == 0" },
+                "$other": { ".validate": false }
+              },
               "ad": {
                 ".validate": "newData.hasChildren(['look', 'title', 'text', 'cta'])",
                 "look": { ".validate": "newData.isString() && newData.val().matches(/^(gold|love|clean|coin|vpn|meme)$/)" },
                 "title": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40" },
                 "text": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 140" },
                 "cta": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 24" },
+                "star": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 16" },
+                "face": { ".validate": "newData.isString() && newData.val().matches(/^(coeur|salut|boit)$/)" },
                 "bits": {
                   ".validate": "newData.hasChildren()",
                   "$i": { ".validate": "$i.matches(/^[0-5]$/) && newData.isString() && newData.val().length >= 1 && newData.val().length <= 28" }

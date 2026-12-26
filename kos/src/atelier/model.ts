@@ -1,8 +1,13 @@
 import { ADS, type Ad, type Face } from "../barre/bugContent.ts";
 import { CODE_TTL, findCode, matchClaim, type Claim } from "../viewers/code.ts";
-import { isBlockedText } from "../viewers/words.ts";
+import type { BugId } from "../barre/model.ts";
+import { cleanPetit, petitFilled, petitProblem, type Petit, type PetitType } from "./petit.ts";
+import { cleanText, textProblem } from "./texte.ts";
 
-// L'Atelier : un viewer écrit sa pub, l'achète avec un code, Kashiro la juge.
+export { cleanText };
+
+// L'Atelier : un viewer écrit son bug, l'achète avec un code, Kashiro le juge.
+// Une création contient une pub (`ad`) ou un petit texte (`petit`, petit.ts).
 // Logique pure, sans Firebase ni navigateur (testée par model.test.ts).
 //
 // relog/atelier/{membre}/
@@ -14,7 +19,7 @@ import { isBlockedText } from "../viewers/words.ts";
 //   play/{cid}       « Accepter et lancer » (Kashiro)
 
 /** `bits` : autant d'autocollants que la pub en colle d'office (`FIRST` dans fx/pub.ts). */
-export const MAX = { title: 40, text: 140, cta: 24, bit: 28, bits: 6 };
+export const MAX = { title: 40, text: 140, cta: 24, bit: 28, bits: 6, star: 16 };
 export const MAX_PENDING = 20;
 export const MAX_POOL = 60;
 export const DRAFT_MS = 7 * 86_400_000;
@@ -26,10 +31,13 @@ export interface ViewerAd {
   text: string;
   cta: string;
   bits: string[];
+  /** Facultatif : texte de l'étoile, réaction de {moi}. */
+  star?: string;
+  face?: Face;
 }
-export interface Draft extends Claim {
-  ad: ViewerAd;
-}
+export type BugType = "pub" | PetitType;
+export type Contenu = { ad: ViewerAd; petit?: undefined } | { petit: Petit; ad?: undefined };
+export type Draft = Claim & Contenu;
 export type Why = "closed" | "full" | "banned" | "dup";
 export interface Status {
   state: "pending" | "ok" | "fixed" | "no" | "refund";
@@ -40,23 +48,21 @@ export interface Status {
   /** Acceptée et lancée : elle passe dès que possible. */
   live?: boolean;
 }
-export interface Pending {
+export type Pending = Contenu & {
   uid: string;
   cid: string;
   user: string;
   login: string;
   rewardId: string;
   at: number;
-  ad: ViewerAd;
   decision?: "ok" | "no";
-}
-export interface Creation {
-  ad: ViewerAd;
+};
+export type Creation = Contenu & {
   /** Pseudo affiché de l'auteur. */
   by: string;
   at: number;
   on: boolean;
-}
+};
 export type Pool = Record<string, Creation>;
 export interface AtelierSettings {
   on: boolean;
@@ -73,75 +79,50 @@ export const LOOKS: { id: Ad["look"]; label: string; face: Face }[] = [
   { id: "meme", label: "Meme", face: "salut" },
 ];
 
+export const FACES: { id: Face; label: string }[] = [
+  { id: "coeur", label: "Fait un cœur" },
+  { id: "salut", label: "Salue" },
+  { id: "boit", label: "Boit son thé" },
+];
+
+/** Ce qu'un viewer peut créer, et le bug qui le montre. */
+export const TYPES: { id: BugType; label: string; bug: BugId; reward: string }[] = [
+  { id: "pub", label: "Pub", bug: "fakead", reward: "Fausse pub" },
+  { id: "popup", label: "Pop-up", bug: "popups", reward: "Pluie de pop-ups" },
+  { id: "maj", label: "Mise à jour", bug: "maj", reward: "Mise à jour forcée" },
+  { id: "bleu", label: "Écran bleu", bug: "ecranbleu", reward: "Écran bleu du K-OS" },
+  { id: "captcha", label: "Captcha", bug: "captcha", reward: "Captcha" },
+  { id: "scan", label: "Scan", bug: "scan", reward: "Scan antivirus" },
+];
+
 const obj = (v: unknown) => (v && typeof v === "object" ? v : {}) as Record<string, any>;
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 const num = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 
-// ---------- Texte ----------
-
-const letters = new Intl.Segmenter("fr", { granularity: "grapheme" });
-
-/** Coupe entre deux caractères complets : jamais un demi-emoji. */
-function cut(t: string, max: number): string {
-  if (t.length <= max) return t;
-  let out = "";
-  for (const { segment } of letters.segment(t)) {
-    if (out.length + segment.length > max) break;
-    out += segment;
-  }
-  return out;
-}
-
-const VISIBLE = /[\p{L}\p{N}\p{P}\p{S}]/u;
-
-export function cleanText(v: unknown, max: number): string {
-  const t = cut(
-    str(v)
-      .normalize("NFC")
-      .replace(/\s+/g, " ")
-      // Invisibles et écriture inversée, sauf le lien entre deux emojis.
-      .replace(/(?<!\p{Extended_Pictographic}[\ufe0f\u{1f3fb}-\u{1f3ff}]?)\u200d|\u200d(?!\p{Extended_Pictographic})|(?!\u200d)[\p{Cc}\p{Cf}\p{Cs}\u034f\u115f\u1160\u2800\u3164\uffa0]/gu, "")
-      // Accents empilés à l'infini.
-      .replace(/(\p{M}{2})\p{M}+/gu, "$1")
-      .replace(/ +/g, " ")
-      .trim(),
-    max,
-  ).trim();
-  return VISIBLE.test(t) ? t : "";
-}
-
 /** Remet la pub d'un viewer dans la forme attendue, quoi qu'il ait envoyé. */
 export function cleanAd(raw: unknown): ViewerAd {
   const r = obj(raw);
+  const star = cleanText(r.star, MAX.star);
+  const face = FACES.find((f) => f.id === r.face)?.id;
   return {
     look: LOOKS.find((l) => l.id === r.look)?.id ?? "gold",
     title: cleanText(r.title, MAX.title),
     text: cleanText(r.text, MAX.text),
     cta: cleanText(r.cta, MAX.cta),
     bits: Object.values(obj(r.bits)).map((b) => cleanText(b, MAX.bit)).filter(Boolean).slice(0, MAX.bits),
+    ...(star && { star }),
+    ...(face && { face }),
   };
 }
 
-const LINK = /:\/\/|\bwww\.|[\p{L}\d-]\.(com|fr|net|org|io|gg|tv|be|ch|ca|eu|co|me|xyz|info|app|dev|ly|to|link|shop|site|online|store|club|ru|uk|de|es|it)\b/iu;
-const PHONE = /(\+|\b00)[ .-]?\d([ .-]?\d){7,}|\b0[1-9]([ .-]?\d\d){4}\b/;
-
-/** Ce qui ne va pas dans un texte, en français. */
-function textProblem(t: string): string | null {
-  if (isBlockedText(t)) return "Ce texte contient un mot refusé.";
-  if (/@[\p{L}\d_]/u.test(t)) return "Les adresses et les @pseudos sont refusés.";
-  if (LINK.test(t)) return "Les liens sont refusés.";
-  if (PHONE.test(t)) return "Les numéros de téléphone sont refusés.";
-  return null;
-}
-
-export type AdField = "title" | "text" | "cta" | "bits";
+export type AdField = "title" | "text" | "cta" | "bits" | "star";
 
 /** Premier problème de la pub, et le champ où il se trouve (`bit` : lequel des autocollants). */
 export function adProblem(ad: ViewerAd): { field: AdField; text: string; bit?: string } | null {
   if (!ad.title) return { field: "title", text: "Écris un titre." };
   if (!ad.text) return { field: "text", text: "Écris le texte de la pub." };
   if (!ad.cta) return { field: "cta", text: "Écris le texte du bouton." };
-  for (const [field, t] of [["title", ad.title], ["text", ad.text], ["cta", ad.cta], ...ad.bits.map((b) => ["bits", b])] as [AdField, string][]) {
+  for (const [field, t] of [["title", ad.title], ["text", ad.text], ["cta", ad.cta], ...ad.bits.map((b) => ["bits", b]), ["star", ad.star ?? ""]] as [AdField, string][]) {
     const text = textProblem(t);
     if (text) return { field, text, ...(field === "bits" ? { bit: t } : {}) };
   }
@@ -149,8 +130,25 @@ export function adProblem(ad: ViewerAd): { field: AdField; text: string; bit?: s
 }
 export const checkAd = (ad: ViewerAd): string | null => adProblem(ad)?.text ?? null;
 
-const filled = (ad: ViewerAd) => !!(ad.title && ad.text && ad.cta);
-export const sameAd = (a: ViewerAd, b: ViewerAd) => JSON.stringify(cleanAd(a)) === JSON.stringify(cleanAd(b));
+/** Remet une création dans la forme attendue, même incomplète. Illisible : une pub vide. */
+export function readContenu(raw: unknown): Contenu {
+  const petit = cleanPetit(obj(raw).petit);
+  return petit ? { petit } : { ad: cleanAd(obj(raw).ad) };
+}
+const filled = (c: Contenu) => (c.petit ? petitFilled(c.petit) : !!(c.ad.title && c.ad.text && c.ad.cta));
+/** Création complète, ou null. */
+export function cleanContenu(raw: unknown): Contenu | null {
+  if (obj(raw).ad && obj(raw).petit) return null;
+  const c = readContenu(raw);
+  return filled(c) ? c : null;
+}
+export const typeOf = (c: Contenu): BugType => c.petit?.type ?? "pub";
+export const typeInfo = (c: Contenu) => TYPES.find((t) => t.id === typeOf(c))!;
+/** Titre d'une ligne : celui de la pub, ou le petit texte. */
+export const titleOf = (c: Contenu) => c.petit?.text ?? c.ad!.title;
+export const sameContenu = (a: Contenu, b: Contenu) => JSON.stringify(readContenu(a)) === JSON.stringify(readContenu(b));
+/** Premier problème, et le champ où il se trouve. */
+export const contenuProblem = (c: Contenu): { field: string; text: string; bit?: string } | null => (c.petit ? petitProblem(c.petit) : adProblem(c.ad));
 
 // ---------- Lecture ----------
 
@@ -166,8 +164,8 @@ export function normalizePool(raw: unknown): Pool {
   const out: Pool = {};
   for (const [id, v] of Object.entries(obj(raw))) {
     const c = obj(v);
-    const ad = cleanAd(c.ad);
-    if (isCid(id) && filled(ad) && str(c.by)) out[id] = { ad, by: c.by, at: num(c.at) ? c.at : 0, on: c.on === true };
+    const what = cleanContenu(c);
+    if (isCid(id) && what && str(c.by)) out[id] = { ...what, by: c.by, at: num(c.at) ? c.at : 0, on: c.on === true };
   }
   return out;
 }
@@ -176,9 +174,9 @@ export function normalizePending(raw: unknown): Record<string, Pending> {
   const out: Record<string, Pending> = {};
   for (const [id, v] of Object.entries(obj(raw))) {
     const p = obj(v);
-    const ad = cleanAd(p.ad);
-    if (!str(p.uid) || !isCid(p.cid) || !str(p.user) || !str(p.login) || !str(p.rewardId) || !num(p.at) || !filled(ad)) continue;
-    out[id] = { uid: p.uid, cid: p.cid, user: p.user, login: p.login, rewardId: p.rewardId, at: p.at, ad, ...(p.decision === "ok" || p.decision === "no" ? { decision: p.decision } : {}) };
+    const what = cleanContenu(p);
+    if (!what || !str(p.uid) || !isCid(p.cid) || !str(p.user) || !str(p.login) || !str(p.rewardId) || !num(p.at)) continue;
+    out[id] = { uid: p.uid, cid: p.cid, user: p.user, login: p.login, rewardId: p.rewardId, at: p.at, ...what, ...(p.decision === "ok" || p.decision === "no" ? { decision: p.decision } : {}) };
   }
   return out;
 }
@@ -187,7 +185,7 @@ export function normalizeDrafts(raw: unknown): Record<string, Draft> {
   const out: Record<string, Draft> = {};
   for (const [uid, v] of Object.entries(obj(raw))) {
     const d = obj(v);
-    if (num(d.at)) out[uid] = { code: str(d.code), at: d.at, ad: cleanAd(d.ad) };
+    if (num(d.at)) out[uid] = { code: str(d.code), at: d.at, ...readContenu(d) };
   }
   return out;
 }
@@ -214,7 +212,7 @@ export function planPurchase(
   const refund = (why: Why): PurchasePlan => ({ kind: "refund", why, ...(uid ? { uid } : {}) });
   if (!s.on) return refund("closed");
   if (s.bannedLogins[login] || (uid && s.banned[uid])) return refund("banned");
-  if (!uid || !filled(cleanAd(s.drafts[uid].ad))) return { kind: "refund", why: "nocode" };
+  if (!uid || !cleanContenu(s.drafts[uid])) return { kind: "refund", why: "nocode" };
   const open = Object.values(s.pending).filter((x) => !x.decision);
   if (open.some((x) => x.uid === uid || x.login.toLowerCase() === login)) return refund("dup");
   if (open.length >= MAX_PENDING) return refund("full");
@@ -223,9 +221,9 @@ export function planPurchase(
 
 // ---------- Sur le stream ----------
 
-/** Création à jouer pour un achat de « Fausse pub ». null : une pub maison. */
-export function pickCreation(pool: Pool, user: string, last: string | null, rng: () => number = Math.random): string | null {
-  const on = Object.keys(pool).filter((id) => pool[id].on);
+/** Création de ce type à jouer pour un achat. null : un texte de la maison. */
+export function pickCreation(pool: Pool, type: BugType, user: string, last: string | null, rng: () => number = Math.random): string | null {
+  const on = Object.keys(pool).filter((id) => pool[id].on && typeOf(pool[id]) === type);
   const draw = (ids: string[]) => ids[Math.min(ids.length - 1, Math.floor(rng() * ids.length))];
   const mine = on.filter((id) => pool[id].by.toLowerCase() === user.toLowerCase());
   if (mine.length) return draw(mine.length > 1 ? mine.filter((id) => id !== last) : mine);
@@ -237,13 +235,17 @@ export function pickCreation(pool: Pool, user: string, last: string | null, rng:
 const SPARE = ["Offre limitée", "Dernière chance", "Satisfait ou infecté", "Vu à la télé", "Sans engagement*", "*avec engagement"];
 
 /** Pub complète, prête pour l'écran : les autocollants vides sont remplis, sans doublon. */
-export function adOf(c: Pick<Creation, "ad" | "by"> | undefined): Ad | null {
-  if (!c) return null;
+export function adOf(c: (Contenu & { by: string }) | undefined): Ad | null {
+  if (!c?.ad) return null;
   const ad = cleanAd(c.ad);
   const house = ADS.filter((a) => a.look === ad.look).flatMap((a) => a.bits).filter((b) => !b.includes("{"));
   const fill = [...new Set([...house, ...SPARE])].filter((b) => !ad.bits.includes(b));
-  return { ...ad, bits: [...ad.bits, ...fill].slice(0, MAX.bits), face: LOOKS.find((l) => l.id === ad.look)!.face, by: c.by };
+  return { ...ad, bits: [...ad.bits, ...fill].slice(0, MAX.bits), face: ad.face ?? LOOKS.find((l) => l.id === ad.look)!.face, by: c.by };
 }
+
+/** Petit texte signé, prêt pour l'écran. */
+export type PetitSigne = Petit & { by: string };
+export const petitOf = (c: (Contenu & { by: string }) | undefined): PetitSigne | null => (c?.petit ? { ...c.petit, by: c.by } : null);
 
 /** Pour l'aperçu : le texte d'un champ reste à sa place, le K-OS remplit les autres. */
 export function bitsInPlace(raw: string[], full: string[]): string[] {
@@ -262,9 +264,9 @@ export const isIdea = (ad: ViewerAd) => IDEAS.some((i) => words(i) === words(ad)
 // ---------- Décisions de Kashiro ----------
 // Une seule écriture : une coupure ne laisse jamais une décision à moitié faite.
 
-export function acceptPatch(id: string, p: Pending, ad: ViewerAd, launch: boolean, now: number): Record<string, unknown> {
-  const creation: Creation = { ad: cleanAd(ad), by: p.user, at: now, on: true };
-  const status: Status = { state: sameAd(p.ad, ad) ? "ok" : "fixed", at: now, ...(launch ? { live: true } : {}) };
+export function acceptPatch(id: string, p: Pending, c: Contenu, launch: boolean, now: number): Record<string, unknown> {
+  const creation: Creation = { ...readContenu(c), by: p.user, at: now, on: true };
+  const status: Status = { state: sameContenu(p, c) ? "ok" : "fixed", at: now, ...(launch ? { live: true } : {}) };
   return { [`pending/${id}/decision`]: "ok", [`pool/${p.cid}`]: creation, [`status/${p.uid}`]: status, ...(launch ? { [`play/${p.cid}`]: now } : {}) };
 }
 

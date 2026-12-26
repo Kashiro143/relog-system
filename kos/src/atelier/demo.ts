@@ -1,21 +1,28 @@
 import { mountBarre } from "../barre/barreDisplay";
-import { bugNotif } from "../barre/model";
+import { bugNotif, type BugId } from "../barre/model";
 import { serverNow } from "../relog/serverTime";
 import type { AtelierStore } from "./data";
-import type { Creation, Pending, Pool, ViewerAd } from "./model";
+import { adOf, petitOf, titleOf, typeInfo, type Contenu, type Creation, type Pending, type Pool } from "./model";
 import { mountAtelierPanel } from "./panel";
 import { AtelierRedeemer } from "./redeem";
 
-/** Pubs d'essai pour le dock : une à accepter, une à corriger, une à refuser, une très longue. */
-const WAITING: [string, ViewerAd][] = [
-  ["Ana_Belle", { look: "clean", title: "Ton clavier t'aime", text: "104 touches veulent te parler ce soir. La touche Échap, elle, veut partir.", cta: "Répondre", bits: ["Sauf la touche K", "Elle te trouve lourd", "AZERTY mon amour", "Touche-moi. Clac.", "Verr Maj en colère", "Espace libre !"] }],
-  ["Bob", { look: "gold", title: "Pert 3 kilos de RAM", text: "Une methode simple que les ordinateur deteste.", cta: "Je maigri", bits: ["Avant : 16 Go", "Après : 2 Go"] }],
-  ["TrollDu42", { look: "meme", title: "Ce stream est nul", text: "Va plutôt dormir, il n'y a rien à voir ici.", cta: "Partir", bits: [] }],
-  ["Un_Pseudo_Vraiment_Long_25", { look: "vpn", title: "Le VPN qui se cache même de lui-même", text: "Personne ne sait où il est. Nous non plus. Si tu le trouves, dis-lui que sa mère le cherche, que le repas est prêt et qu'il fait froid.", cta: "Chercher le VPN", bits: ["Vu pour la dernière fois", "Récompense : 2 Go"] }],
+/** Bugs d'essai pour le dock : à accepter, à corriger (fautes), à refuser, et un très long. */
+const WAITING: [string, Contenu][] = [
+  ["Ana_Belle", { ad: { look: "clean", title: "Ton clavier t'aime", text: "104 touches veulent te parler ce soir. La touche Échap, elle, veut partir.", cta: "Répondre", bits: ["Sauf la touche K", "Elle te trouve lourd", "AZERTY mon amour", "Touche-moi. Clac.", "Verr Maj en colère", "Espace libre !"] } }],
+  ["Bob", { ad: { look: "gold", title: "Pert 3 kilos de RAM", text: "Une methode simple que les ordinateur deteste.", cta: "Je maigri", bits: ["Avant : 16 Go", "Après : 2 Go"] } }],
+  ["TrollDu42", { ad: { look: "meme", title: "Ce stream est nul", text: "Va plutôt dormir, il n'y a rien à voir ici.", cta: "Partir", bits: [] } }],
+  ["Mina", { petit: { type: "captcha", text: "Que mange un virus au petit déjeuner ?", choices: ["Des cookies", "Tes fichiers", "Rien, il est au régime"], good: 1 } }],
+  ["Ana_Belle", { petit: { type: "scan", text: "chats.zip … 14 000 photos", more: ["sieste.exe … toujours active", "brocoli.txt … jamais ouvert"] } }],
+  ["Bob", { petit: { type: "maj", text: "Le bouton Démarrer démarre enfin", more: ["Les fantômes ont droit au Wi-Fi"], loads: ["Réveil des fantômes…"], patch: 3 } }],
+  ["Leo", { petit: { type: "popup", text: "Cette fenetre a fain" } }],
+  ["Zed", { petit: { type: "bleu", text: "le hamster est parti en pause", more: ["Hamster", "Roue du hamster", "Graines"] } }],
+  ["TrollDu42", { petit: { type: "maj", text: "Ce stream est nul, installez autre chose" } }],
+  ["Un_Pseudo_Vraiment_Long_25", { ad: { look: "vpn", title: "Le VPN qui se cache même de lui-même", text: "Personne ne sait où il est. Nous non plus. Si tu le trouves, dis-lui que sa mère le cherche, que le repas est prêt et qu'il fait froid.", cta: "Chercher le VPN", bits: ["Vu pour la dernière fois", "Récompense : 2 Go"] } }],
 ];
-const ACCEPTED: [string, boolean, ViewerAd][] = [
-  ["Leo", true, { look: "coin", title: "Investis dans ma chaise", text: "Elle grince, mais elle monte. Comme le marché.", cta: "M'asseoir", bits: ["+12 cm en 1 an"] }],
-  ["Mina", false, { look: "love", title: "Ta souris te trompe", text: "On l'a vue avec un autre tapis.", cta: "Voir les preuves", bits: [] }],
+const ACCEPTED: [string, boolean, Contenu][] = [
+  ["Leo", true, { ad: { look: "coin", title: "Investis dans ma chaise", text: "Elle grince, mais elle monte. Comme le marché.", cta: "M'asseoir", bits: ["+12 cm en 1 an"] } }],
+  ["Ana_Belle", true, { petit: { type: "popup", text: "Ta corbeille demande des vacances" } }],
+  ["Mina", false, { ad: { look: "love", title: "Ta souris te trompe", text: "On l'a vue avec un autre tapis.", cta: "Voir les preuves", bits: [] } }],
 ];
 
 // Démo (en développement seulement) : la zone du dock, un faux achat et l'aperçu du
@@ -67,9 +74,9 @@ export function mountAtelierDemo(store: AtelierStore, link: string) {
     $("d-log").prepend(li);
   };
   let pool: Pool = {};
-  const launch = async (cid: string, by: string) => {
-    barre.notify(bugNotif("fakead", by));
-    barre.bug("fakead", by, { creation: cid });
+  const launch = async (cid: string, by: string, bug: BugId) => {
+    barre.notify(bugNotif(bug, by));
+    void barre.bug(bug, by, { creation: cid, variant: pool[cid]?.petit?.patch });
   };
   const red = new AtelierRedeemer({
     readDrafts: store.readDrafts,
@@ -100,8 +107,10 @@ export function mountAtelierDemo(store: AtelierStore, link: string) {
     now: serverNow,
     openAtelier: (on) => store.patch({ "settings/on": on }),
     createReward: () => store.patch({ "settings/rewardId": "R" }),
-    play: (ad) => barre.bug("fakead", ad.by ?? "", { now: true, quiet: true, ad }),
-    test: (cid) => launch(cid, "Agent_Test"),
+    outdated: async () => true,
+    updateReward: async () => log("Twitch : la récompense s'appelle « Créer un bug »"),
+    play: (c, by) => void barre.bug(typeInfo(c).bug, by, { now: true, quiet: true, variant: c.petit?.patch, ad: adOf({ ...c, by }) ?? undefined, petit: petitOf({ ...c, by }) ?? undefined }),
+    test: (cid, bug) => launch(cid, "Agent_Test", bug),
     removed: async () => {},
     ban: (uid, login) => store.patch({ [`banned/${uid}`]: true, [`bannedLogins/${login}`]: true }),
     failed: () => red.failed,
@@ -112,17 +121,17 @@ export function mountAtelierDemo(store: AtelierStore, link: string) {
   $("d-fill").addEventListener("click", async () => {
     const t = n++;
     const id = (i: number) => `c${(t + i).toString(36).padStart(10, "0").slice(-10)}`;
-    // Les exemples d'avant laissent la place ; les vraies pubs de la démo restent.
+    // Les exemples d'avant laissent la place ; les vrais bugs de la démo restent.
     const old: Record<string, null> = {};
     const stop = store.watchPending((p) => Object.entries(p).forEach(([k, v]) => v.uid.startsWith("exemple") && (old[`pending/${k}`] = null)));
     stop();
-    store.watchPool((p) => Object.entries(p).forEach(([k, v]) => ACCEPTED.some(([by, , ad]) => by === v.by && ad.title === v.ad.title) && (old[`pool/${k}`] = null)))();
+    store.watchPool((p) => Object.entries(p).forEach(([k, v]) => ACCEPTED.some(([by, , c]) => by === v.by && titleOf(c) === titleOf(v)) && (old[`pool/${k}`] = null)))();
     await store.patch({
       ...old,
       "settings/on": true,
       "settings/rewardId": "R",
-      ...Object.fromEntries(WAITING.map(([user, ad], i) => [`pending/exemple-${t}-${i}`, { uid: `exemple${i}`, cid: id(i), user, login: user.toLowerCase(), rewardId: "R", at: serverNow() - 60_000 + i, ad } satisfies Pending])),
-      ...Object.fromEntries(ACCEPTED.map(([by, on, ad], i) => [`pool/${id(100 + i)}`, { by, on, ad, at: serverNow() - 90_000 + i } satisfies Creation])),
+      ...Object.fromEntries(WAITING.map(([user, c], i) => [`pending/exemple-${t}-${i}`, { uid: `exemple${i}`, cid: id(i), user, login: user.toLowerCase(), rewardId: "R", at: serverNow() - 60_000 + i, ...c } satisfies Pending])),
+      ...Object.fromEntries(ACCEPTED.map(([by, on, c], i) => [`pool/${id(100 + i)}`, { by, on, ...c, at: serverNow() - 90_000 + i } satisfies Creation])),
     });
     show("k");
   });

@@ -1,8 +1,9 @@
-import type { Ad } from "../barre/bugContent";
-import { pubFixe } from "../barre/fx/pubFixe";
+import type { BugId } from "../barre/model";
 import type { AtelierStore } from "./data";
-import { mountAdForm, type AdForm } from "./form";
-import { MAX_POOL, acceptPatch, adOf, adProblem, checkAd, cleanAd, refusePatch, type AtelierSettings, type Pending, type Pool, type ViewerAd } from "./model";
+import { PATCHES } from "../barre/bugContent";
+import { creationFixe } from "./fixe";
+import { mountBugForm, type BugForm } from "./form";
+import { MAX_POOL, acceptPatch, cleanContenu, FACES, contenuProblem, readContenu, refusePatch, titleOf, typeInfo, type AtelierSettings, type Contenu, type Pending, type Pool } from "./model";
 
 // Zone Atelier du dock : Kashiro accepte, corrige ou refuse. Les décisions partent
 // en une écriture ; le dock pilote règle ensuite l'achat (redeem.ts).
@@ -13,11 +14,14 @@ export interface PanelDeps {
   now(): number;
   openAtelier(on: boolean): Promise<void>;
   createReward(): Promise<void>;
+  /** La récompense porte encore son nom d'avant. */
+  outdated(): Promise<boolean>;
+  updateReward(): Promise<void>;
   /** « Voir en entier », dans l'aperçu du dock. */
-  play(ad: Ad): void;
+  play(c: Contenu, by: string): void;
   /** Sur le stream. */
-  test(cid: string): Promise<void>;
-  /** Création retirée : ferme aussi son bouton dans K-OS Défense. */
+  test(cid: string, bug: BugId): Promise<void>;
+  /** Création retirée : ferme aussi sa fenêtre dans K-OS Défense. */
   removed(cid: string): Promise<void>;
   ban(uid: string, login: string): Promise<void>;
   failed(): ReadonlyMap<string, string>;
@@ -51,6 +55,21 @@ const twice = (text: string, sure: string, go: (b: HTMLButtonElement) => void) =
     armed = window.setTimeout(() => ((armed = 0), (b.textContent = text)), 5000);
   }, "btn btn-sm danger");
 };
+
+/** Ce que l'image fixe ne montre pas, une ligne chacun. `all` : tout, pour la liste sans image. */
+function extras(c: Contenu, all = false): string[] {
+  const row = (name: string, list?: string[]) => (list?.length ? [`${name} : ${list.join(" / ")}`] : []);
+  const face = FACES.find((f) => f.id === c.ad?.face)?.label;
+  if (c.ad) return [...(all ? [c.ad.text, ...row("Étoile", c.ad.star ? [c.ad.star] : [])] : []), ...row("Autocollants", c.ad.bits), ...row("Réaction", face ? [face] : [])];
+  const p = c.petit;
+  return [
+    ...(all ? row(p.type === "bleu" ? "Modules" : "Avec", p.more) : []),
+    ...(all ? row("Réponses", p.choices) : []),
+    ...row("Bonne réponse", p.choices && [p.choices[p.good ?? 0]]),
+    ...row("Chargement", p.loads),
+    ...row("Effet sur la barre", p.patch === undefined ? [] : [PATCHES[p.patch].name]),
+  ];
+}
 
 export function mountAtelierPanel(root: HTMLElement, d: PanelDeps): { refresh(): void } {
   let settings: AtelierSettings | null = null;
@@ -92,10 +111,21 @@ export function mountAtelierPanel(root: HTMLElement, d: PanelDeps): { refresh():
   const head = q(".atp-bar");
   const state = el("span");
   const toggle = button("", () => void run(head, () => d.openAtelier(!settings!.on)));
-  const create = button("Créer la récompense", () => void run(head, d.createReward, "Récompense « Créer une pub » créée (2 000 points). Tu peux ouvrir l'Atelier."), "btn btn-sm primary");
+  const create = button("Créer la récompense", () => void run(head, d.createReward, "Récompense « Créer un bug » créée (2 000 points). Tu peux ouvrir l'Atelier."), "btn btn-sm primary");
   const copy = button("Copier le lien", () =>
     void navigator.clipboard.writeText(d.link).then(() => say("ok", "Lien copié."), () => say("err", `Copie impossible. Le lien : ${d.link}`)));
-  head.append(state, toggle, create, copy);
+  const rename = button("Mettre à jour la récompense", () => void run(head, d.updateReward, "Récompense renommée « Créer un bug » sur Twitch.").then((ok) => ok && (rename.hidden = true)));
+  rename.hidden = true;
+  head.append(state, toggle, create, copy, rename);
+  /** Une seule question à Twitch par récompense. */
+  let checked = "";
+  const checkReward = () => {
+    const id = settings?.rewardId ?? "";
+    if (id === checked) return;
+    checked = id;
+    rename.hidden = true;
+    if (id) d.outdated().then((old) => checked === id && (rename.hidden = !old), () => {});
+  };
 
   const drawHead = () => {
     const on = !!settings?.on;
@@ -112,74 +142,77 @@ export function mountAtelierPanel(root: HTMLElement, d: PanelDeps): { refresh():
   // Une carte par achat, faite une seule fois : une correction en cours n'est jamais effacée.
 
   const list = q(".atp-list");
-  const empty = el("p", "empty", "Aucune pub à lire.");
+  const empty = el("p", "empty", "Aucun bug à lire.");
   const cards = new Map<string, HTMLElement>();
   const badge = new Map<string, HTMLElement>();
 
-  function decide(id: string, card: HTMLElement, ad: ViewerAd | null, launch: boolean): void {
+  function decide(id: string, card: HTMLElement, c: Contenu | null, launch: boolean): void {
     const p = pending[id];
     if (!p || p.decision) return;
-    if (ad && Object.keys(pool).length >= MAX_POOL) return say("err", "Retire d'abord une création : tu en as déjà 60.");
-    void run(card, () => d.store.patch(ad ? acceptPatch(id, p, ad, launch, d.now()) : refusePatch(id, p, d.now())), ad ? (launch ? `Pub de ${p.user} acceptée, elle passe dès que possible.` : `Pub de ${p.user} acceptée.`) : `Pub de ${p.user} refusée, ses points vont être rendus.`);
+    if (c && Object.keys(pool).length >= MAX_POOL) return say("err", "Retire d'abord une création : tu en as déjà 60.");
+    void run(card, () => d.store.patch(c ? acceptPatch(id, p, c, launch, d.now()) : refusePatch(id, p, d.now())), c ? (launch ? `Bug de ${p.user} accepté, il passe dès que possible.` : `Bug de ${p.user} accepté.`) : `Bug de ${p.user} refusé, ses points vont être rendus.`);
   }
 
   function makeCard(id: string, p: Pending): HTMLElement {
     const card = el("article", "atp-card");
+    const what = readContenu(p);
+    const title = el("h5", "atp-title", `${typeInfo(p).label} de ${p.user}`);
     const view = el("div", "atp-view");
+    const extra = el("p", "atp-bits");
     const warn = el("p", "atp-warn");
-    const setWarn = (ad: ViewerAd) => {
-      const text = checkAd(ad);
+    const draw = (c: Contenu) => {
+      creationFixe(view, c, p.user);
+      const text = contenuProblem(c)?.text;
       warn.textContent = text ? `À regarder : ${text}` : "";
       warn.hidden = !text;
+      extra.textContent = extras(c).join("\n");
+      extra.hidden = !extra.textContent;
     };
-    const full = (ad: ViewerAd) => adOf({ ad, by: p.user })!;
-    const draw = (ad: ViewerAd) => (pubFixe(view, full(ad), true), setWarn(ad));
 
-    let form: AdForm | null = null;
+    let form: BugForm | null = null;
     const normal = el("div", "atp-do");
     /** Une correction vide ne part pas ; le reste est l'affaire de Kashiro. */
-    const mine = (): ViewerAd | null => {
-      const ad = cleanAd(form!.value());
-      const missing = !ad.title || !ad.text || !ad.cta;
-      form!.problem(missing ? adProblem(ad) : null);
-      return missing ? null : ad;
+    const mine = (): Contenu | null => {
+      const c = cleanContenu(form!.value());
+      form!.problem(c ? null : contenuProblem(readContenu(form!.value())));
+      return c;
     };
     const edit = (on: boolean) => {
       fields.hidden = fixRow.hidden = !on;
       normal.hidden = more.hidden = on;
-      if (!on) return draw(p.ad);
-      if (form) form.set(p.ad);
-      else form = mountAdForm(fields, p.ad, () => draw(cleanAd(form!.value())));
+      if (!on) return draw(what);
+      if (form) form.set(what);
+      else form = mountBugForm(fields, what, () => draw(readContenu(form!.value())));
     };
     const fields = el("div");
     fields.hidden = true;
     const fixRow = el("div", "atp-do");
     fixRow.hidden = true;
     fixRow.append(
-      button("Accepter ma version", () => { const ad = mine(); if (ad) decide(id, card, ad, false); }, "btn primary"),
-      button("Accepter et lancer", () => { const ad = mine(); if (ad) decide(id, card, ad, true); }, "btn"),
+      button("Accepter ma version", () => { const c = mine(); if (c) decide(id, card, c, false); }, "btn primary"),
+      button("Accepter et lancer", () => { const c = mine(); if (c) decide(id, card, c, true); }, "btn"),
       button("Annuler", () => edit(false), "btn"),
     );
     normal.append(
-      button("Accepter", () => decide(id, card, p.ad, false), "btn primary"),
+      button("Accepter", () => decide(id, card, what, false), "btn primary"),
       button("Corriger", () => edit(true), "btn"),
       button("Refuser", () => decide(id, card, null, false), "btn danger"),
     );
     const more = el("details", "atp-more");
     const rest = el("div", "atp-do");
     rest.append(
-      button("Accepter et lancer", () => decide(id, card, p.ad, true), "btn"),
-      button("Voir en entier", () => d.play(full(p.ad)), "btn"),
-      twice(`Bloquer ${p.user}`, "Sûr ? Pub refusée, Instances bloquées aussi", () => void run(card, async () => {
+      button("Accepter et lancer", () => decide(id, card, what, true), "btn"),
+      button("Voir en entier", () => d.play(what, p.user), "btn"),
+      twice(`Bloquer ${p.user}`, "Sûr ? Bug refusé, Instances bloquées aussi", () => void run(card, async () => {
         await d.ban(p.uid, p.login);
         if (pending[id] && !pending[id].decision) await d.store.patch(refusePatch(id, p, d.now()));
       }, `${p.user} est bloqué. Tu peux le débloquer dans le dock des Instances.`)),
     );
     more.append(el("summary", "", "Plus"), rest);
-    card.append(view, warn, ...(p.ad.bits.length ? [el("p", "atp-bits", `Autocollants : ${p.ad.bits.join(" / ")}`)] : []), fields, normal, fixRow, more);
+    card.append(title, view, warn, extra, fields, normal, fixRow, more);
     // La carte doit être dans la page pour mesurer sa largeur.
     list.append(card);
-    draw(p.ad);
+    draw(what);
     return card;
   }
 
@@ -224,7 +257,7 @@ export function mountAtelierPanel(root: HTMLElement, d: PanelDeps): { refresh():
   const opened = new Set<string>();
   const drawMine = () => {
     const rows = Object.entries(pool).sort((a, b) => b[1].at - a[1].at);
-    mine.querySelector("summary")!.textContent = `Pubs acceptées (${rows.length})`;
+    mine.querySelector("summary")!.textContent = `Bugs acceptés (${rows.length})`;
     const box = mine.querySelector("div")!;
     box.replaceChildren(
       ...rows.map(([cid, c]) => {
@@ -233,22 +266,23 @@ export function mountAtelierPanel(root: HTMLElement, d: PanelDeps): { refresh():
         on.type = "checkbox";
         on.checked = c.on;
         on.title = "Peut passer sur le stream";
-        on.setAttribute("aria-label", `« ${c.ad.title} » peut passer sur le stream`);
+        on.setAttribute("aria-label", `« ${titleOf(c)} » peut passer sur le stream`);
         on.addEventListener("change", () => void run(row, () => d.store.patch({ [`pool/${cid}/on`]: on.checked })).then((ok) => ok || (on.checked = !on.checked)));
         const more = el("details");
         more.open = opened.has(cid);
         more.addEventListener("toggle", () => (more.open ? opened.add(cid) : opened.delete(cid)));
-        const line = el("summary", "", `${c.ad.title}, par ${c.by}`);
+        const line = el("summary", "", `${typeInfo(c).label} : ${titleOf(c)}, par ${c.by}`);
         const acts = el("div", "atp-do");
         acts.append(
-          button("Voir", () => d.play(adOf(c)!)),
-          button("Tester sur le stream", () => void run(row, () => d.test(cid), "Test envoyé sur le stream.")),
+          button("Voir", () => d.play(c, c.by)),
+          button("Tester sur le stream", () => void run(row, () => d.test(cid, typeInfo(c).bug), "Test envoyé sur le stream.")),
           twice("Retirer", "Sûr ? Clique encore", () => void run(row, async () => {
             await d.store.patch({ [`pool/${cid}`]: null, [`play/${cid}`]: null });
             await d.removed(cid);
-          }, `Pub de ${c.by} retirée.`)),
+          }, `Bug de ${c.by} retiré.`)),
         );
-        more.append(line, el("p", "", c.ad.text), acts);
+        const detail = extras(c, true).join("\n");
+        more.append(line, ...(detail ? [el("p", "", detail)] : []), acts);
         row.append(on, more);
         return row;
       }),
@@ -256,7 +290,7 @@ export function mountAtelierPanel(root: HTMLElement, d: PanelDeps): { refresh():
     );
   };
 
-  d.store.watchSettings((s) => ((settings = s), drawHead()));
+  d.store.watchSettings((s) => ((settings = s), drawHead(), checkReward()));
   d.store.watchPending((p) => ((pending = p), drawList()));
   d.store.watchPool((p) => ((pool = p), drawMine()));
   drawHead();

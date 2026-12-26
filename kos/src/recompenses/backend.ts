@@ -13,7 +13,7 @@ export interface Backend {
   createBug(id: BugId, cost: number): Promise<unknown>;
   createPub(cost: number): Promise<unknown>;
   update(id: string, body: Record<string, unknown>): Promise<unknown>;
-  /** Mettre en vente ou en pause ; pour « Créer une pub », ouvre ou ferme l'Atelier avec. */
+  /** Mettre en vente ou en pause ; pour « Créer un bug », ouvre ou ferme l'Atelier avec. */
   sell(row: Row, on: boolean): Promise<unknown>;
   remove(row: Row): Promise<unknown>;
   watchLinks(cb: (l: Links) => void): void;

@@ -9,7 +9,7 @@ import { onEventSubStatus, onRedemption, type EventSubStatus } from "../twitch/e
 import { listWaiting, resolveRedemption } from "../twitch/rewards";
 import { atelierReward, createBugReward } from "../recompenses/kosRewards";
 import { firebaseAtelier } from "../atelier/data";
-import { pickCreation, type AtelierSettings, type Pool } from "../atelier/model";
+import { TYPES, adOf, petitOf, pickCreation, typeInfo, type AtelierSettings, type Pool } from "../atelier/model";
 import { mountAtelierPanel } from "../atelier/panel";
 import { AtelierRedeemer } from "../atelier/redeem";
 import { setBan } from "../instances/data";
@@ -55,7 +55,8 @@ const fire = (kind: "test" | "bug", text: string, user?: string, variant = isBug
   const seq = nextSeq();
   const now = serverNow();
   const double = isBugId(text) && isDouble(state.effets, now);
-  const faults = planFaults(text, user ?? "Agent_Test", seq, state, now, Math.random, false, variant, double);
+  const petit = petitOf(pool[creation ?? ""]);
+  const faults = planFaults(text, user ?? "Agent_Test", seq, state, now, Math.random, false, variant, double, petit ? { cid: creation!, petit } : undefined);
   const extra = isBugId(text) ? lasting(text, variant, now, double) : {};
   return { faults: Object.values(faults).some((f) => f.kind !== "bouton"), variant, double, attack: attackOf(seq), sent: fireBarreEvent(me, seq - 1, kind, text, user, faults, variant, extra, creation, double) };
 };
@@ -208,22 +209,27 @@ $("bugs").addEventListener("click", async (ev) => {
   }
 });
 
-// ---------- Atelier : les pubs des viewers ----------
+// ---------- Atelier : les bugs des viewers ----------
 
 const atelier = firebaseAtelier(me);
 let pool: Pool = {};
 let atSettings: AtelierSettings = { on: false, rewardId: "" };
-/** Dernière pub payée : une création ou une pub maison. La même ne passe pas deux fois de suite. */
-let lastAd: { creation: string | null; variant: number } = { creation: null, variant: -1 };
+/** Dernière création payée de chaque bug, et dernière pub maison : jamais deux fois de suite. */
+const lastMade: Partial<Record<BugId, string | null>> = {};
+let lastAd = -1;
 
-/** Achat de « Fausse pub » : la création de l'acheteur, celle d'un autre, ou une pub maison. */
-function buyAd(user: string, wanted?: string) {
-  const creation = wanted ?? pickCreation(pool, user, lastAd.creation);
-  let variant = drawVariant("fakead");
-  while (!creation && variant === lastAd.variant) variant = drawVariant("fakead");
-  const { sent } = fire("bug", "fakead", user, variant, creation ?? undefined);
-  lastAd = { creation, variant: creation ? -1 : variant };
-  return sent;
+/** Achat d'un bug : la création de l'acheteur, celle d'un autre, ou un texte de la maison. */
+function buyBug(bug: BugId, user: string, wanted?: string) {
+  const type = TYPES.find((t) => t.bug === bug)?.id;
+  const creation = wanted ?? (type ? pickCreation(pool, type, user, lastMade[bug] ?? null) : null);
+  // Une mise à jour peut avoir choisi son effet sur la barre.
+  let variant = pool[creation ?? ""]?.petit?.patch ?? drawVariant(bug);
+  if (bug === "fakead") {
+    while (!creation && variant === lastAd) variant = drawVariant(bug);
+    lastAd = creation ? -1 : variant;
+  }
+  lastMade[bug] = creation;
+  return fire("bug", bug, user, variant, creation ?? undefined).sent;
 }
 
 const atelierRedeemer = new AtelierRedeemer({
@@ -232,9 +238,9 @@ const atelierRedeemer = new AtelierRedeemer({
   patch: atelier.patch,
   resolve: resolveRedemption,
   listWaiting,
-  launch: (cid, by) => buyAd(by, cid),
+  launch: (cid, by, bug) => buyBug(bug, by, cid),
   // Avant le premier état lu, on ne sait pas si quelque chose est en cours.
-  busy: () => !loaded || !!busy(),
+  busy: (bug) => !loaded || !!busy() || (isFull(bug) && !redeemer.canFull),
   now: serverNow,
   log,
 });
@@ -252,15 +258,17 @@ const atelierPanel = mountAtelierPanel($("atelier"), {
   now: serverNow,
   openAtelier: pubReward.open,
   createReward: () => pubReward.create(),
-  play(ad) {
-    preview.bug("fakead", ad.by ?? "", { now: true, quiet: true, ad });
+  outdated: pubReward.outdated,
+  updateReward: pubReward.rename,
+  play(c, by) {
+    preview.bug(typeInfo(c).bug, by, { now: true, quiet: true, variant: c.petit?.patch, ad: adOf({ ...c, by }) ?? undefined, petit: petitOf({ ...c, by }) ?? undefined });
     $("preview").scrollIntoView({ block: "nearest" });
   },
-  test: (cid) => fire("test", "fakead", undefined, 0, cid).sent,
+  test: (cid, bug) => fire("test", bug, undefined, pool[cid]?.petit?.patch ?? 0, cid).sent,
   async removed(cid) {
-    if (state.event?.creation !== cid) return;
-    const attack = attackOf(state.event.seq);
-    for (const f of state.faults) if (f.attack === attack) await faultStore.close(f);
+    const attack = state.event?.creation === cid ? attackOf(state.event.seq) : "";
+    // Sa pop-up ou son captcha, ou le bouton du bug plein écran : les autres fenêtres de l'attaque restent.
+    for (const f of state.faults) if (f.c === cid || (f.kind === "bouton" && f.attack === attack)) await faultStore.close(f);
   },
   ban: (uid, login) => setBan(me, uid, login, true),
   failed: () => atelierRedeemer.failed,
@@ -529,7 +537,7 @@ function beat() {
 }
 
 const redeemer = new BugRedeemer({
-  fire: (bug, user) => (bug === "fakead" ? buyAd(user) : fire("bug", bug, user).sent),
+  fire: (bug, user) => buyBug(bug, user),
   start: (user, login) => driver.start(user, login),
   epreuve: (kind, user, login) => epreuveDriver.start(kind, user, login),
   blocked,

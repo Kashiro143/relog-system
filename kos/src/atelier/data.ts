@@ -1,7 +1,7 @@
 import { get, onValue, ref, serverTimestamp, set, update } from "firebase/database";
 import { db } from "../firebase";
 import { serverNow } from "../relog/serverTime";
-import { normalizeDrafts, normalizePending, normalizePool, normalizeSettings, normalizeStatus, type AtelierSettings, type Draft, type Pending, type Pool, type Status, type ViewerAd } from "./model";
+import { normalizeDrafts, normalizePending, normalizePool, normalizeSettings, normalizeStatus, type AtelierSettings, type Draft, type Pending, type Pool, type Status, type Contenu } from "./model";
 
 // Accès à l'Atelier, en vrai (Firebase) ou en démo (localStorage, deux onglets
 // se répondent). Tout ce qui est lu passe par les normalize… du modèle.
@@ -23,7 +23,7 @@ export interface AtelierStore {
   /** Appelé seulement quand tout est lu : la page ne montre jamais une étape fausse. */
   watchMine(uid: string, cb: (m: Mine) => void): () => void;
   /** L'heure est celle du serveur. */
-  saveDraft(uid: string, code: string, ad: ViewerAd): Promise<void>;
+  saveDraft(uid: string, code: string, c: Contenu): Promise<void>;
   // Kashiro
   watchPending(cb: (p: Record<string, Pending>) => void): () => void;
   watchPlay(cb: (p: Record<string, number>) => void): () => void;
@@ -63,7 +63,7 @@ export function firebaseAtelier(actor: string): AtelierStore {
       ];
       return () => offs.forEach((o) => o());
     },
-    saveDraft: (uid, code, ad) => set(at(`${base}/drafts/${uid}`), { code, at: serverTimestamp(), ad }),
+    saveDraft: (uid, code, c) => set(at(`${base}/drafts/${uid}`), { code, at: serverTimestamp(), ...c }),
     watchPending: (cb) => watch(`${base}/pending`, normalizePending, cb),
     watchPlay: (cb) => watch(`${base}/play`, numbers, cb),
     readDrafts: async () => normalizeDrafts((await get(at(`${base}/drafts`))).val()),
@@ -112,10 +112,10 @@ export function demoAtelier(): AtelierStore {
     watchSettings: (cb) => watch((r) => cb(normalizeSettings(r.settings))),
     watchPool: (cb) => watch((r) => cb(normalizePool(r.pool))),
     watchMine: (uid, cb) => watch((r) => cb({ draft: normalizeDrafts(r.drafts)[uid] ?? null, status: normalizeStatus(r.status?.[uid]), banned: r.banned?.[uid] === true })),
-    async saveDraft(uid, code, ad) {
+    async saveDraft(uid, code, c) {
       const r = read();
       if (!r.settings?.on || r.banned?.[uid] || r.status?.[uid]?.state === "pending") throw new Error("refusé");
-      await patch({ [`drafts/${uid}`]: { code, at: serverNow(), ad } });
+      await patch({ [`drafts/${uid}`]: { code, at: serverNow(), ...c } });
     },
     watchPending: (cb) => watch((r) => cb(normalizePending(r.pending))),
     watchPlay: (cb) => watch((r) => cb(numbers(r.play))),

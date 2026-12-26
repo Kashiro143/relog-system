@@ -3,15 +3,16 @@ import { onAuthStateChanged, signInAnonymously, type User } from "firebase/auth"
 import { get, ref } from "firebase/database";
 import { auth, db } from "../firebase";
 import { demoAtelier, firebaseAtelier, type Mine } from "../atelier/data";
-import { mountAdForm } from "../atelier/form";
-import { IDEAS, adOf, adProblem, bitsInPlace, cleanAd, isIdea, viewerStep, type AtelierSettings, type Status, type Step, type ViewerAd } from "../atelier/model";
-import type { Ad } from "../barre/bugContent";
+import { emptyOf, mountBugForm } from "../atelier/form";
+import { creationFixe } from "../atelier/fixe";
+import { IDEAS, TYPES, adOf, bitsInPlace, contenuProblem, isIdea, petitOf, readContenu, titleOf, viewerStep, type AtelierSettings, type BugType, type Contenu, type Status, type Step } from "../atelier/model";
+import { PETIT_IDEAS, isPetitIdea } from "../atelier/petit";
 import { pubFixe } from "../barre/fx/pubFixe";
 import { icon } from "../barre/fx/theme";
 import { serverNow } from "../relog/serverTime";
 import { CODE_TTL, makeCode } from "../viewers/code";
 
-// L'Atelier : atelier.html?u={membre}. Un viewer écrit sa pub, reçoit un code, achète
+// L'Atelier : atelier.html?u={membre}. Un viewer choisit son bug, l'écrit, reçoit un code, achète
 // la récompense avec, puis suit la réponse ici. Connexion anonyme, comme instance.html.
 // ?demo=1 en développement : la page et la zone du dock, sans Firebase ni Twitch.
 
@@ -45,99 +46,143 @@ if (!demo) {
   }
   uid = user!.uid;
 }
-$("intro").textContent = `Écris une fausse pub pour le stream de ${chez}`;
-$("how").textContent = `Tu reçois un code à coller dans la récompense « Créer une pub » (points de chaîne). ${chez} lit ta pub avant de la montrer, signée de ton pseudo. Si c'est non, tes points sont rendus.`;
+$("intro").textContent = `Crée un bug pour le stream de ${chez}`;
+$("how").textContent = `Tu reçois un code à coller dans la récompense « Créer un bug » (points de chaîne). ${chez} lit ton bug avant de le montrer, signé de ton pseudo. Si c'est non, tes points sont rendus.`;
 document.title = `L'Atelier · ${chez}`;
 const store = demo ? demoAtelier() : firebaseAtelier(actor);
 
 // ---------- Brouillon, gardé sur cet appareil ----------
 
 const KEY = `kos.atelier.brouillon.${actor}`;
-const EMPTY = cleanAd(null);
-const saved = (() => {
-  try {
-    const v = JSON.parse(localStorage.getItem(KEY) ?? "{}") ?? {};
-    return { ad: cleanAd(v.ad), seenAt: typeof v.seenAt === "number" ? v.seenAt : 0 };
-  } catch {
-    return { ad: EMPTY, seenAt: 0 };
+/** Le type choisi, et ce qui est écrit pour chacun. */
+const texts = Object.fromEntries(TYPES.map((t) => [t.id, emptyOf(t.id)])) as Record<BugType, Contenu>;
+let type: BugType = "pub";
+let seenAt = 0;
+try {
+  const v = JSON.parse(localStorage.getItem(KEY) ?? "{}") ?? {};
+  // Avant les petits textes, le brouillon était une seule pub.
+  if (v.ad) texts.pub = readContenu({ ad: v.ad });
+  for (const t of TYPES) {
+    const c = readContenu(v.texts?.[t.id]);
+    if (v.texts?.[t.id] && (c.petit?.type ?? "pub") === t.id) texts[t.id] = c;
   }
-})();
-let seenAt = saved.seenAt;
+  if (TYPES.some((t) => t.id === v.type)) type = v.type;
+  if (typeof v.seenAt === "number") seenAt = v.seenAt;
+} catch {
+  // Brouillon illisible : on repart de zéro.
+}
 const keep = () => {
   try {
-    localStorage.setItem(KEY, JSON.stringify({ ad: form.value(), seenAt }));
+    localStorage.setItem(KEY, JSON.stringify({ type, texts, seenAt }));
   } catch {
     // Navigation privée : la page marche, sans garder le brouillon.
   }
 };
+const info = () => TYPES.find((t) => t.id === type)!;
+/** Les champs obligatoires, un par un. */
+const needs = (c: Contenu) => (c.petit ? [c.petit.text, ...(c.petit.type === "captcha" ? [...c.petit.choices!, c.petit.good !== undefined] : [])] : [c.ad.title, c.ad.text, c.ad.cta]);
+/** Quelque chose de facultatif est rempli. */
+const extra = (c: Contenu) => (c.petit ? !!(c.petit.more || c.petit.loads || c.petit.patch !== undefined) : !!(c.ad.bits.length || c.ad.star || c.ad.face));
+const isOurs = (c: Contenu) => (c.petit ? isPetitIdea(c.petit) : isIdea(c.ad));
 
 function draw() {
-  const ad = cleanAd(form.value());
-  // Chaque champ écrit charge un segment du bouton ; les trois l'allument.
-  const parts = [ad.title, ad.text, ad.cta].filter(Boolean).length;
-  $("charge").dataset.n = String(parts);
-  $("send").classList.toggle("ready", parts === 3);
+  const c = readContenu(texts[type]);
+  // La barre se charge avec les champs écrits ; pleine, elle allume le bouton.
+  const parts = needs(c);
+  const done = parts.filter(Boolean).length;
+  $("charge").dataset.n = String(Math.floor((done / parts.length) * 3));
+  $("send").classList.toggle("ready", done === parts.length);
   $("idea").hidden = $("edit").hidden;
-  $("undo").hidden = $("edit").hidden || !own;
-  const full = shownAd();
-  const id = document.activeElement?.id.match(/-bit(\d)$/);
-  pubFixe($("view"), { ...full, bits: bitsInPlace(form.value().bits, full.bits) }, !$("fields").querySelector("details")!.open, id ? Number(id[1]) : -1);
+  $("undo").hidden = $("edit").hidden || !own[type];
+  const full = shownBug();
+  if (full.ad) {
+    const id = document.activeElement?.id.match(/-bit(\d)$/);
+    const ad = adOf({ ...full, by: ME })!;
+    pubFixe($("view"), { ...ad, bits: bitsInPlace(texts.pub.ad!.bits, ad.bits) }, !$("fields").querySelector("details")!.open, id ? Number(id[1]) : -1);
+  } else creationFixe($("view"), full, ME);
   film?.stop();
 }
-/** La pub comme sur le stream ; les champs vides ont un texte d'attente. */
-function shownAd(): Ad {
-  const ad = cleanAd(form.value());
-  return adOf({ ad: { ...ad, title: ad.title || "Ton titre", text: ad.text || "Le texte de ta pub.", cta: ad.cta || "Ton bouton" }, by: "ton pseudo" })!;
+const ME = "ton pseudo";
+const WAITING = { popup: "Ton message", maj: "Ta note", bleu: "ta cause", captcha: "Ta question ?", scan: "ton_fichier.exe … ce qu'on y trouve" };
+/** Le bug comme sur le stream ; les champs vides ont un texte d'attente. */
+function shownBug(): Contenu {
+  const { ad, petit } = readContenu(texts[type]);
+  if (petit) return { petit: { ...petit, text: petit.text || WAITING[petit.type], ...(petit.choices && { choices: petit.choices.map((c, i) => c || `Réponse ${i + 1}`) as typeof petit.choices, good: petit.good ?? 0 }) } };
+  return { ad: { ...ad!, title: ad!.title || "Ton titre", text: ad!.text || "Le texte de ta pub.", cta: ad!.cta || "Ton bouton" } };
 }
 /** Ce que le viewer avait écrit avant de demander une idée. */
-let own: ViewerAd | null = null;
+const own: Partial<Record<BugType, Contenu>> = {};
 let film: { stop(): void } | null = null;
-const form = mountAdForm($("fields"), saved.ad, () => {
+/** Les champs du type choisi, avec ce qui y était écrit. */
+const mount = () => {
+  const f = mountBugForm($("fields"), texts[type], () => {
+    texts[type] = f.value();
+    keep();
+    draw();
+    say("");
+  });
+  // Pub, volet ouvert : l'aperçu montre toute la scène, eux compris.
+  $("fields").querySelector("details")?.addEventListener("toggle", draw);
+  return f;
+};
+let form = mount();
+/** Remplace le texte du type choisi. */
+const write = (c: Contenu) => {
+  texts[type] = c;
+  form.set(c);
   keep();
-  draw();
   say("");
+};
+
+$("types").insertAdjacentHTML("beforeend", TYPES.map((t) => `<label><input type="radio" name="type" value="${t.id}" /><span>${t.label}</span></label>`).join(""));
+$("types").querySelector<HTMLInputElement>(`[value=${type}]`)!.checked = true;
+$("types").addEventListener("change", (e) => {
+  type = (e.target as HTMLInputElement).value as BugType;
+  form = mount();
+  keep();
+  say("");
+  draw();
 });
-// Autocollants ouverts : l'aperçu montre toute la scène, eux compris.
-$("fields").querySelector("details")!.addEventListener("toggle", draw);
-// Et celui qu'on écrit ressort dans l'aperçu.
+
+// L'autocollant qu'on écrit ressort dans l'aperçu.
 $("fields").addEventListener("focusin", (e) => (e.target as HTMLElement).closest(".ad-bits") && draw());
 $("fields").addEventListener("focusout", (e) => (e.target as HTMLElement).closest(".ad-bits") && setTimeout(draw));
 // Le clavier du téléphone s'ouvre après le toucher : le champ remonte au-dessus de lui.
 addEventListener("resize", () => document.activeElement?.closest(".ad-line") && document.activeElement.scrollIntoView({ block: "nearest" }));
 
-let idea = Math.floor(Math.random() * IDEAS.length);
+const ideas = Object.fromEntries(TYPES.map((t) => [t.id, t.id === "pub" ? IDEAS.map((ad) => ({ ad })) : PETIT_IDEAS[t.id].map((petit) => ({ petit }))])) as Record<BugType, Contenu[]>;
+let idea = Math.floor(Math.random() * 100);
 $("idea").addEventListener("click", () => {
-  const now = form.value();
-  const ad = cleanAd(now);
-  if (!isIdea(ad) && (ad.title || ad.text || ad.cta || ad.bits.length)) own = now;
-  idea = (idea + 1) % IDEAS.length;
-  form.set(IDEAS[idea]);
-  keep();
-  say("");
+  const c = readContenu(texts[type]);
+  if (!isOurs(c) && (needs(c).some(Boolean) || extra(c))) own[type] = texts[type];
+  write(ideas[type][++idea % ideas[type].length]);
   draw();
 });
 
 $("undo").addEventListener("click", () => {
-  form.set(own!);
-  own = null;
-  keep();
-  say("");
+  write(own[type]!);
+  delete own[type];
   draw();
 });
 
 // ---------- L'animation du stream, dans l'aperçu ----------
 
-let screen: Promise<(ad: Ad) => { done: Promise<void>; stop(): void }> | null = null;
+let screen: Promise<(c: Contenu) => { done: Promise<void>; stop(): void }> | null = null;
 /** Le vrai écran du stream, chargé au premier essai seulement. */
 const loadScreen = () =>
   (screen ??= (async () => {
     const [{ mountBarre }, { DEFAULT_BARRE }] = await Promise.all([import("../barre/barreDisplay"), import("../barre/model")]);
     const stage = document.createElement("div");
-    $("film").append(stage);
+    const box = $("film");
+    box.append(stage);
     const barre = mountBarre(stage, "", { live: false, jeu: true, son: true });
     barre.apply({ ...DEFAULT_BARRE, intensity: matchMedia("(prefers-reduced-motion: reduce)").matches ? "reduced" : DEFAULT_BARRE.intensity });
-    new ResizeObserver(() => (stage.style.transform = `scale(${$("film").clientWidth / 1920})`)).observe($("film"));
-    return (ad: Ad) => ({ done: barre.bug("fakead", "", { now: true, quiet: true, ad }), stop: barre.stop });
+    // L'aperçu d'un captcha est plus haut que l'écran du stream : il se place au milieu.
+    new ResizeObserver(() => {
+      const s = box.clientWidth / 1920;
+      stage.style.transform = `translateY(${Math.max(0, (box.clientHeight - 1080 * s) / 2)}px) scale(${s})`;
+    }).observe(box);
+    return (c: Contenu) => ({ done: barre.bug(info().bug, ME, { now: true, quiet: true, variant: c.petit?.patch, ad: adOf({ ...c, by: ME }) ?? undefined, petit: petitOf({ ...c, by: ME }) ?? undefined }), stop: barre.stop });
   })());
 let asked = 0;
 $("play").addEventListener("click", async () => {
@@ -157,7 +202,7 @@ $("play").addEventListener("click", async () => {
     // Arrêtée pendant le chargement.
     if (mine !== asked) return;
     $("film").hidden = false;
-    const run = start(shownAd());
+    const run = start(shownBug());
     film = { stop: () => (run.stop(), end()) };
     await run.done;
   } catch {
@@ -182,33 +227,33 @@ const say = (text: string) => {
   $("fb").textContent = text;
 };
 const hour = (at: number) => new Date(at - serverNow() + Date.now()).toLocaleTimeString("fr-FR", { hour: "numeric", minute: "2-digit" }).replace(":", " h ");
-const WHY: Record<string, string> = { closed: "L'Atelier vient de fermer.", full: "Trop de pubs attendent déjà. Réessaie plus tard.", banned: "L'Atelier n'est pas ouvert pour toi.", dup: "Tu as déjà une pub en attente." };
+const WHY: Record<string, string> = { closed: "L'Atelier vient de fermer.", full: "Trop de bugs attendent déjà. Réessaie plus tard.", banned: "L'Atelier n'est pas ouvert pour toi.", dup: "Tu as déjà un bug en attente." };
 
 function result(s: Status): string {
   if (s.state === "ok" || s.state === "fixed")
-    return `<p class="big">${s.state === "ok" ? "Acceptée !" : "Acceptée, avec une petite correction."}</p><p>${s.live ? "Elle passe sur le stream dès que possible. Ensuite, elle" : "Elle"} rejoint les fausses pubs du stream et peut sortir au hasard. Pour en faire passer une à toi, achète « Fausse pub ».</p>`;
-  if (s.state === "no") return `<p class="big">Refusée.</p><p>${s.back === undefined ? "Tes points vont être rendus." : s.back ? "Tes points sont rendus." : `Si tes points ne sont pas revenus, demande à ${esc(chez)}.`}</p>`;
+    return `<p class="big">${s.state === "ok" ? "Accepté !" : "Accepté, avec une petite correction."}</p><p>${s.live ? "Il passe sur le stream dès que possible. Ensuite, il peut" : "Il peut maintenant"} sortir au hasard. Pour le faire passer à coup sûr, achète « ${esc(info().reward)} ».</p>`;
+  if (s.state === "no") return `<p class="big">Refusé.</p><p>${s.back === undefined ? "Tes points vont être rendus." : s.back ? "Tes points sont rendus." : `Si tes points ne sont pas revenus, demande à ${esc(chez)}.`}</p>`;
   return `<p class="big">${WHY[s.why ?? ""] ?? "Achat impossible."}</p><p>Tes points sont rendus.</p>`;
 }
 
 function stepHtml(step: Step): string {
-  const edit = `<button type="button" class="link" data-do="edit">Modifier ma pub</button>`;
+  const edit = `<button type="button" class="link" data-do="edit">Modifier mon bug</button>`;
   switch (step) {
     case "banned":
       return `<p class="big">L'Atelier n'est pas ouvert pour toi.</p>`;
     case "closed":
-      return `<p class="big">L'Atelier est fermé.</p><p>N'achète rien maintenant. Tu peux déjà préparer ta pub, elle reste sur cet appareil.</p>`;
+      return `<p class="big">L'Atelier est fermé.</p><p>N'achète rien maintenant. Tu peux déjà préparer ton bug, il reste sur cet appareil.</p>`;
     case "code":
       return `<p class="big">Voici ton code</p><div class="at-code"><b>${[...mine!.draft!.code].map((c, i) => `<i style="--i:${i}">${esc(c)}</i>`).join("")}</b><button type="button" data-do="copy">Copier</button></div>
-        <p>Achète « Créer une pub » sur la chaîne de ${esc(chez)} et colle ce code. La réponse s'affichera ici.</p>
-        <p class="note">Valable jusqu'à ${hour(mine!.draft!.at + CODE_TTL)}. Ne change plus ta pub après l'achat.</p>${edit}`;
+        <p>Achète « Créer un bug » sur la chaîne de ${esc(chez)} et colle ce code. La réponse s'affichera ici.</p>
+        <p class="note">Valable jusqu'à ${hour(mine!.draft!.at + CODE_TTL)}. Ne change plus ton bug après l'achat.</p>${edit}`;
     case "expired":
       return `<p class="big">Ce code est trop vieux.</p><p>Si tu as acheté à temps, attends la réponse ici. Un achat fait trop tard est remboursé : prends un nouveau code.</p>
         <button type="button" class="primary" data-do="send">Nouveau code</button>${edit}`;
     case "pending":
-      return `<p class="big">Reçue ! ${esc(chez)} va la lire.</p><p>Tu peux fermer la page et revenir plus tard avec cet appareil.</p>`;
+      return `<p class="big">Reçu ! ${esc(chez)} va le lire.</p><p>Tu peux fermer la page et revenir plus tard avec cet appareil.</p>`;
     case "result":
-      return `${result(mine!.status!)}<button type="button" class="primary" data-do="again">Créer une autre pub</button>`;
+      return `${result(mine!.status!)}<button type="button" class="primary" data-do="again">Créer un autre bug</button>`;
     case "edit":
       return "";
   }
@@ -234,13 +279,13 @@ function update() {
   $("edit").hidden = !writing;
   $<HTMLButtonElement>("send").disabled = step === "closed" || sending;
   $("flow").classList.toggle("writing", writing);
-  // Après l'envoi, la pub reste à l'écran (sauf si cet appareil ne l'a plus).
-  const kept = !!cleanAd(form.value()).title;
+  // Après l'envoi, le bug reste à l'écran (sauf si cet appareil ne l'a plus).
+  const kept = !!titleOf(readContenu(texts[type]));
   $("top").hidden = !writing;
   $("pub").hidden = step === "banned" || (!writing && !kept);
   if (writing || kept) draw();
   if (writing !== before) scrollTo(0, 0);
-  // Partie à l'instant : la pub se coupe et la fenêtre du code s'ouvre.
+  // Parti à l'instant : l'image se coupe et la fenêtre du code s'ouvre.
   $("flow").classList.toggle("sent", before && !writing);
 }
 
@@ -248,8 +293,8 @@ const late = (ms: number) => new Promise<never>((_, no) => setTimeout(() => no(n
 
 async function send() {
   if (sending) return;
-  const ad: ViewerAd = cleanAd(form.value());
-  const p = adProblem(ad) ?? (isIdea(ad) ? { field: "title" as const, text: "C'est notre exemple : change-le un peu pour qu'il soit à toi." } : null);
+  const c = readContenu(texts[type]);
+  const p = contenuProblem(c) ?? (isOurs(c) ? { field: c.petit ? "text" : "title", text: "C'est notre exemple : change-le un peu pour qu'il soit à toi." } : null);
   if (p) {
     editing = true;
     update();
@@ -263,9 +308,9 @@ async function send() {
   $("send-text").textContent = "Envoi…";
   say("");
   try {
-    await Promise.race([store.saveDraft(uid, makeCode(), ad), late(12_000)]);
+    await Promise.race([store.saveDraft(uid, makeCode(), c), late(12_000)]);
     editing = false;
-    own = null;
+    delete own[type];
   } catch {
     say("Envoi impossible, réessaie.");
   }
@@ -290,14 +335,14 @@ $("step").addEventListener("click", (e) => {
   if (what === "again") {
     const { state, at } = mine!.status!;
     seenAt = at;
-    // Refusée ou remboursée : le texte reste, pour corriger et recommencer.
-    if (state === "ok" || state === "fixed") form.set(EMPTY);
+    // Refusé ou remboursé : le texte reste, pour corriger et recommencer.
+    if (state === "ok" || state === "fixed") write(emptyOf(type));
     keep();
   }
   if (what) {
     editing = true;
     update();
-    $("fields").querySelector<HTMLInputElement>("input:checked, input")?.focus({ preventScroll: true });
+    $("types").querySelector<HTMLInputElement>("input:checked")?.focus({ preventScroll: true });
   }
 });
 

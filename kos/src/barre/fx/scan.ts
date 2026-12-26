@@ -1,5 +1,6 @@
 import { SCAN_ENDS, SCAN_LINES } from "../bugContent";
 import { texte } from "../identite";
+import type { PetitSigne } from "../../atelier/model";
 import { createArm } from "./arm";
 import { ease, esc, html, openWin, portrait, stamp, type Effect } from "./kit";
 
@@ -21,18 +22,26 @@ const SCAN_MS = 3_000;
 const PASS_MS = 680;
 const SOUND = ["lose", "win", "alert", "alert"] as const;
 
+export const SCAN_W = 760;
+/** L'analyse en cours. */
+export const corpsScan = (percent: number, lines: string[], petit?: PetitSigne) =>
+  `<div class="k-scan"><div class="im"><div class="ph">${portrait("boit", 304)}</div><div class="ray"></div></div><div class="info"><div class="pc">${percent} %</div><p class="lb">${esc(petit ? `Fichiers trouvés par ${petit.by}` : texte("Analyse de {moi} en cours…"))}</p><div class="ls">${lines.map((l) => `<div>${esc(l)}</div>`).join("")}</div></div></div>`;
+/** Les fichiers d'un viewer d'abord, ceux de la maison ensuite. */
+export const fichiers = (petit?: PetitSigne) => [...(petit ? [petit.text, ...(petit.more ?? [])] : []), ...SCAN_LINES].slice(0, SCAN_LINES.length);
+
 export const scan: Effect = async (fx) => {
   const { user, reduced, son, wait, tween, variant } = fx;
   const w = openWin(fx, {
     x: 580,
     y: 280,
-    w: 760,
+    w: SCAN_W,
     title: "Antivirus K-OS",
-    body: `<div class="k-scan"><div class="im"><div class="ph">${portrait("boit", 304)}</div><div class="ray"></div></div><div class="info"><div class="pc">0 %</div><p class="lb">${esc(texte("Analyse de {moi} en cours…"))}</p><div class="ls"></div></div></div>`,
+    body: corpsScan(0, [], fx.petit),
   });
   const q = (s: string) => w.body.querySelector<HTMLElement>(s)!;
   q(".ray").animate([{ transform: "translateX(-76px)" }, { transform: "translateX(304px)" }], { duration: reduced ? 1500 : PASS_MS, direction: "alternate", iterations: 20, easing: reduced ? "linear" : "cubic-bezier(.5,0,.5,1)" });
   son("scan");
+  const files = fichiers(fx.petit);
   let lines = 0;
   const rounds = fx.double ? 2 : 1;
   let again = fx.double;
@@ -42,7 +51,7 @@ export const scan: Effect = async (fx) => {
       son("scan");
     }
     q(".pc").textContent = `${Math.round(p * 97)} %`;
-    while (lines < Math.floor(p * SCAN_LINES.length)) html(`<div>${esc(SCAN_LINES[lines++])}</div>`, q(".ls"));
+    while (lines < Math.floor(p * files.length)) html(`<div>${esc(files[lines++])}</div>`, q(".ls"));
   });
   q(".ray").remove();
 

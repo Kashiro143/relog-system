@@ -1,4 +1,5 @@
 import { appUrl } from "../../appUrl";
+import type { PetitSigne } from "../../atelier/model";
 import type { Ad } from "../bugContent";
 import { imageOf, texte, type Visage } from "../identite";
 import type { Play, SonName } from "../son";
@@ -23,6 +24,8 @@ export interface Fx {
   double: boolean;
   /** Fausse pub : à jouer à la place d'une pub maison. */
   ad?: Ad;
+  /** Petit texte d'un viewer, à la place de celui de la maison. */
+  petit?: PetitSigne;
   /** Bug d'une intrusion : aucune notification dans le coin. */
   quiet: boolean;
   /** Scène de jeu : la barre est cachée en bas de l'écran. */

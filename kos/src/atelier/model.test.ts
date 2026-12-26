@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CODE_TTL } from "../viewers/code.ts";
-import { IDEAS, LOOKS, acceptPatch, adOf, bitsInPlace, checkAd, cleanAd, isIdea, newCid, normalizePending, normalizePool, normalizeStatus, pickCreation, planPurchase, refusePatch, viewerStep, type Status, type ViewerAd } from "./model.ts";
+import { IDEAS, LOOKS, acceptPatch, adOf, bitsInPlace, checkAd, cleanAd, isIdea, newCid, normalizePending, normalizePool, normalizeStatus, petitOf, pickCreation, planPurchase, refusePatch, viewerStep, type Pending, type Status, type ViewerAd } from "./model.ts";
+import type { Petit } from "./petit.ts";
 
 const AD: ViewerAd = { look: "gold", title: "Mon titre", text: "Ma blague", cta: "Clique", bits: [] };
 const draft = (code: string, at: number) => ({ code, at, ad: AD });
@@ -43,11 +44,11 @@ test("planPurchase : l'heure de l'achat compte, pas celle du dock", () => {
 test("pickCreation : la sienne d'abord, sinon une fois sur deux, jamais deux fois la même", () => {
   const c = (by: string, on = true) => ({ ad: AD, by, at: 1, on });
   const pool = { ca: c("Bob"), cb: c("Ana"), cz: c("Zed", false) };
-  assert.equal(pickCreation(pool, "bob", "ca", () => 0.99), "ca");
-  assert.equal(pickCreation(pool, "Leo", null, () => 0.5), null);
-  assert.equal(pickCreation(pool, "Leo", "ca", () => 0), "cb");
-  assert.equal(pickCreation({ ca: c("Bob") }, "Leo", "ca", () => 0), null);
-  assert.equal(pickCreation({ cz: pool.cz }, "Zed", null, () => 0), null);
+  assert.equal(pickCreation(pool, "pub", "bob", "ca", () => 0.99), "ca");
+  assert.equal(pickCreation(pool, "pub", "Leo", null, () => 0.5), null);
+  assert.equal(pickCreation(pool, "pub", "Leo", "ca", () => 0), "cb");
+  assert.equal(pickCreation({ ca: c("Bob") }, "pub", "Leo", "ca", () => 0), null);
+  assert.equal(pickCreation({ cz: pool.cz }, "pub", "Zed", null, () => 0), null);
 });
 test("adOf : complète les autocollants et nomme l'auteur", () => {
   const ad = adOf({ ad: { ...AD, bits: ["à moi"] }, by: "Bob", at: 1, on: true })!;
@@ -75,17 +76,17 @@ test("idées : complètes, dans les limites, et refusées telles quelles", () =>
   assert.equal(isIdea({ ...IDEAS[0], look: "vpn", title: ` ${IDEAS[0].title} ` }), true);
 });
 test("acceptPatch : la réponse dit si la pub passe tout de suite", () => {
-  assert.deepEqual(acceptPatch("r1", P, AD, true, 500)["status/u1"], { state: "ok", at: 500, live: true });
-  assert.deepEqual(acceptPatch("r1", P, AD, false, 500)["status/u1"], { state: "ok", at: 500 });
+  assert.deepEqual(acceptPatch("r1", P, { ad: AD }, true, 500)["status/u1"], { state: "ok", at: 500, live: true });
+  assert.deepEqual(acceptPatch("r1", P, { ad: AD }, false, 500)["status/u1"], { state: "ok", at: 500 });
   assert.deepEqual(normalizeStatus({ state: "ok", at: 1, live: true }), { state: "ok", at: 1, live: true });
   assert.deepEqual(normalizeStatus({ state: "ok", at: 1, live: "x" }), { state: "ok", at: 1 });
 });
 test("acceptPatch et refusePatch : tout part en une seule écriture", () => {
-  const p = acceptPatch("r1", P, { ...AD, title: "Corrigé" }, true, 500);
+  const p = acceptPatch("r1", P, { ad: { ...AD, title: "Corrigé" } }, true, 500);
   assert.deepEqual(Object.keys(p).sort(), ["pending/r1/decision", "play/cabcdefghij", "pool/cabcdefghij", "status/u1"]);
   assert.equal((p["status/u1"] as Status).state, "fixed");
-  assert.equal((acceptPatch("r1", P, AD, false, 500)["status/u1"] as Status).state, "ok");
-  assert.equal("play/cabcdefghij" in acceptPatch("r1", P, AD, false, 500), false);
+  assert.equal((acceptPatch("r1", P, { ad: AD }, false, 500)["status/u1"] as Status).state, "ok");
+  assert.equal("play/cabcdefghij" in acceptPatch("r1", P, { ad: AD }, false, 500), false);
   assert.deepEqual(refusePatch("r1", P, 500), { "pending/r1/decision": "no", "status/u1": { state: "no", at: 500 } });
 });
 test("viewerStep : où en est la page", () => {
@@ -120,4 +121,40 @@ test("newCid et lecture : clés et créations illisibles jetées", () => {
   assert.deepEqual(normalizePool(null), {});
   assert.deepEqual(normalizePending({ r1: P, r2: { ...P, uid: 3 } }), { r1: P });
   assert.equal(normalizePending({ r1: { ...P, decision: "ok" } }).r1.decision, "ok");
+});
+const Q: Petit = { type: "captcha", text: "Que mange un virus ?", choices: ["Des cookies", "Tes fichiers", "Rien"], good: 1 };
+test("normalizePool : anciennes pubs et petits textes", () => {
+  const o = { by: "Bob", at: 1, on: true };
+  const p = normalizePool({ cabcdefghij: { ad: AD, ...o }, cabcdefghik: { petit: Q, ...o }, cabcdefghil: { ad: AD, petit: Q, ...o }, cabcdefghim: { petit: { ...Q, good: 5 }, ...o } });
+  assert.deepEqual(p, { cabcdefghij: { ad: AD, ...o }, cabcdefghik: { petit: Q, ...o } });
+  assert.deepEqual(petitOf(p.cabcdefghik), { ...Q, by: "Bob" });
+  assert.equal(petitOf(p.cabcdefghij), null);
+  assert.equal(adOf(p.cabcdefghik), null);
+});
+test("pickCreation : seulement le type demandé", () => {
+  const pool = { ca: { ad: AD, by: "Bob", at: 1, on: true }, cb: { petit: Q, by: "Bob", at: 1, on: true } };
+  assert.equal(pickCreation(pool, "captcha", "Bob", null, () => 0), "cb");
+  assert.equal(pickCreation(pool, "pub", "Bob", null, () => 0), "ca");
+  assert.equal(pickCreation(pool, "maj", "Bob", null, () => 0), null);
+});
+test("planPurchase : un petit texte complet passe, incomplet il est remboursé", () => {
+  const drafts = (petit: Petit) => ({ ...base, drafts: { u1: { code: "K7RF", at: 100, petit } } });
+  assert.equal(planPurchase(buy, drafts(Q), 300).kind, "take");
+  assert.deepEqual(planPurchase(buy, drafts({ ...Q, good: undefined }), 300), { kind: "refund", why: "nocode" });
+});
+test("acceptPatch : changer la bonne réponse est une correction", () => {
+  const { ad: _, ...rest } = P;
+  const p: Pending = { ...rest, petit: Q };
+  const out = acceptPatch("r1", p, { petit: { ...Q, good: 2 } }, false, 500);
+  assert.equal((out["status/u1"] as Status).state, "fixed");
+  assert.deepEqual(out["pool/cabcdefghij"], { petit: { ...Q, good: 2 }, by: "Bob", at: 500, on: true });
+  assert.equal((acceptPatch("r1", p, { petit: Q }, false, 500)["status/u1"] as Status).state, "ok");
+});
+test("pub : étoile et réaction facultatives", () => {
+  assert.equal("star" in cleanAd(AD) || "face" in cleanAd(AD), false);
+  const ad = cleanAd({ ...AD, star: "x".repeat(30), face: "coeur" });
+  assert.equal(ad.star!.length, 16);
+  assert.equal(adOf({ ad, by: "Bob" })!.face, "coeur");
+  assert.equal("face" in cleanAd({ ...AD, face: "pirate" }), false);
+  assert.match(checkAd({ ...AD, star: "truc.com" })!, /lien|adresse/i);
 });

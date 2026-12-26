@@ -253,3 +253,13 @@ test("bouclier impossible à retirer : remboursé, le bug ne part pas", async ()
   await red.handle(r("R1", "a"));
   assert.deepEqual([acts(), s.shields.has("bob")], [["CANCELED R1 a"], true]);
 });
+
+test("BugRedeemer : canFull attend 2 minutes après un bug plein écran", () => {
+  const { red, s } = setup();
+  assert.ok(red.canFull);
+  red.sawFull(s.now);
+  s.now += 119_000;
+  assert.equal(red.canFull, false);
+  s.now += 1_000;
+  assert.ok(red.canFull);
+});

@@ -19,6 +19,7 @@ export const PUB_STYLE = `
 .kb .k-ad p { margin-top: 14px; font: 700 20px/1.35 var(--ui); overflow-wrap: anywhere; }
 .kb .k-ad .cta { display: inline-block; margin-top: 16px; padding: 11px 24px; border-radius: 40px; background: var(--btn); color: var(--btx); font: 900 20px var(--ui); }
 .kb .k-ad .star { position: absolute; right: 28px; top: 42px; width: 168px; height: 168px; display: flex; align-items: center; justify-content: center; background: var(--hi); color: var(--c1); font: 900 24px/1.05 var(--ui); text-align: center; transform: rotate(12deg); clip-path: polygon(50% 0, 61% 17%, 79% 9%, 81% 29%, 100% 35%, 88% 51%, 100% 68%, 80% 73%, 77% 93%, 59% 84%, 45% 100%, 36% 82%, 16% 88%, 18% 68%, 0 60%, 14% 45%, 4% 26%, 25% 24%, 30% 5%, 45% 15%); }
+.kb .k-ad .star span { max-width: 100%; overflow-wrap: anywhere; }
 .kb .k-ad .skip { position: absolute; right: 0; bottom: 24px; padding: 11px 18px; background: #000d; color: #fff; border: 2px solid #fff6; font: 700 19px var(--ui); font-variant-numeric: tabular-nums; }
 .kb .k-ad .skip.on { background: #fff; color: #000; }
 .kb .k-ad .sig { position: absolute; left: 40px; bottom: 20px; font: 700 20px/1.2 var(--ui); white-space: nowrap; }
@@ -32,8 +33,15 @@ export const PUB_AT = { x: 560, y: 230, w: 700 };
 export const MOI_AT = { x: 1190, y: 560, w: 340 };
 export const moi = (ad: Ad) => portrait(ad.face, 340, 212);
 
+/** L'étoile. Le mot le plus long d'un viewer rétrécit pour tenir dedans. */
+const etoile = (ad: Ad, t: (s: string) => string) => {
+  if (!ad.star) return `<div class="star">100 %<br>GRATUIT</div>`;
+  const long = Math.max(...ad.star.split(" ").map((w) => w.length));
+  return `<div class="star" style="padding:0 24px;font-size:${Math.max(11, Math.min(24, Math.floor(150 / long)))}px"><span>${t(ad.star)}</span></div>`;
+};
+
 export const corpsPub = (ad: Ad, t: (s: string) => string) =>
-  `<div class="k-ad main ${ad.look}"><div class="tx"><h2>${t(ad.title)}</h2><p>${t(ad.text)}</p><div class="cta">${t(ad.cta)}</div></div><div class="star">100 %<br>GRATUIT</div><div class="skip">Passer l'annonce dans <b>5</b></div>${ad.by ? `<div class="sig">Pub de <b>${esc(ad.by)}</b></div>` : ""}</div>`;
+  `<div class="k-ad main ${ad.look}"><div class="tx"><h2>${t(ad.title)}</h2><p>${t(ad.text)}</p><div class="cta">${t(ad.cta)}</div></div>${etoile(ad, t)}<div class="skip">Passer l'annonce dans <b>5</b></div>${ad.by ? `<div class="sig">Pub de <b>${esc(ad.by)}</b></div>` : ""}</div>`;
 
 /** Un texte de viewer va jusqu'à la limite : il rétrécit au lieu de toucher sa signature. */
 export function fitPub(main: HTMLElement) {

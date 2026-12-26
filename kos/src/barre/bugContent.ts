@@ -59,6 +59,8 @@ export interface Ad {
   bits: string[];
   /** Auteur, si un viewer l'a écrite : ses textes s'affichent tels quels. */
   by?: string;
+  /** Texte de l'étoile, sinon « 100 % GRATUIT ». */
+  star?: string;
 }
 
 /** Dans l'ordre des variantes : en ajouter une demande de changer VARIANTS. */

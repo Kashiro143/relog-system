@@ -3,7 +3,9 @@ import { LIMITS, splitRewards, type ApiReward } from "../twitch/rewardsModel.ts"
 
 // Page Récompenses : rangement par outil et changements de prix (modèle pur).
 
-export const PUB = { title: "Créer une pub", cost: 2000 };
+export const PUB = { title: "Créer un bug", cost: 2000 };
+/** Son nom d'avant, quand on ne créait que des pubs. */
+export const PUB_BEFORE = "Créer une pub";
 
 export interface Links {
   /** Récompense de chaque bug (relog/barre). */

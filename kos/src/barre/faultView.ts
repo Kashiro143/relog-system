@@ -1,6 +1,6 @@
 import "./fault.css";
 import { CANCEL_LINES } from "./bugContent";
-import { BUTTONS, CANCEL_BUTTON, POPUP_EVERY_MS, spanOf, captchaOf, popupLineOf, type Fault } from "./faults";
+import { BUTTONS, CANCEL_BUTTON, POPUP_EVERY_MS, spanOf, popupLineOf, questionOf, type Fault } from "./faults";
 import { CRANS } from "./epreuve";
 import { BUGS } from "./model";
 import { THEME_VARS, TILE_LABEL, TILE_STYLE, icon, tile } from "./fx/theme";
@@ -48,7 +48,8 @@ export function createFaultView(f: Fault, on: { close(): void; answer(picks: num
   title.innerHTML = icon(captcha || button || trial ? "power" : "fleches");
   title.append(el("", captcha ? "Captcha K-OS" : name || "Erreur", "span"));
   head.append(title, el("hz"), time);
-  const txt = el("txt", captcha || button || trial ? "" : texte(popupLineOf(f.n), f.user), "p");
+  const txt = el("txt", captcha || button || trial ? "" : (f.petit?.text ?? texte(popupLineOf(f.n), f.user)), "p");
+  if (txt.textContent!.length > 40) txt.classList.add("long");
   const fail = el("fail", "", "p");
   fail.setAttribute("role", "alert");
   const body = el("bd");
@@ -61,7 +62,8 @@ export function createFaultView(f: Fault, on: { close(): void; answer(picks: num
   let cells: HTMLButtonElement[] = [];
   const area = el("");
   const ok = el("ok", "", "button") as HTMLButtonElement;
-  const question = () => captchaOf(n).kind === "question";
+  const asked = () => questionOf({ n, petit: f.petit });
+  const question = () => asked().kind === "question";
   const show = () => {
     cells.forEach((c, i) => c.setAttribute("aria-pressed", String(picks.includes(i))));
     ok.textContent = picks.length === PICKS ? "Valider" : `${picks.length} / ${PICKS}`;
@@ -74,13 +76,15 @@ export function createFaultView(f: Fault, on: { close(): void; answer(picks: num
     show();
   };
   const ask = () => {
-    const c = captchaOf(n);
+    const c = asked();
+    // Écrit par un viewer : tel quel, sans {moi}.
+    const t = (s: string) => (c.raw ? s : texte(s));
     picks = [];
-    txt.textContent = c.kind === "question" ? texte(c.q.q) : "Prouve que tu n'es pas un robot : clique les 3 vrais power";
+    txt.textContent = c.kind === "question" ? t(c.q.q) : "Prouve que tu n'es pas un robot : clique les 3 vrais power";
     area.className = c.kind === "question" ? "choices" : "grid";
     cells = (c.kind === "question" ? c.q.choices : c.tiles).map((x, i) => {
       const b = el("", "", "button") as HTMLButtonElement;
-      if (c.kind === "question") b.append(el("", String(i + 1), "kbd"), texte(x));
+      if (c.kind === "question") b.append(el("", String(i + 1), "kbd"), t(x));
       else {
         b.innerHTML = tile(c.tiles[i]);
         b.setAttribute("aria-label", `Case ${i + 1}, ${TILE_LABEL[c.tiles[i]]}`);

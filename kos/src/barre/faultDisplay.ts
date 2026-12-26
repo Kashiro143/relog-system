@@ -1,6 +1,6 @@
 import { serverNow } from "../relog/serverTime";
 import { POPUP_FACES } from "./bugContent";
-import { POPUP_COUNT, POPUP_EVERY_MS, TIMED_MS, captchaOf, diffFaults, isLive, popupLineOf, secondsLeft, type Fault } from "./faults";
+import { POPUP_COUNT, POPUP_EVERY_MS, TIMED_MS, diffFaults, isLive, popupLineOf, questionOf, secondsLeft, type Fault } from "./faults";
 import { anim, corrupt, esc, html, openWin, portrait, stamp, tile, type Effect, type Fx, type Win } from "./fx/kit";
 import type { RunOpts } from "./fx/run";
 import { texte } from "./identite";
@@ -30,7 +30,7 @@ export const FAULT_STYLE = `
 .kb .k-grid svg { height: 100%; min-height: 0; }
 .kb .k-grid .good { outline-width: 6px; }
 .kb .k-list { display: grid; gap: 7px; padding: 14px 20px; }
-.kb .k-list > div { padding: 11px 14px; background: #000; font: 700 19px/1.25 var(--ui); }
+.kb .k-list > div { padding: 11px 14px; background: #000; font: 700 19px/1.25 var(--ui); overflow-wrap: anywhere; }
 .kb .k-list b { margin-right: 10px; color: var(--c); font-family: var(--mo); }
 .kb .k-list .good { background: var(--c); color: #000; }
 .kb .k-list .good b { color: #000; }
@@ -46,6 +46,20 @@ const popupSpot = (slot: number, hack: boolean) => {
   // Pendant une intrusion, le haut de l'écran est au bandeau.
   return { x: x + more * 50, y: (hack ? 160 + y * 0.78 : y) + more * 40 };
 };
+
+/** Ce qu'il faut d'une panne pour la dessiner. */
+type Look = Pick<Fault, "user" | "n" | "petit">;
+
+/** L'intérieur d'une pop-up. */
+export const corpsPopup = (line: string, small: string, face = "") => `<div class="k-pop">${face}<div class="k-tx">${esc(line)}${small ? `<small>${esc(small)}</small>` : ""}</div></div><div class="k-x">✕</div>`;
+/** La question d'un captcha, avec ses cases ou ses réponses. */
+export function corpsCaptcha(f: Look): string {
+  const c = questionOf(f);
+  // Écrit par un viewer : tel quel, sans {moi}.
+  const t = (s: string) => esc(c.raw ? s : texte(s));
+  return `<div class="k-ask">${c.kind === "question" ? t(c.q.q) : "Prouve que tu n'es pas un robot : clique les 3 vrais power"}<small>${esc(c.raw ? `Question de ${f.petit!.by}` : `Demandé par ${f.user}`)}</small></div>
+    ${c.kind === "question" ? `<div class="k-list">${c.q.choices.map((x, i) => `<div><b>${i + 1}</b>${t(x)}</div>`).join("")}</div>` : `<div class="k-grid">${c.tiles.map((x) => `<div>${tile(x)}</div>`).join("")}</div>`}`;
+}
 
 interface Shown {
   f: Fault;
@@ -68,12 +82,14 @@ export function createFaultDisplay(ctx: FaultDisplayCtx) {
   let shown: Shown[] = [];
   let last: Fault[] = [];
   let hacks = new Set<string>();
+  /** Créations retirées, dont la panne est encore dans l'état. */
+  const forgotten = new Set<string>();
   let timer = 0;
   const kit = (bug: BugId) => ({ layer: ctx.layer, reduced: ctx.reduced(), son: ctx.son.of(bug) });
 
-  const popupWin = (fx: Pick<Fx, "layer" | "reduced" | "son">, slot: number, user: string, n: number, first: boolean, hack: boolean, until?: number) => {
+  const popupWin = (fx: Pick<Fx, "layer" | "reduced" | "son">, slot: number, { user, n, petit }: Look, first: boolean, hack: boolean, until?: number) => {
     const line = popupLineOf(n);
-    const face = POPUP_FACES[line];
+    const face = petit ? undefined : POPUP_FACES[line];
     const w = openWin(fx, {
       ...popupSpot(slot, hack),
       w: 390,
@@ -81,7 +97,7 @@ export function createFaultDisplay(ctx: FaultDisplayCtx) {
       icon: "fleches",
       red: true,
       son: "popup",
-      body: `<div class="k-pop">${face ? portrait(face, 96) : ""}<div class="k-tx">${esc(texte(line, user))}${first ? `<small>Lancée par ${esc(user)}</small>` : ""}</div></div><div class="k-x">✕</div>${until ? `<div class="k-life"></div>` : ""}`,
+      body: `${corpsPopup(petit?.text ?? texte(line, user), petit ? `Message de ${petit.by}` : first ? `Lancée par ${user}` : "", face && portrait(face, 96))}${until ? `<div class="k-life"></div>` : ""}`,
     });
     w.el.classList.add("k-flt");
     // La barre se vide : à zéro, la fenêtre en ouvre une autre.
@@ -93,19 +109,13 @@ export function createFaultDisplay(ctx: FaultDisplayCtx) {
     a.currentTime = Math.max(0, serverNow() - (until - TIMED_MS));
   };
 
-  const fill = (w: Win, user: string, n: number) => {
-    const c = captchaOf(n);
-    const q = c.kind === "question" ? texte(c.q.q) : "Prouve que tu n'es pas un robot : clique les 3 vrais power";
-    w.body.querySelector(".k-ask")!.innerHTML = `${esc(q)}<small>Demandé par ${esc(user)}</small>`;
-    w.body.querySelector(".k-in")!.innerHTML =
-      c.kind === "question" ? `<div class="k-list">${c.q.choices.map((x, i) => `<div><b>${i + 1}</b>${esc(texte(x))}</div>`).join("")}</div>` : `<div class="k-grid">${c.tiles.map((t) => `<div>${tile(t)}</div>`).join("")}</div>`;
-  };
-  const captchaWin = (fx: Pick<Fx, "layer" | "reduced" | "son">, user: string, n: number, hack: boolean, until?: number, side?: number) => {
+  const fill = (w: Win, f: Look) => void (w.body.querySelector(".k-cap")!.innerHTML = corpsCaptcha(f));
+  const captchaWin = (fx: Pick<Fx, "layer" | "reduced" | "son">, f: Look, hack: boolean, until?: number, side?: number) => {
     // Fusible grillé : deux captchas côte à côte.
-    const w = openWin(fx, { x: side !== undefined ? 470 + side * 500 : hack ? 540 : 720, y: hack ? 170 : 150, w: hack ? 420 : 480, title: "Captcha K-OS", body: `<div class="k-ask"></div><div class="k-in"></div><div class="k-time"${until ? "" : " hidden"}><i></i></div>` });
+    const w = openWin(fx, { x: side !== undefined ? 470 + side * 500 : hack ? 540 : 720, y: hack ? 170 : 150, w: hack ? 420 : 480, title: "Captcha K-OS", body: `<div class="k-cap"></div><div class="k-time"${until ? "" : " hidden"}><i></i></div>` });
     w.el.classList.add("k-flt");
     w.el.style.setProperty("--row", hack ? "106px" : "122px");
-    fill(w, user, n);
+    fill(w, f);
     if (until) countdown(w.el.querySelector(".k-time i")!, TIMED_MS, until);
     return w;
   };
@@ -116,7 +126,7 @@ export function createFaultDisplay(ctx: FaultDisplayCtx) {
 
   const make = (s: Shown) => {
     const { f, hack } = s;
-    s.win = f.kind === "captcha" ? captchaWin(kit("captcha"), f.user, f.n, hack, f.until, last.filter((o) => o.attack === f.attack).length > 1 || s.rank ? s.rank : undefined) : popupWin(kit("popups"), Number(f.id.slice(1)), f.user, f.n, s.rank === 0, hack, f.until);
+    s.win = f.kind === "captcha" ? captchaWin(kit("captcha"), f, hack, f.until, last.filter((o) => o.attack === f.attack).length > 1 || s.rank ? s.rank : undefined) : popupWin(kit("popups"), Number(f.id.slice(1)), f, s.rank === 0, hack, f.until);
   };
   const passed = async (s: Shown) => {
     const { win } = s;
@@ -143,7 +153,7 @@ export function createFaultDisplay(ctx: FaultDisplayCtx) {
     const { win } = s;
     if (!win) return;
     const t = verdict(kit("captcha"), win, "Échec", "bad");
-    fill(win, f.user, f.n);
+    fill(win, f);
     setTimeout(() => (t.remove(), win.el.classList.remove("red")), 1000);
   };
 
@@ -173,7 +183,7 @@ export function createFaultDisplay(ctx: FaultDisplayCtx) {
     else if (popups(d.repaired).length && !popups(shown.map((s) => s.f)).length) ctx.note("Bureau propre", texte("{moi} a tout fermé à temps"), "ok", "win");
 
     for (const s of shown) s.f = last.find((f) => f.id === s.f.id && f.attack === s.f.attack) ?? s.f;
-    for (const f of d.added) shown.push({ f, rank: last.filter((o) => o.attack === f.attack && o.id < f.id).length, hack: hacks.has(f.attack), win: null });
+    for (const f of d.added) if (!f.c || !forgotten.has(f.c)) shown.push({ f, rank: last.filter((o) => o.attack === f.attack && o.id < f.id).length, hack: hacks.has(f.attack), win: null });
     let next = 1000;
     for (const s of shown) {
       next = Math.min(next, Math.max(20, (s.f.until ?? Infinity) - now));
@@ -194,8 +204,9 @@ export function createFaultDisplay(ctx: FaultDisplayCtx) {
   const localPopups: Effect = async (fx) => {
     const start = Math.floor(Math.random() * 100);
     const wins: Win[] = [];
+    const says = fx.petit ? [fx.petit.text, ...(fx.petit.more ?? [])] : [];
     for (let i = 0; i < POPUP_COUNT * (fx.double ? 2 : 1); i++) {
-      wins.push(popupWin(fx, i, fx.user, start + i, i === 0, fx.quiet));
+      wins.push(popupWin(fx, i, { user: fx.user, n: start + i, petit: fx.petit && says[i - 1] ? { type: "popup", text: says[i - 1], by: fx.petit.by } : undefined }, i === 0, fx.quiet));
       await fx.wait(STEP_MS);
     }
     await fx.wait(LOCAL_POPUPS_MS);
@@ -208,10 +219,10 @@ export function createFaultDisplay(ctx: FaultDisplayCtx) {
   };
   const localCaptcha: Effect = async (fx) => void (await Promise.all(fx.double ? [oneCaptcha(fx, 0), oneCaptcha(fx, 1)] : [oneCaptcha(fx)]));
   const oneCaptcha = async (fx: Fx, side?: number) => {
-    const n = Math.floor(Math.random() * 100);
-    const win = captchaWin(fx, fx.user, n, fx.quiet, undefined, side);
+    const f: Look = { user: fx.user, n: Math.floor(Math.random() * 100), petit: side ? undefined : fx.petit };
+    const win = captchaWin(fx, f, fx.quiet, undefined, side);
     await fx.wait(LOCAL_CAPTCHA_MS);
-    const c = captchaOf(n);
+    const c = questionOf(f);
     const cells = [...win.body.querySelectorAll(c.kind === "question" ? ".k-list > div" : ".k-grid > div")];
     for (const [i, cell] of cells.entries()) {
       if (c.kind === "question" ? i !== c.q.good : c.tiles[i] !== "vrai") continue;
@@ -230,7 +241,14 @@ export function createFaultDisplay(ctx: FaultDisplayCtx) {
     sync(faults: Fault[], inHack: Set<string>) {
       last = faults;
       hacks = inHack;
+      for (const c of forgotten) if (!faults.some((f) => f.c === c)) forgotten.delete(c);
       if (shown.length || faults.some((f) => isLive(f, serverNow()))) tick();
+    },
+    /** Création retirée par {moi} : sa fenêtre part tout de suite, sans résultat. */
+    forget(cid: string) {
+      if (last.some((f) => f.c === cid)) forgotten.add(cid);
+      for (const s of shown) if (s.f.c === cid) void s.win?.close();
+      shown = shown.filter((s) => s.f.c !== cid);
     },
     /** « Tout arrêter » : tout part d'un coup, sans résultat. */
     clear() {

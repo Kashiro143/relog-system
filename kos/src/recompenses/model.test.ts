@@ -17,7 +17,7 @@ test("groupes : tous les bugs dans l'ordre, créés ou non", () => {
 test("groupes : une récompense supprimée sur Twitch redevient à créer", () => {
   const g = groupRewards([], new Set(), { bugs: { maj: "m" }, pub: "p" });
   assert.equal(g.bugs.some((x) => x.reward), false);
-  assert.deepEqual(g.tools, [{ key: "pub", kind: "pub", title: "Créer une pub", cost: 2000 }]);
+  assert.deepEqual(g.tools, [{ key: "pub", kind: "pub", title: "Créer un bug", cost: 2000 }]);
 });
 test("prix : seulement ceux qui changent vraiment", () => {
   const m = new Map([["m", "900"], ["x", "100"], ["disparue", "5"]]);

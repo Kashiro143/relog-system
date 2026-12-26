@@ -4,7 +4,7 @@ import { connectChat } from "../twitch/chat";
 import { serverNow } from "../relog/serverTime";
 import { FlashGuard, isLurkCommand } from "../desk/alerts";
 import { firebaseAtelier } from "../atelier/data";
-import { adOf, type Pool } from "../atelier/model";
+import { adOf, petitOf, type Pool } from "../atelier/model";
 import { BUG_STYLE, EFFECTS, preload } from "./bugEffects";
 import { watchBarre } from "./data";
 import { FAULT_STYLE, createFaultDisplay } from "./faultDisplay";
@@ -424,15 +424,17 @@ export function mountBarre(root: HTMLElement, actorId: string, opts: { live?: bo
     preload(id);
     const effect = effects[id];
     if (!effect) return;
-    // Création inconnue de cette source : une pub maison passe à sa place.
+    // Création inconnue de cette source : un texte de la maison passe à sa place.
     const creation = o?.creation && pool[o.creation] ? o.creation : undefined;
-    await runner.run(id, effect, user, { ...o, creation, ad: o?.ad ?? adOf(pool[creation ?? ""]) ?? undefined });
+    const made = pool[creation ?? ""];
+    await runner.run(id, effect, user, { ...o, creation, ad: o?.ad ?? adOf(made) ?? undefined, petit: o?.petit ?? petitOf(made) ?? undefined });
   };
 
   const blocked = (user: string) => void runner.run("surcharge", bloque, user, { now: true, quiet: true });
 
   let pool: Pool = {};
   const creations = (p: Pool) => {
+    for (const id of Object.keys(pool)) if (!p[id]) faultsUi.forget(id);
     pool = p;
     for (const id of runner.creations()) if (!pool[id]) runner.stopCreation(id);
   };

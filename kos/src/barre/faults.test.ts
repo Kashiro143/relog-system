@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { QUESTIONS } from "./bugContent.ts";
-import { BUTTONS, createButtons, isVisible, answerFault, captchaOf, closeFault, defensePresent, diffFaults, endOf, hasFaultsOf, isGood, isLive, nextCaptcha, normalizeFaults, planFaults, secondsLeft, tilesOf, type Fault } from "./faults.ts";
+import { BUTTONS, createButtons, isVisible, answerFault, captchaOf, closeFault, defensePresent, diffFaults, endOf, hasFaultsOf, isGood, isLive, nextCaptcha, normalizeFaults, planFaults, questionOf, secondsLeft, tilesOf, type Fault } from "./faults.ts";
 
 const f = (id: string, at: number, over: Partial<Fault> = {}): Fault => ({ id, kind: "popup", attack: "b1", user: "Bob", at, n: 0, ...over });
 
@@ -91,12 +91,12 @@ test("captcha : 3 vrais power sur 9, grilles variées ; une question une fois su
 test("isGood : les 3 bonnes dans n'importe quel ordre, ou la seule bonne réponse", () => {
   const [a, b, c] = goodPicks(0);
   const bad = tilesOf(0).findIndex((t) => t !== "vrai");
-  assert.ok(isGood(0, [c, a, b]));
-  for (const p of [[], [a, b], [a, b, bad], [a, b, c, bad], [a, a, b]]) assert.equal(isGood(0, p), false, String(p));
+  assert.ok(isGood({ n: 0 }, [c, a, b]));
+  for (const p of [[], [a, b], [a, b, bad], [a, b, c, bad], [a, a, b]]) assert.equal(isGood({ n: 0 }, p), false, String(p));
   const [g] = goodPicks(3);
-  assert.ok(isGood(3, [g]));
-  assert.equal(isGood(3, [(g + 1) % 3]), false);
-  assert.equal(isGood(3, [g, (g + 1) % 3]), false);
+  assert.ok(isGood({ n: 3 }, [g]));
+  assert.equal(isGood({ n: 3 }, [(g + 1) % 3]), false);
+  assert.equal(isGood({ n: 3 }, [g, (g + 1) % 3]), false);
 });
 
 test("pannes minutées : fin, secondes restantes, refus et retrait", () => {
@@ -184,4 +184,39 @@ test("présence de Défense, attaque et captcha suivant", () => {
       const m = nextCaptcha(n, rng);
       assert.ok(m !== n && m >= 0 && m < 100 && Number.isInteger(m));
     }
+});
+
+const Q = { type: "captcha" as const, text: "Que mange un virus ?", choices: ["Des cookies", "Tes fichiers", "Rien"] as [string, string, string], good: 1 as const, by: "Bob" };
+const POP = { type: "popup" as const, text: "Coucou", by: "Bob" };
+test("planFaults : la création sur une seule panne, jamais pendant une intrusion", () => {
+  const now = 120_000;
+  const plan = (bug: string, petit: typeof Q | typeof POP, hack = false, double = false, faults: Fault[] = []) => Object.values(planFaults(bug, "Zed", 7, { faults, defenseSeen: now }, now, Math.random, hack, 0, double, { cid: "cabcdefghij", petit }));
+  assert.deepEqual(plan("captcha", Q).map((x) => x.c), ["cabcdefghij"]);
+  assert.deepEqual(plan("captcha", Q, false, true).map((x) => !!x.petit), [true, false]);
+  assert.deepEqual(plan("popups", POP).map((x) => !!x.petit), [false, true, false, false, false]);
+  assert.equal(plan("popups", POP, false, true).filter((x) => x.petit).length, 1);
+  assert.ok(plan("captcha", Q, true).every((x) => !x.petit));
+  assert.ok(plan("captcha", POP).every((x) => !x.petit)); // mauvais type
+  // Une seule place libre : elle la prend.
+  assert.deepEqual(plan("popups", POP, false, false, Array.from({ length: 19 }, (_, i) => f(`f${String(i).padStart(2, "0")}`, now))).map((x) => !!x.petit), [true]);
+});
+test("isGood et answerFault : la réponse du viewer compte, pas le numéro", () => {
+  const { id: _, ...cur } = f("f00", 1000, { kind: "captcha", c: "cabcdefghij", petit: Q, until: 20_000 });
+  assert.ok(isGood(cur, [1]));
+  assert.equal(isGood(cur, [0]), false);
+  assert.equal(answerFault(cur, { ...cur, id: "f00" }, [1]), null);
+  assert.deepEqual(answerFault(cur, { ...cur, id: "f00" }, [2]), { ...cur, ko: true });
+  assert.equal(questionOf(cur).raw, true);
+  assert.equal("raw" in questionOf({ n: 3 }), false);
+});
+test("normalizeFaults : une copie illisible laisse une panne de la maison", () => {
+  const row = { kind: "captcha", attack: "b1", user: "Zed", at: 5, n: 0 };
+  assert.deepEqual(normalizeFaults({ f00: { ...row, c: "cabcdefghij", petit: Q } }), [{ id: "f00", ...row, c: "cabcdefghij", petit: Q }]);
+  for (const bad of [{ c: "x", petit: Q }, { petit: Q }, { c: "cabcdefghij", petit: { ...Q, good: 7 } }, { c: "cabcdefghij", petit: POP }, { c: "cabcdefghij" }]) assert.deepEqual(normalizeFaults({ f00: { ...row, ...bad } }), [{ id: "f00", ...row }]);
+});
+test("planFaults : trois messages, une pop-up chacun", () => {
+  const petit = { ...POP, more: ["Deux", "Trois"] };
+  const plan = (faults: Fault[] = []) => Object.values(planFaults("popups", "Zed", 7, { faults, defenseSeen: 120_000 }, 120_000, Math.random, false, 0, false, { cid: "cabcdefghij", petit })).map((x) => x.petit?.text);
+  assert.deepEqual(plan(), [undefined, "Coucou", "Deux", "Trois", undefined]);
+  assert.deepEqual(plan(Array.from({ length: 18 }, (_, i) => f(`f${String(i).padStart(2, "0")}`, 120_000))), ["Coucou", "Deux"]);
 });

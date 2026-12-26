@@ -85,7 +85,8 @@ export class BugRedeemer {
     this.lastFull = Math.max(this.lastFull, at);
   }
 
-  private get fullReady() {
+  /** Plus de bug plein écran depuis 2 minutes. */
+  get canFull(): boolean {
     return this.deps.now() >= this.lastFull + FULL_GAP_MS;
   }
 
@@ -103,7 +104,7 @@ export class BugRedeemer {
         }
         if (out === "parti") await this.deps.wait(RELEASE_GAP_MS);
       }
-      if (this.fulls.length && !this.deps.busy() && this.fullReady) {
+      if (this.fulls.length && !this.deps.busy() && this.canFull) {
         const next = this.fulls.shift()!;
         if ((await this.launch(next.r, next.bug)) === "occupe") this.fulls.unshift(next);
       }
@@ -115,7 +116,7 @@ export class BugRedeemer {
   private async launch(r: Redemption, bug: Bug): Promise<Outcome> {
     const before = this.lastFull;
     if (isFull(bug.id)) {
-      if (!this.fullReady) {
+      if (!this.canFull) {
         if (this.fulls.length >= MAX_WAITING) this.deps.log(`${r.user} : « ${bug.title} », file pleine. Valide ou rembourse à la main sur Twitch.`);
         else {
           this.fulls.push({ r, bug });

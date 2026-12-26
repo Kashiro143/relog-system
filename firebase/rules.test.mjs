@@ -637,6 +637,17 @@ describe("Barre K-OS", () => {
     const snap = await db.ref("relog/barre/Reindal/faults").get();
     if (snap.exists()) throw new Error("une panne a été créée");
   });
+  test("pannes : le petit texte d'un viewer, copié avec sa création", async () => {
+    const at = (id = "f00") => as("r", REINDAL).ref(`relog/barre/Reindal/faults/${id}`);
+    const c = "cabcdefghij";
+    const petit = { type: "popup", text: "Coucou", by: "Bob" };
+    const q = { type: "captcha", text: "Que mange un virus ?", choices: ["a", "b", "c"], good: 1, by: "Bob" };
+    await assertSucceeds(at().set(fault({ c, petit })));
+    await assertSucceeds(at("f01").set(fault({ kind: "captcha", c, petit: q })));
+    await assertSucceeds(anon().ref("relog/barre/Reindal/faults").get());
+    for (const bad of [{ c }, { petit }, { c: "x", petit }, { c, petit: { ...petit, by: null } }, { c, petit: q }, { kind: "bouton", c, petit }, { kind: "captcha", c, petit: { ...q, good: null } }, { c, petit: { ...petit, text: "x".repeat(81) } }, { c, petit: { ...petit, more: ["a"] } }]) await assertFails(at("f02").set(fault(bad)));
+    await assertFails(as("x", STRANGER).ref("relog/barre/Reindal/faults/f02").set(fault({ c, petit })));
+  });
   test("pannes : refuse les inconnus, les places en trop et les valeurs fausses", async () => {
     const db = as("r", REINDAL);
     for (const who of [anon(), as("x", STRANGER)]) {
@@ -1327,6 +1338,29 @@ describe("Atelier des viewers", () => {
   const pending = { uid: "v1", cid: "cabcdefghij", user: "Bob", login: "bob", rewardId: "R", at: 5, ad: AD };
   const creation = { ad: { ...AD, bits: ["un"] }, by: "Bob", at: 5, on: true };
   const open = () => member().ref(`${A}/settings`).set({ on: true, rewardId: "R" });
+
+  const Q = { type: "captcha", text: "Que mange un virus ?", choices: ["Des cookies", "Tes fichiers", "Rien"], good: 1 };
+  test("petits textes : chaque type, ou une pub, jamais les deux", async () => {
+    await open();
+    const w = (o) => viewer("v1").ref(`${A}/drafts/v1`).set({ code: "K7RF", at: TS, ...o });
+    for (const type of ["popup", "maj", "bleu"]) await assertSucceeds(w({ petit: { type, text: "x".repeat(80) } }));
+    await assertSucceeds(w({ petit: { ...Q, text: "x".repeat(80), choices: ["x", "y", "z"].map((c) => c.repeat(30)) } }));
+    await assertSucceeds(w({ ad: AD }));
+    await assertSucceeds(w({ ad: { ...AD, star: "x".repeat(16), face: "coeur" } }));
+    for (const o of [{ star: "x".repeat(17) }, { star: "" }, { face: "pirate" }]) await assertFails(w({ ad: { ...AD, ...o } }));
+    const maj = { type: "maj", text: "a", more: ["b", "c"], loads: ["1", "2", "x".repeat(36)], patch: 4 };
+    for (const petit of [maj, { type: "bleu", text: "a", more: ["1", "2", "3", "4"] }, { type: "scan", text: "a", more: ["b"] }]) await assertSucceeds(w({ petit }));
+    for (const o of [{ patch: 5 }, { patch: 1.5 }, { patch: "1" }, { loads: ["1", "2", "3", "4"] }, { loads: ["x".repeat(37)] }, { more: ["x".repeat(61)] }, { more: ["1", "2", "3", "4", "5"] }, { more: "a" }, { type: "bleu" }]) await assertFails(w({ petit: { ...maj, ...o } }));
+    await assertFails(w({ petit: { ...Q, more: ["a"] } }));
+    await assertFails(w({ ad: AD, petit: Q }));
+    await assertFails(w({}));
+    const bad = [{ type: "pirate" }, { type: null }, { text: "" }, { text: null }, { text: 3 }, { text: "x".repeat(81) }, { good: null }, { good: 3 }, { good: "1" }, { choices: null }, { choices: ["a", "b"] }, { choices: ["a", "b", "c", "d"] }, { choices: ["a", "b", ""] }, { choices: ["a", "b", "x".repeat(31)] }, { type: "popup" }, { image: "x" }];
+    for (const o of bad) await assertFails(w({ petit: { ...Q, ...o } }));
+    const { ad: _a, ...pend } = pending;
+    const { ad: _b, ...made } = creation;
+    await assertSucceeds(member().ref(A).update({ "pending/r1": { ...pend, petit: Q }, "pool/cabcdefghij": { ...made, petit: Q } }));
+    for (const [path, v] of [["pending/r2", pend], ["pending/r2", { ...pending, petit: Q }], ["pool/cabcdefghik", made], ["pool/cabcdefghik", { ...creation, petit: Q }], ["pool/cabcdefghik", { ...made, petit: { ...Q, good: 3 } }]]) await assertFails(member().ref(`${A}/${path}`).set(v));
+  });
 
   test("brouillon : écrit et relu par son auteur seul", async () => {
     await assertSucceeds(open());

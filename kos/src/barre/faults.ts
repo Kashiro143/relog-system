@@ -3,6 +3,8 @@
 // Firebase ni DOM (testée par faults.test.ts). Heures du serveur (serverNow).
 
 import { POPUP_LINES, QUESTIONS, type Question } from "./bugContent.ts";
+import { isCid, type PetitSigne } from "../atelier/model.ts";
+import { cleanPetit, petitFilled } from "../atelier/petit.ts";
 import { CROOKED_MS, HIT_MS, MAJ_MS } from "./variants.ts";
 
 export const MAX_FAULTS = 20;
@@ -38,6 +40,9 @@ export interface FaultData {
   until?: number;
   /** Captcha raté : une seule chance. */
   ko?: true;
+  /** Création de viewer montrée par cette panne, et sa copie : le stream et Défense lisent la même. */
+  c?: string;
+  petit?: PetitSigne;
   /** La corruption résiste : cliquer coûte un cran. */
   rouge?: true;
 }
@@ -68,6 +73,12 @@ export const DOUBLE_BLUE_MS = 3_000;
 /** L'écran bleu complet met plus de temps à s'éteindre. */
 const FULL_BLUE_FROM = 9_500;
 
+/** Copie lisible, ou rien : la panne montre alors un texte de la maison. */
+function petitIn(v: Record<string, any>): Pick<FaultData, "c" | "petit"> {
+  const p = cleanPetit(v.petit);
+  return p && p.type === v.kind && petitFilled(p) && isCid(v.c) && typeof v.petit.by === "string" ? { c: v.c, petit: { ...p, by: v.petit.by } } : {};
+}
+
 /** Même panne : la place seule ne suffit pas, elle peut avoir resservi. */
 const same = (a: Fault, b: Fault) => a.id === b.id && a.attack === b.attack;
 
@@ -76,7 +87,7 @@ export function normalizeFaults(raw: unknown): Fault[] {
   return SLOTS.flatMap((id) => {
     const v = r[id];
     if (!v || (v.kind !== "popup" && v.kind !== "captcha" && v.kind !== "bouton") || typeof v.attack !== "string" || typeof v.user !== "string" || typeof v.at !== "number" || typeof v.n !== "number") return [];
-    return [{ id, kind: v.kind, attack: v.attack, user: v.user, at: v.at, n: v.n, ...(typeof v.from === "number" && { from: v.from }), ...(typeof v.until === "number" && { until: v.until }), ...(v.ko === true && { ko: true as const }) }];
+    return [{ id, kind: v.kind, attack: v.attack, user: v.user, at: v.at, n: v.n, ...(typeof v.from === "number" && { from: v.from }), ...(typeof v.until === "number" && { until: v.until }), ...(v.ko === true && { ko: true as const }), ...petitIn(v) }];
   });
 }
 
@@ -90,8 +101,8 @@ export const secondsLeft = (f: FaultData, now: number) => Math.max(0, Math.min(s
 export const spanOf = (f: FaultData) => (!f.until ? FAULT_MS : f.from ? f.until - f.from : TIMED_MS);
 export const defensePresent = (seen: number, now: number) => seen > 0 && now - seen <= DEFENSE_LOST_MS;
 
-/** Pannes à écrire pour un bug. Vide : Défense absente, bug sans panne, ou plus de place. `hack` : commande d'une intrusion. `double` : fusible grillé. */
-export function planFaults(bug: string, user: string, seq: number, s: { faults: Fault[]; defenseSeen: number }, now: number, rng: () => number = Math.random, hack = false, variant = 0, double = false): NewFaults {
+/** Pannes à écrire pour un bug. Vide : Défense absente, bug sans panne, ou plus de place. `hack` : commande d'une intrusion. `double` : fusible grillé. `made` : création de viewer, montrée par une panne, ou une par message. */
+export function planFaults(bug: string, user: string, seq: number, s: { faults: Fault[]; defenseSeen: number }, now: number, rng: () => number = Math.random, hack = false, variant = 0, double = false, made?: { cid: string; petit: PetitSigne }): NewFaults {
   if (!defensePresent(s.defenseSeen, now)) return {};
   const taken = new Set(s.faults.filter((f) => isLive(f, now)).map((f) => f.id));
   const button = BUTTONS.findIndex((b) => b.bug === bug);
@@ -109,7 +120,11 @@ export function planFaults(bug: string, user: string, seq: number, s: { faults: 
   const size = bug === "popups" ? POPUP_LINES.length : CAPTCHAS;
   const start = Math.floor(rng() * size);
   const kind = bug === "popups" ? "popup" : "captcha";
-  return Object.fromEntries(free.map((id, i) => [id, { kind, attack: attackOf(seq), user: user.slice(0, 40), n: (start + i) % size, ...(!hack && { until: now + LEAD_MS + TIMED_MS }) }]));
+  const texts = hack || made?.petit.type !== kind ? [] : [made.petit.text, ...(made.petit.more ?? [])];
+  // La première pop-up dit qui attaque : les messages du viewer prennent les suivantes.
+  const skip = kind === "popup" ? Math.min(1, Math.max(0, free.length - texts.length)) : 0;
+  const mine = (i: number): Pick<FaultData, "c" | "petit"> => (texts[i - skip] === undefined ? {} : { c: made!.cid, petit: kind === "captcha" ? made!.petit : { type: kind, text: texts[i - skip], by: made!.petit.by } });
+  return Object.fromEntries(free.map((id, i) => [id, { kind, attack: attackOf(seq), user: user.slice(0, 40), n: (start + i) % size, ...(!hack && { until: now + LEAD_MS + TIMED_MS }), ...mine(i) }]));
 }
 
 /** Le pilote passe chaque seconde : un retrait juste avant la fin est son ménage, pas une réparation. */
@@ -173,8 +188,14 @@ export function captchaOf(n: number): { kind: "power"; tiles: Tile[] } | { kind:
   return n % 4 === 3 ? { kind: "question", q: QUESTIONS[Math.floor(n / 4) % QUESTIONS.length] } : { kind: "power", tiles: tilesOf(n) };
 }
 
-export function isGood(n: number, picks: number[]): boolean {
-  const c = captchaOf(n);
+/** Ce que cette panne demande. `raw` : écrit par un viewer, à afficher tel quel. */
+export function questionOf(f: Pick<FaultData, "n" | "petit">): ReturnType<typeof captchaOf> & { raw?: true } {
+  const p = f.petit;
+  return p?.choices && p.good !== undefined ? { kind: "question", q: { q: p.text, choices: p.choices, good: p.good }, raw: true } : captchaOf(f.n);
+}
+
+export function isGood(f: Pick<FaultData, "n" | "petit">, picks: number[]): boolean {
+  const c = questionOf(f);
   if (c.kind === "question") return picks.length === 1 && picks[0] === c.q.good;
   return picks.length === 3 && new Set(picks).size === 3 && picks.every((i) => c.tiles[i] === "vrai");
 }
@@ -190,6 +211,6 @@ export function closeFault(cur: FaultData | null, f: Fault): null | undefined {
 export function answerFault(cur: FaultData | null, f: Fault, picks: number[], rng: () => number = Math.random): FaultData | null | undefined {
   // Le captcha a déjà changé ou est perdu (double clic, deux fenêtres) : cette réponse ne compte pas.
   if (!cur || cur.ko || cur.attack !== f.attack || cur.n !== f.n) return undefined;
-  if (isGood(cur.n, picks)) return null;
+  if (isGood(cur, picks)) return null;
   return cur.until ? { ...cur, ko: true } : { ...cur, n: nextCaptcha(cur.n, rng) };
 }

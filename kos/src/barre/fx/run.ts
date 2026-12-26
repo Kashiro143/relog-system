@@ -1,4 +1,5 @@
 import { LEAD_MS } from "../faults";
+import type { PetitSigne } from "../../atelier/model";
 import type { Ad } from "../bugContent";
 import type { BugId } from "../model";
 import type { SonEngine } from "../son";
@@ -31,9 +32,10 @@ export interface RunOpts {
   attack?: string;
   /** Fusible grillé : ce bug compte double. */
   double?: boolean;
-  /** Fausse pub : la création de viewer jouée, et sa pub complète. */
+  /** La création de viewer jouée : une pub complète ou un petit texte. */
   creation?: string;
   ad?: Ad;
+  petit?: PetitSigne;
 }
 
 export interface RunnerCtx {
@@ -52,7 +54,7 @@ export function createRunner(ctx: RunnerCtx) {
   const live = new Map<AbortController, string | undefined>();
   const halt = (s: AbortController) => s.abort(new Error("arrêté"));
   return {
-    async run(bug: BugId, effect: Effect, user: string, { quiet = false, now = false, variant = 0, attack = "", double = false, creation, ad }: RunOpts = {}) {
+    async run(bug: BugId, effect: Effect, user: string, { quiet = false, now = false, variant = 0, attack = "", double = false, creation, ad, petit }: RunOpts = {}) {
       const stop = new AbortController();
       const { signal } = stop;
       const layer = document.createElement("div");
@@ -74,6 +76,7 @@ export function createRunner(ctx: RunnerCtx) {
         variant,
         double,
         ad,
+        petit,
         quiet,
         jeu: ctx.jeu,
         reduced: ctx.reduced(),
@@ -106,7 +109,7 @@ export function createRunner(ctx: RunnerCtx) {
       for (const s of live.keys()) halt(s);
       ctx.son.stop();
     },
-    /** Arrête seulement les pubs qui jouent cette création. */
+    /** Arrête seulement les bugs qui jouent cette création. */
     stopCreation(id: string) {
       for (const [s, c] of live) if (c === id) halt(s);
     },

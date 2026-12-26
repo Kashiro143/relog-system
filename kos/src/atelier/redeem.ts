@@ -1,7 +1,8 @@
+import type { BugId } from "../barre/model.ts";
 import type { Redemption } from "../twitch/eventsubModel.ts";
-import { DRAFT_MS, PLAY_MS, newCid, planPurchase, type AtelierSettings, type Draft, type Pending, type Pool, type Status, type Why } from "./model.ts";
+import { DRAFT_MS, PLAY_MS, cleanContenu, newCid, planPurchase, typeInfo, type AtelierSettings, type Draft, type Pending, type Pool, type Status, type Why } from "./model.ts";
 
-// Achats de « Créer une pub », dans le dock qui a le verrou. Un achat valide devient
+// Achats de « Créer un bug », dans le dock qui a le verrou. Un achat valide devient
 // une proposition : une copie que le viewer ne peut plus changer. Les points restent
 // en attente chez Twitch jusqu'à la décision de Kashiro, écrite par le dock dans
 // `pending` puis réglée ici. Une coupure à n'importe quel moment se reprend :
@@ -14,15 +15,15 @@ export interface AtelierDeps {
   resolve(rewardId: string, id: string, status: "FULFILLED" | "CANCELED"): Promise<void>;
   /** Achats encore en attente chez Twitch : il ne renvoie pas ceux faits dock fermé. */
   listWaiting(rewardId: string): Promise<Redemption[]>;
-  launch(cid: string, by: string): Promise<void>;
-  /** Une intrusion est en cours. */
-  busy(): boolean;
+  launch(cid: string, by: string, bug: BugId): Promise<void>;
+  /** Ce bug doit attendre : une intrusion est en cours, ou un bug plein écran vient de passer. */
+  busy(bug: BugId): boolean;
   /** Heure du serveur. */
   now(): number;
   log(text: string): void;
 }
 
-/** Le temps d'une pub, bouton de K-OS Défense compris : deux « Accepter et lancer » ne se recouvrent pas. */
+/** Le temps d'un bug, bouton de K-OS Défense compris : deux « Accepter et lancer » ne se recouvrent pas. */
 const PLAY_GAP_MS = 26_000;
 
 const REASON: Record<Why | "nocode", string> = {
@@ -151,11 +152,11 @@ export class AtelierRedeemer {
       const plan = planPurchase(r, { on: this.settings!.on, drafts, pending: this.pending!, ...bans }, now);
       if (plan.kind === "refund") return await this.refund(r, plan.why, plan.uid);
       const { uid } = plan;
-      const p: Pending = { uid, cid: newCid(), user: r.user.slice(0, 40), login: r.login.slice(0, 40), rewardId: r.rewardId, at: r.at, ad: drafts[uid].ad };
+      const p: Pending = { uid, cid: newCid(), user: r.user.slice(0, 40), login: r.login.slice(0, 40), rewardId: r.rewardId, at: r.at, ...cleanContenu(drafts[uid])! };
       await deps.patch({ [`pending/${r.id}`]: p, [`status/${uid}`]: { state: "pending", at: now } satisfies Status, [`drafts/${uid}`]: null });
       this.pending = { ...this.pending, [r.id]: p };
       this.done.add(r.id);
-      deps.log(`${r.user} propose une pub, à lire dans l'Atelier`);
+      deps.log(`${r.user} propose un bug (${typeInfo(p).label}), à lire dans l'Atelier`);
       return true;
     } catch (e) {
       this.tell(`prise ${r.id}`, `${r.user} : achat pas encore traité (${(e as Error).message}). Nouvel essai toutes les 2 minutes.`);
@@ -229,19 +230,20 @@ export class AtelierRedeemer {
     for (const [cid, at] of Object.entries(this.play)) {
       const now = deps.now();
       const c = this.pool[cid]?.on ? this.pool[cid] : null;
+      const bug = c ? typeInfo(c).bug : "fakead";
       const late = now - at > PLAY_MS;
-      if (c && !late && (deps.busy() || now < this.lastPlay + PLAY_GAP_MS)) continue;
+      if (c && !late && (deps.busy(bug) || now < this.lastPlay + PLAY_GAP_MS)) continue;
       // Effacé d'abord : une coupure ici perd un passage, mais ne le joue jamais deux fois.
       await deps.patch({ [`play/${cid}`]: null });
       const { [cid]: _, ...rest } = this.play;
       this.play = rest;
       if (!c) continue;
       if (late) {
-        deps.log(`La pub de ${c.by} a trop attendu : elle passera avec les autres.`);
+        deps.log(`Le bug de ${c.by} a trop attendu : il passera avec les autres.`);
         continue;
       }
       this.lastPlay = now;
-      await deps.launch(cid, c.by).catch((e) => deps.log(`La pub de ${c.by} n'a pas pu partir (${(e as Error).message})`));
+      await deps.launch(cid, c.by, bug).catch((e) => deps.log(`Le bug de ${c.by} n'a pas pu partir (${(e as Error).message})`));
     }
   }
 

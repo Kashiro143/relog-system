@@ -23,11 +23,16 @@ const now = () => (demo ? Date.now() : serverNow());
 const STYLE = `
 ${TERMINAL_STYLE}
 ${INTRO_STYLE}
-.st-count { position: absolute; right: 70px; bottom: 60px; text-align: right; font-family: "Courier New", monospace; font-weight: bold; color: #00ffff; text-shadow: 0 0 12px #00ffff; }
-.st-count .l { font-size: 22px; letter-spacing: 6px; opacity: .85; }
-.st-count .t { font-size: 84px; letter-spacing: 4px; }
-.st-count.wait .t { font-size: 40px; animation: st-blink 1.4s steps(1) infinite; }
-.st-joins { position: absolute; left: 60px; bottom: 60px; display: flex; flex-direction: column; gap: 6px; font-family: "Courier New", monospace; font-size: 24px; font-weight: bold; color: #bff; text-shadow: 0 0 10px #00ffff; }
+.st-term.skin-classic .box { top: auto; bottom: 60px; left: 60px; width: 62%; }
+.st-count { position: absolute; right: 70px; bottom: 60px; font-family: "Inter", "Segoe UI", sans-serif; color: #fff; }
+.st-count .plate { position: relative; background: rgba(4,8,20,.86); clip-path: polygon(22px 0, 100% 0, calc(100% - 22px) 100%, 0 100%); padding: 14px 46px 16px 40px; display: flex; align-items: center; gap: 22px; }
+.st-count .plate::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 64px; background: repeating-linear-gradient(115deg, rgba(0,255,255,.22) 0 4px, transparent 4px 10px); }
+.st-count .tag { position: relative; font-family: "Michroma", sans-serif; font-size: 13px; letter-spacing: 3px; color: #0ff; writing-mode: vertical-rl; transform: rotate(180deg); opacity: .9; }
+.st-count .l { font-size: 15px; font-weight: 700; letter-spacing: 5px; color: #8ff; }
+.st-count .t { font-size: 54px; line-height: 1.05; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: 2px; text-shadow: 0 0 14px rgba(0,255,255,.55); }
+.st-count .line { height: 3px; background: #0ff; box-shadow: 0 0 10px #0ff; margin: 6px 22px 0 34px; transform: translateX(14px); }
+.st-count.wait .t { font-size: 26px; padding: 8px 0; animation: st-blink 1.4s steps(1) infinite; }
+.st-joins { position: absolute; left: 60px; top: 60px; display: flex; flex-direction: column; gap: 6px; font-family: "Courier New", monospace; font-size: 24px; font-weight: bold; color: #bff; text-shadow: 0 0 10px #00ffff; }
 .st-joins div { animation: st-jin .4s ease-out, st-jout .6s ease-in 9.4s forwards; }
 .st-joins b { color: #fff; }
 @keyframes st-jin { from { opacity: 0; transform: translateX(-30px); } }
@@ -39,7 +44,7 @@ const root = document.getElementById("soon")!;
 const term = mountTerminal(root);
 const count = document.createElement("div");
 count.className = "st-count";
-count.innerHTML = `<div class="l"></div><div class="t"></div>`;
+count.innerHTML = `<div class="plate"><div class="tag">K-OS</div><div><div class="l"></div><div class="t"></div></div></div><div class="line"></div>`;
 const joins = document.createElement("div");
 joins.className = "st-joins";
 root.append(joins, count);
@@ -126,7 +131,7 @@ function tick() {
   startLoop();
   count.style.display = "";
   count.classList.toggle("wait", v.mode === "attente");
-  count.querySelector(".l")!.textContent = v.mode === "compte" ? "DÉMARRAGE DANS" : "PRÊT";
+  count.querySelector(".l")!.textContent = v.mode === "compte" ? "LIVE DANS" : "PRÊT";
   count.querySelector(".t")!.textContent = v.mode === "compte" ? formatLeft(v.leftMs) : "EN ATTENTE DE KASHIRO";
 }
 setInterval(tick, 250);

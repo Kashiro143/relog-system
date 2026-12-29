@@ -1,6 +1,7 @@
 import { initializeApp } from "firebase/app";
 import { getDatabase } from "firebase/database";
 import { getAuth } from "firebase/auth";
+import { relierEmulateur } from "./devEmulateur.ts";
 
 // Projet Firebase "relog-system" — hérité du K-OS v1.
 // Clé client publique par design : la sécurité vient des règles Realtime
@@ -21,3 +22,5 @@ export const db = getDatabase(app);
 // Enregistré partout (y compris dans les modules chargés en iframe) pour que
 // chaque écriture porte l'identité Google de la personne connectée.
 export const auth = getAuth(app);
+
+if (import.meta.env.DEV && import.meta.env.VITE_EMULATEUR === "1") relierEmulateur(auth, db);

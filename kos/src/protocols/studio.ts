@@ -1,3 +1,4 @@
+import type { Voix } from "./voix";
 import { AVATARS } from "./model";
 import { CLUB_SCENE, DEFAULT_BPM, EASES, KILL_IMPACT_MS, KILL_MS, killAt, loopSpan, normalizeTimeline, previewEnd, sample, setLoopMarks, smokeAt, upsertKey, type Ease, type Key, type Layer, type Pose, type Timeline, type TlAction } from "./timeline";
 import { cameraToClubPose } from "./camera";
@@ -23,7 +24,7 @@ import { RAIN_DEFAULTS } from "./rain";
 export interface StudioOptions {
   title: string;
   timeline: Timeline;
-  voices: () => SpeechSynthesisVoice[];
+  voices: () => Voix[];
   testText: () => string;
   /** loop : case « Boucle (mode) » de la scène. */
   onSave: (tl: Timeline, loop: boolean) => Promise<void>;

@@ -1,7 +1,8 @@
 import "../prefs";
 import "../theme.css";
+import { isTauri } from "@tauri-apps/api/core";
 import { onAuthStateChanged } from "firebase/auth";
-import { auth, authErrorMessage, resolveMember, safeNext, signInWithGoogle, signOut } from "../auth";
+import { auth, authErrorMessage, resolveMember, safeNext, signInParNavigateur, signInWithGoogle, signOut } from "../auth";
 
 const view = document.getElementById("view")!;
 const sub = document.getElementById("sub")!;
@@ -19,10 +20,13 @@ function showSignInButton() {
   sub.textContent = "Connexion au collectif Re:log";
   view.innerHTML = `<button id="google">Se connecter avec Google</button>`;
   const btn = view.querySelector<HTMLButtonElement>("#google")!;
-  btn.addEventListener("click", async () => {
-    btn.disabled = true;
+  /** Dernier essai lancé : lui seul affiche une erreur ou ouvre la suite. */
+  let essai = 0;
+  const connecter = async (moyen: () => Promise<void>) => {
+    const moi = ++essai;
     try {
-      await signInWithGoogle();
+      await moyen();
+      if (moi !== essai) return;
       const member = await resolveMember(auth.currentUser!);
       if (!member.actorId && !member.isOwner && !member.ownerUnclaimed) {
         await signOut();
@@ -31,11 +35,22 @@ function showSignInButton() {
       }
       window.location.replace(next);
     } catch (err) {
-      message("err", authErrorMessage(err));
-    } finally {
-      btn.disabled = false;
+      if (moi === essai) message("err", typeof err === "string" ? err : authErrorMessage(err));
     }
+  };
+  btn.addEventListener("click", async () => {
+    btn.disabled = true;
+    await connecter(signInWithGoogle);
+    btn.disabled = false;
   });
+  if (!isTauri()) return;
+  // Reste cliquable pendant l'attente : si l'onglet a été fermé, un clic en ouvre un autre.
+  const nav = Object.assign(document.createElement("button"), { id: "navigateur", type: "button", textContent: "Passer par mon navigateur" });
+  nav.addEventListener("click", () => {
+    message("ok", "Ton navigateur s'ouvre : choisis ton compte là-bas, puis reviens ici.");
+    void connecter(signInParNavigateur);
+  });
+  view.append(nav);
 }
 
 function showSignedIn(email: string) {

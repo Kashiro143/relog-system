@@ -28,6 +28,8 @@ export interface RedeemDeps {
   resolve(rewardId: string, redemptionId: string, status: "FULFILLED" | "CANCELED"): Promise<void>;
   wait(ms: number): Promise<void>;
   log(text: string): void;
+  /** Twitch refuse de rembourser : à faire à la main. */
+  manuel?(user: string, reward: string): void;
 }
 
 type Bug = (typeof BUGS)[number];
@@ -42,9 +44,20 @@ export class BugRedeemer {
   private fulls: { r: Redemption; bug: Bug }[] = [];
   private lastFull = 0;
   private releasing = false;
+  /** Tout couper : rien ne part, les achats sont remboursés. */
+  private coupe = false;
   private deps: RedeemDeps;
   constructor(deps: RedeemDeps) {
     this.deps = deps;
+  }
+
+  async setCoupe(on: boolean) {
+    this.coupe = on;
+    if (!on) return;
+    const w = [...this.queue, ...this.fulls];
+    this.queue = [];
+    this.fulls = [];
+    for (const { r } of w) await this.refund(r, "tout est coupé");
   }
 
   async setRewards(rewards: Partial<Record<BugId, string>>) {
@@ -61,6 +74,7 @@ export class BugRedeemer {
     }
     const bug = BUGS.find((b) => this.rewards![b.id] === r.rewardId);
     if (!bug) return;
+    if (this.coupe) return this.refund(r, "tout est coupé");
     const busy = this.deps.busy();
     // Déjà une intrusion : la seconde est remboursée tout de suite, elle n'attend pas.
     if (bug.id === "intrusion" && busy !== "epreuve") {
@@ -157,6 +171,9 @@ export class BugRedeemer {
 
   private async refund(r: Redemption, why: string) {
     this.deps.log(`${r.user} : ${why}, remboursement…`);
-    await this.deps.resolve(r.rewardId, r.id, "CANCELED").catch(() => this.deps.log(`Rembourse ${r.user} à la main sur Twitch.`));
+    await this.deps.resolve(r.rewardId, r.id, "CANCELED").catch(() => {
+      this.deps.log(`Rembourse ${r.user} à la main sur Twitch.`);
+      this.deps.manuel?.(r.user, r.rewardTitle);
+    });
   }
 }

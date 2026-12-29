@@ -1,3 +1,4 @@
+import type { Voix } from "./voix";
 import type { ObsClient } from "../obs/obsClient";
 import { obsAllSources, obsFilters, obsSceneSources, obsScenes } from "./obsActions";
 import { addSound, playSound, type SoundMeta } from "./sounds";
@@ -191,7 +192,7 @@ export const ACTION_ICONS: Record<string, string> = {
 };
 
 /** Champs de « Parler » : texte, voix du navigateur courant, vitesse, hauteur, bulle. */
-export function speakFields(s: SpeakFields, voices: () => SpeechSynthesisVoice[], onChange: () => void): HTMLElement[] {
+export function speakFields(s: SpeakFields, voices: () => Voix[], onChange: () => void): HTMLElement[] {
   const t = document.createElement("input");
   t.className = "wide";
   t.value = s.text;
@@ -202,7 +203,7 @@ export function speakFields(s: SpeakFields, voices: () => SpeechSynthesisVoice[]
     onChange();
   });
   const sel = document.createElement("select");
-  const list = voices().length ? voices() : [{ name: s.voice } as SpeechSynthesisVoice];
+  const list = voices().length ? voices() : [{ name: s.voice } as Voix];
   for (const v of list) sel.appendChild(new Option(v.name.replace(/^Microsoft /, ""), v.name));
   if (![...sel.options].some((o) => o.value === s.voice)) sel.appendChild(new Option(`${s.voice.replace(/^Microsoft /, "")} (absente ici)`, s.voice));
   sel.value = s.voice;

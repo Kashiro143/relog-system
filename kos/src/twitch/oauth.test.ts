@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { authorizeUrl, base64url, missingScopes, needsRefresh, parseReturn, parseStored, pkceChallenge, randomString } from "./oauth.ts";
+import { SCOPE_CHAINE, TWITCH_FACULTATIFS, TWITCH_SCOPES, authorizeUrl, base64url, missingScopes, needsRefresh, parseReturn, parseStored, pkceChallenge, randomString } from "./oauth.ts";
 
 test("PKCE : vecteur de la RFC 7636", async () => {
   assert.equal(await pkceChallenge("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"), "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM");
@@ -59,4 +59,11 @@ test("droits manquants après l'ajout d'un scope", () => {
   assert.deepEqual(missingScopes(["a"], ["a", "b"]), ["b"]);
   assert.deepEqual(missingScopes(["b", "a"], ["a", "b"]), []);
   assert.deepEqual(missingScopes([], ["a"]), ["a"]);
+});
+
+test("changer la chaîne est facultatif : une ancienne connexion garde ses achats", () => {
+  const ancienne = ["channel:manage:redemptions", "moderator:manage:banned_users"];
+  assert.deepEqual(missingScopes(ancienne, TWITCH_SCOPES), []);
+  assert.equal(TWITCH_SCOPES.includes(SCOPE_CHAINE), false);
+  assert.deepEqual(missingScopes(ancienne, TWITCH_FACULTATIFS), [SCOPE_CHAINE]);
 });

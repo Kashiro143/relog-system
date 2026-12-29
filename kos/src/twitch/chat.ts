@@ -23,6 +23,8 @@ export interface ChatMessage {
   firstMessage: boolean;
   /** Bits envoyés avec ce message (cheer). */
   bits?: number;
+  /** Message auquel celui-ci répond. */
+  reponseA?: { id: string; login: string; user: string; text: string };
   /** Emotes Twitch du message : identifiant et position (indices en caractères). */
   emotes?: { id: string; start: number; end: number }[];
 }
@@ -53,6 +55,9 @@ export type ChatEvent =
   | { kind: "gift"; user: string; recipient: string; count: number }
   | { kind: "raid"; user: string; viewers: number };
 
+/** Ce que Twitch dit du salon lui-même : son identifiant, et ce qu'il faut retirer. */
+export type ChatControl = { kind: "salon"; id: string } | { kind: "supprime"; id: string } | { kind: "exclu"; login: string } | { kind: "vide" };
+
 export interface ChatConnection {
   close(): void;
   readonly channel: string;
@@ -79,9 +84,19 @@ function parseUserNotice(t: Record<string, string>, text: string): ChatEvent | n
   return null;
 }
 
+/** Seulement les lignes envoyées par Twitch : un viewer ne peut pas les imiter dans son message. */
+export function parseControl(line: string): ChatControl | null {
+  const m = line.match(/^@(\S+) :tmi\.twitch\.tv (ROOMSTATE|CLEARMSG|CLEARCHAT) #\S+(?: :(.*))?$/);
+  if (!m) return null;
+  const t = parseTags(m[1]);
+  if (m[2] === "ROOMSTATE") return t["room-id"] ? { kind: "salon", id: t["room-id"] } : null;
+  if (m[2] === "CLEARMSG") return t["target-msg-id"] ? { kind: "supprime", id: t["target-msg-id"] } : null;
+  return m[3] ? { kind: "exclu", login: m[3].toLowerCase() } : { kind: "vide" };
+}
+
 export function connectChat(
   channel: string,
-  handlers: { onMessage(m: ChatMessage): void; onEvent?(e: ChatEvent): void; onStatus?(s: "connecting" | "connected" | "closed"): void },
+  handlers: { onMessage(m: ChatMessage): void; onEvent?(e: ChatEvent): void; onControl?(c: ChatControl): void; onStatus?(s: "connecting" | "connected" | "closed"): void },
 ): ChatConnection {
   const chan = channel.toLowerCase().replace(/^#/, "");
   let ws: WebSocket | null = null;
@@ -108,6 +123,11 @@ export function connectChat(
           continue;
         }
         if (line.includes(` 366 `)) handlers.onStatus?.("connected"); // fin de la liste des noms : on est dans le salon
+        const controle = handlers.onControl && parseControl(line);
+        if (controle) {
+          handlers.onControl!(controle);
+          continue;
+        }
         const un = line.match(/^@(\S+) :tmi\.twitch\.tv USERNOTICE #\S+(?: :(.*))?$/);
         if (un) {
           if (handlers.onEvent) {
@@ -138,6 +158,7 @@ export function connectChat(
           firstMessage: tags["first-msg"] === "1",
           bits: Number(tags["bits"]) || undefined,
           emotes: parseEmotes(tags["emotes"]),
+          reponseA: tags["reply-parent-msg-id"] ? { id: tags["reply-parent-msg-id"], login: tags["reply-parent-user-login"] ?? "", user: tags["reply-parent-display-name"] || tags["reply-parent-user-login"] || "?", text: tags["reply-parent-msg-body"] ?? "" } : undefined,
         });
       }
     };

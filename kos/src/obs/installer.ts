@@ -1,5 +1,5 @@
 import type { ObsClient } from "./obsClient";
-import { appUrl } from "../appUrl.ts";
+import { siteUrl } from "../app/siteUrl.ts";
 
 // Ce que le K-OS sait installer dans OBS pour un membre, et comment le
 // retrouver : une source navigateur est "à nous" si son URL pointe vers
@@ -12,8 +12,8 @@ export const PART_INFO: Record<Part, { name: string; page: string; label: string
   relog: {
     name: "K-OS · Re:log",
     page: "overlay.html",
-    label: "Re:log",
-    hint: "GIF, salons, signaux et watch-party envoyés par les autres",
+    label: "Overlay",
+    hint: "Ce que les autres t'envoient : GIF, salons, signaux, watch-party",
   },
   module: {
     name: "K-OS · Module",
@@ -38,6 +38,8 @@ export interface ObsState {
   scenes: SceneState[];
   /** Sources navigateur existantes pour chaque partie (nom → URL). */
   inputs: Record<Part, { name: string; url: string }[]>;
+  /** Un écran d'attente est déjà dans OBS, en ligne ou en fichier local, quel que soit le nom de sa scène. */
+  attente: boolean;
 }
 
 export type Plan = Record<string, Record<Part, boolean>>;
@@ -60,7 +62,7 @@ export function partOfUrl(url: string, actorId: string): Part | null {
 }
 
 export function canonicalUrl(part: Part, actorId: string, moduleSeparate: boolean): string {
-  const base = `${appUrl(PART_INFO[part].page)}?u=${encodeURIComponent(actorId)}`;
+  const base = `${siteUrl(PART_INFO[part].page)}?u=${encodeURIComponent(actorId)}`;
   return part === "relog" && moduleSeparate ? `${base}&module=0` : base;
 }
 
@@ -83,13 +85,34 @@ export function retargetUrl(url: string, part: Part, moduleSeparate: boolean): s
   return u.href;
 }
 
+/** L'adresse d'un fichier local peut être encodée deux fois par OBS (« %3Fv=2 »). */
+export function estAttente(r: { url?: unknown; local_file?: unknown; is_local_file?: unknown } | undefined): boolean {
+  const adresse = String((r?.is_local_file ? r.local_file : r?.url) ?? "").replaceAll("\\", "/");
+  return /starting-soon\/display\.html(?:$|[?#]|%3F)/i.test(adresse);
+}
+
+/** La source qui affiche l'équipe (module) est-elle posée dans OBS ? null : OBS n'est pas relié. */
+export async function moduleDansObs(obs: Pick<ObsClient, "connected" | "request">, actorId: string): Promise<boolean | null> {
+  if (!obs.connected) return null;
+  const { inputs } = await obs.request<{ inputs: { inputName: string }[] }>("GetInputList", { inputKind: "browser_source" });
+  for (const { inputName } of inputs) {
+    const url = String((await obs.request("GetInputSettings", { inputName })).inputSettings?.url ?? "");
+    const part = partOfUrl(url, actorId);
+    // Un overlay sans ?module=0 montre aussi l'équipe.
+    if (part === "module" || (part === "relog" && !retargetUrl(url, "relog", false))) return true;
+  }
+  return false;
+}
+
 export async function readState(obs: ObsClient, actorId: string): Promise<ObsState> {
   const video = await obs.request("GetVideoSettings");
   const { inputs } = await obs.request<{ inputs: { inputName: string }[] }>("GetInputList", { inputKind: "browser_source" });
   const found: ObsState["inputs"] = { relog: [], module: [] };
   const partByInput = new Map<string, Part>();
+  let attente = false;
   for (const i of inputs) {
     const { inputSettings } = await obs.request("GetInputSettings", { inputName: i.inputName });
+    if (estAttente(inputSettings)) attente = true;
     const part = partOfUrl(String(inputSettings?.url ?? ""), actorId);
     if (!part) continue;
     found[part].push({ name: i.inputName, url: inputSettings.url });
@@ -114,7 +137,7 @@ export async function readState(obs: ObsClient, actorId: string): Promise<ObsSta
     if (/^[\s=\-_~*#.|]+$/.test(s.name)) s.kind = "separator";
     else if (nested.has(s.name)) s.kind = "nested";
   }
-  return { canvas: { w: video.baseWidth, h: video.baseHeight }, scenes: out, inputs: found };
+  return { canvas: { w: video.baseWidth, h: video.baseHeight }, scenes: out, inputs: found, attente };
 }
 
 /** Miniature d'une scène (data URL JPEG), ou null si OBS refuse. */
@@ -150,6 +173,26 @@ export function defaultPlan(state: ObsState): Plan {
     };
   }
   return plan;
+}
+
+/** Ce que « Appliquer » va changer dans OBS, en clair. Vide : tout est en place. */
+export function aFaire(state: ObsState, plan: Plan, scenes: { watch: boolean; starting: boolean }): string[] {
+  const n = (x: number, mot: string) => (x ? `${x} ${mot}${x > 1 ? "s" : ""}` : "");
+  let ajouts = 0, retraits = 0;
+  for (const s of state.scenes)
+    for (const part of ["relog", "module"] as Part[]) {
+      const veut = !!plan[s.name]?.[part], a = !!s.items[part];
+      if (veut && !a) ajouts++;
+      if (!veut && a) retraits++;
+    }
+  const aCreer = [scenes.watch && WATCH_SCENE, scenes.starting && STARTING_SCENE].filter((nom) => nom && !state.scenes.some((s) => s.name === nom)).length;
+  const aCorriger = state.inputs.relog.filter((i) => retargetUrl(i.url, "relog", true)).length;
+  return [
+    n(ajouts, "ajout"),
+    n(retraits, "retrait"),
+    aCreer ? `${n(aCreer, "scène")} à créer` : "",
+    aCorriger ? `${n(aCorriger, "source")} à corriger` : "",
+  ].filter(Boolean);
 }
 
 export interface ApplyResult {
@@ -242,6 +285,12 @@ export async function applyPlan(
           inputName[part] = PART_INFO[part].name;
         }
         await place(s.name, id);
+        // Sous l'overlay déjà là : les GIF et vidéos restent devant l'équipe.
+        const dessus = part === "module" && s.items.relog;
+        if (dessus) {
+          const { sceneItemIndex } = await obs.request<{ sceneItemIndex: number }>("GetSceneItemIndex", { sceneName: s.name, sceneItemId: dessus.sceneItemId });
+          await obs.request("SetSceneItemIndex", { sceneName: s.name, sceneItemId: id, sceneItemIndex });
+        }
         res.added++;
       } else if (!want && has) {
         // On retire seulement l'élément de cette scène : la source reste dans OBS.
@@ -262,7 +311,7 @@ const STARTING_INPUT = "K-OS · Starting soon";
  * avec une source navigateur plein cadre. Ne touche à rien si elle existe déjà.
  * true si la scène a été créée.
  */
-export async function ensureStartingScene(obs: ObsClient): Promise<boolean> {
+export async function ensureStartingScene(obs: ObsClient, url: string): Promise<boolean> {
   const { scenes } = await obs.request<{ scenes: { sceneName: string }[] }>("GetSceneList");
   if (scenes.some((s) => s.sceneName === STARTING_SCENE)) return false;
   const video = await obs.request("GetVideoSettings");
@@ -271,7 +320,7 @@ export async function ensureStartingScene(obs: ObsClient): Promise<boolean> {
     sceneName: STARTING_SCENE,
     inputName: STARTING_INPUT,
     inputKind: "browser_source",
-    inputSettings: { url: appUrl("starting-soon/display.html"), width: 1920, height: 1080 },
+    inputSettings: { url, width: 1920, height: 1080 },
     sceneItemEnabled: true,
   });
   await obs.request("SetSceneItemTransform", {

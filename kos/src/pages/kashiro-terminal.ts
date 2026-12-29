@@ -1,6 +1,6 @@
 import "../theme.css";
 import { renderTerminalPanel } from "../modules/terminal/terminalPanel";
-import { appUrl } from "../appUrl";
+import { siteUrl } from "../app/siteUrl";
 import { requireMember, blockPage } from "../auth";
 import { watchActors } from "../registry";
 
@@ -15,7 +15,7 @@ const actorId = member.actorId;
 
 const overlayInput = document.getElementById("link-overlay") as HTMLInputElement;
 // Les messages s'affichent déjà dans la source Re:log ; cette source seule sert aux scènes sans Re:log.
-overlayInput.value = `${appUrl("modules/terminal/overlay.html")}?u=${encodeURIComponent(actorId)}`;
+overlayInput.value = `${siteUrl("modules/terminal/overlay.html")}?u=${encodeURIComponent(actorId)}`;
 overlayInput.addEventListener("focus", () => overlayInput.select());
 
 const copyBtn = document.getElementById("copy-overlay") as HTMLButtonElement;

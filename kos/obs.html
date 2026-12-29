@@ -5,147 +5,154 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>K-OS // INSTALLER OBS</title>
     <link rel="stylesheet" href="/src/theme.css" />
+    <link rel="stylesheet" href="/src/app/lignes.css" />
     <style>
-      .page { max-width: 900px; }
-      .steps { display: grid; gap: 14px; }
-      .step h4 { display: flex; align-items: center; gap: 10px; }
-      .step h4 .n { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--accent-low); color: var(--accent-neon); font: 700 12px var(--font-mono); flex: none; }
-      .step.done h4 .n { background: var(--status-online); color: #000; }
-      :root[data-kos-theme="minimal"] .step h4 .n { background: rgba(255, 255, 255, 0.2); color: var(--ink-text); }
-      ol.how { margin: 0 0 12px; padding-left: 20px; color: var(--text-dim); font-size: 13px; line-height: 1.7; }
-      ol.how b { color: var(--text-main); }
-      .conn { display: grid; grid-template-columns: 110px minmax(0, 1fr) auto; gap: 8px; align-items: end; }
-      @media (max-width: 560px) { .conn { grid-template-columns: 1fr; } }
-      .scene-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }
-      .scard { --m: #b77cff; display: grid; background: var(--panel-bg-alt); border: 1px solid var(--border); border-radius: 2px; overflow: hidden; transition: border-color .2s, box-shadow .2s, transform .2s; }
-      .scard.with-relog { border-color: color-mix(in srgb, var(--accent-neon) 60%, var(--border)); box-shadow: 0 0 14px color-mix(in srgb, var(--accent-neon) 18%, transparent); }
-      .scard.pending { border-style: dashed; border-color: #ffcc33; box-shadow: 0 0 14px rgba(255, 204, 51, 0.15); }
-      .scard .thumb { position: relative; aspect-ratio: 16 / 9; overflow: hidden; background: linear-gradient(135deg, #0d1117, #05070a); }
-      .scard .thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .4s; }
-      .scard .thumb.loaded img { opacity: 1; }
-      .scard .thumb .noimg { position: absolute; inset: 0; display: grid; place-items: center; font-size: 11px; color: var(--text-faint); letter-spacing: 1px; }
-      .scard .thumb.loaded .noimg { display: none; }
-      .scard:not(.with-relog):not(.with-module) .thumb img { filter: saturate(0.5) brightness(0.75); }
-      .ov-relog { position: absolute; inset: 5px; border: 2px solid var(--accent-neon); border-radius: 4px; box-shadow: 0 0 10px var(--accent-neon), inset 0 0 12px color-mix(in srgb, var(--accent-neon) 35%, transparent); opacity: 0; transform: scale(1.04); transition: opacity .25s, transform .25s; pointer-events: none; }
-      .ov-relog span { position: absolute; left: 6px; top: 5px; padding: 1px 6px; border-radius: 3px; background: var(--accent-neon); color: #000; font: 800 9px var(--font-mono); letter-spacing: 1.5px; }
-      .with-relog .ov-relog { opacity: 1; transform: none; }
-      .ov-module { position: absolute; left: 4%; top: 22%; height: 52%; width: 17%; display: grid; grid-template-rows: repeat(6, 1fr); gap: 5%; opacity: 0; transform: translateX(-8px); transition: opacity .25s, transform .25s; pointer-events: none; }
-      .ov-module i { background: rgba(10, 11, 13, 0.85); border-left: 3px solid var(--m); border-radius: 0 3px 3px 0; box-shadow: 0 0 6px color-mix(in srgb, var(--m) 50%, transparent); }
-      .with-module .ov-module { opacity: 1; transform: none; }
-      .scard .badge { position: absolute; right: 6px; top: 6px; padding: 2px 8px; border-radius: 999px; font-size: 10px; font-weight: 700; background: #ffcc33; color: #000; }
-      .scard .badge:empty { display: none; }
-      .scard .badge.rem { background: var(--status-offline); color: var(--text-strong); }
-      .scard .meta { display: grid; padding: 8px 10px 2px; min-width: 0; }
-      .scard .meta b { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-      .scard .meta small { font-size: 11px; color: var(--text-faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-      .scard.nested .meta b { color: var(--text-dim); }
-      .scard .tgs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 8px 10px 10px; }
-      .tg { padding: 6px 4px; font-size: 12px; font-weight: 600; border-radius: 2px; background: transparent; border: 1px solid var(--border); color: var(--text-dim); position: relative; }
-      .tg:hover { color: var(--text-main); border-color: var(--text-dim); }
-      .tg.relog.on { background: var(--accent-low); border-color: var(--accent-neon); color: var(--accent-neon); }
-      .tg.module.on { background: color-mix(in srgb, var(--m) 18%, transparent); border-color: var(--m); color: var(--m); }
-      .scard .tg.module { --m: #b77cff; }
-      .tg.chg::after { content: ""; position: absolute; right: 5px; top: 5px; width: 6px; height: 6px; border-radius: 50%; background: #ffcc33; }
-      @media (max-width: 520px) {
-        .scene-grid { grid-template-columns: 1fr 1fr; gap: 8px; }
-        .scard .meta { padding: 6px 8px 0; }
-        .scard .meta small { display: none; }
-        .scard .tgs { grid-template-columns: 1fr; gap: 4px; padding: 6px 8px 8px; }
-        .tg { padding: 5px 4px; font-size: 11px; }
+      body.rg-page .page { max-width: 860px; gap: 0; }
+      .kos-in-cockpit body.rg-page .page, body.kos-in-cockpit.rg-page .page { margin: 0; padding: 18px 20px 28px; }
+      .rg-page .rg-titre { margin-bottom: 10px; }
+      .intro { margin: 0 0 22px; }
+      .tete { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 8px 16px; margin-bottom: 8px; }
+      .tete .rg-aide b { color: var(--text-main); }
+      .rg-ligne a.btn { color: var(--text-main); text-decoration: none; }
+      .conn { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; flex-basis: 100%; }
+      .conn .field label { color: var(--text-dim); font: 600 13px var(--font-ui); letter-spacing: 0; text-transform: none; }
+      .conn #obs-port { width: 90px; }
+      .aide-obs { flex-basis: 100%; }
+      details > summary { width: fit-content; cursor: pointer; color: var(--text-dim); font: 600 14px/1.4 var(--font-ui); }
+      details > summary:hover { color: var(--text-strong); }
+      details ol { margin: 8px 0 0; padding-left: 22px; line-height: 1.7; }
+      .scene { flex-wrap: nowrap; justify-content: flex-start; padding: 10px 16px; gap: 14px; }
+      .scene .rg-texte { flex: 1 1 0; }
+      .scene h3 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .vignette { flex: none; width: 112px; aspect-ratio: 16 / 9; overflow: hidden; background: rgba(0, 0, 0, 0.45); border: 1px solid var(--border); }
+      .vignette img { display: block; width: 100%; height: 100%; object-fit: cover; opacity: 0; }
+      .vignette img[src] { opacity: 1; }
+      .cases { flex: none; display: flex; gap: 18px; }
+      .cases .check { min-height: 32px; color: var(--text-main); font: 600 14px var(--font-ui); }
+      .scene.change .rg-etat { color: var(--text-strong); font-weight: 600; }
+      .propre { display: grid; gap: 3px; margin: 6px 0 0; padding: 0; list-style: none; }
+      .propre li { padding-left: 12px; border-left: 3px solid var(--status-online); overflow-wrap: anywhere; }
+      .propre .moins { border-color: var(--status-offline); color: var(--text-dim); }
+      #propre > .rg-aide { margin-bottom: 12px; }
+      #propre .appliquer { margin: 14px 0 0; }
+      #propre-dit { overflow-wrap: anywhere; }
+      #propre-dit:empty { display: none; }
+      .pied { padding: 10px 16px; border-top: 1px solid var(--border); }
+      .appliquer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 26px; padding: 12px 16px; background: var(--panel-solid); border: 1px solid var(--border-strong); border-top-width: 2px; }
+      .appliquer .rg-aide { flex: 1 1 240px; max-width: none; }
+      .appliquer .feedback { flex-basis: 100%; margin: 0; }
+      .appliquer .feedback:empty { display: none; }
+      @media (max-width: 560px) {
+        .scene { flex-wrap: wrap; }
+        .vignette { width: 72px; }
+        .cases { flex-basis: 100%; }
       }
-      .grid-foot { display: flex; justify-content: center; margin-top: 12px; }
-      .applybar { position: sticky; bottom: 0; z-index: 5; margin: 16px -16px -16px; padding: 12px 16px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; background: color-mix(in srgb, var(--panel-bg) 94%, transparent); backdrop-filter: blur(6px); border-top: 1px solid var(--border); border-radius: 0 0 var(--radius) var(--radius); }
-      .applybar .feedback { flex-basis: 100%; margin: 0; }
-      .legend { display: grid; gap: 4px; font-size: 12px; color: var(--text-dim); margin: 0 0 12px; }
-      .legend b { color: var(--text-main); }
-      .summary { font-size: 13px; color: var(--text-dim); min-height: 18px; }
-      .sum { display: grid; gap: 6px; margin: 0 0 14px; }
-      .sum-t { margin: 4px 0 2px; font: 600 10.5px var(--font-mono); letter-spacing: 3px; color: var(--text-faint); }
-      .sum-row { display: flex; align-items: center; gap: 10px; padding: 8px 12px; background: rgba(0,0,0,.28); border: 1px solid var(--border); font-size: 13px; }
-      .sum-row.on { border-color: rgba(var(--accent-rgb), .6); }
-      .sum-row.off { opacity: .45; }
-      .sum-row.off b { text-decoration: line-through; }
-      .sum-row small { color: var(--text-faint); }
-      .sum-row a { margin-left: auto; font-size: 12px; }
-      details.manual { margin-top: 12px; }
-      details.manual summary { cursor: pointer; color: var(--text-dim); font-size: 12px; }
-      details.manual .docks { margin-top: 10px; }
-      .docks { display: grid; gap: 8px; }
-      .dock-row { display: grid; grid-template-columns: 150px minmax(0, 1fr) auto auto; gap: 8px; align-items: center; }
-      .dock-row b { font-size: 13px; }
-      .dock-row input { font-family: var(--font-mono); font-size: 11px; }
-      @media (max-width: 560px) { .dock-row { grid-template-columns: 1fr auto auto; } .dock-row b { grid-column: 1 / -1; } }
     </style>
   </head>
-  <body>
+  <body class="rg-page">
     <main class="page">
-      <header class="page-head">
-        <h1>🧩 Installer dans OBS</h1>
-        <p>Le K-OS ajoute lui-même ses sources dans tes scènes OBS, au bon format. Tu peux revenir ici à tout moment pour vérifier ou réparer.</p>
-      </header>
+      <h1 class="rg-titre">Installer dans OBS</h1>
+      <p class="rg-aide intro">Coche les scènes où tu veux voir le K-OS : il s'y ajoute tout seul, au bon format.</p>
 
-      <div class="steps">
-        <section class="panel" id="obs-summary">
-          <h4>Ce qui sera installé</h4>
-          <div class="sum-t">// DANS TES SCÈNES</div>
-          <div class="sum" id="sum-scenes"></div>
-          <div class="sum-t">// PANNEAU</div>
-          <div class="sum"><div class="sum-row on">🎛 <b>Cockpit</b> <small>ses onglets suivent tes outils</small></div></div>
-          <p class="hint" style="margin:0">D'après tes outils allumés sur l'<a href="index.html">Accueil</a>. Un outil éteint n'est jamais retiré d'OBS : il n'affiche plus rien.</p>
-        </section>
-
-        <section class="panel step" id="step-connect">
-          <h4><span class="n">1</span> Relier cette page à OBS</h4>
-          <ol class="how">
-            <li>Dans OBS : <b>Outils → Paramètres du serveur WebSocket</b>.</li>
-            <li>Coche <b>Activer le serveur WebSocket</b>, puis <b>Appliquer</b>.</li>
-            <li>Clique <b>Afficher les infos de connexion</b> et copie le <b>mot de passe du serveur</b>.</li>
-            <li>Colle-le ci-dessous. Il reste dans ce navigateur, il n'est envoyé nulle part ailleurs qu'à ton OBS.</li>
-          </ol>
-          <p class="hint" style="margin:0 0 12px">Astuce : le plus fiable est d'ouvrir cette page <b>dans OBS</b>, dans le Cockpit (étape 3). Dans Chrome, accepte la demande d'accès au réseau local si elle apparaît.</p>
-          <form class="conn" id="conn-form" autocomplete="off">
-            <div class="field"><label class="field-label" for="obs-port">Port</label><input id="obs-port" inputmode="numeric" value="4455" /></div>
-            <div class="field"><label class="field-label" for="obs-pass">Mot de passe du serveur</label><input id="obs-pass" type="password" autocomplete="off" placeholder="Mot de passe OBS WebSocket" /></div>
-            <button type="submit" class="primary" id="obs-connect">Se connecter</button>
-          </form>
-          <div class="feedback" id="conn-feedback" aria-live="polite"></div>
-        </section>
-
-        <section class="panel step" id="step-scenes" hidden>
-          <h4><span class="n">2</span> Choisir où afficher le K-OS</h4>
-          <div class="legend">
-            <span><b>Re:log</b> : ce que les autres t'envoient (GIF, salons, signaux, watch-party). À mettre sur toutes les scènes où tu veux les recevoir.</span>
-            <span><b>Module</b> : ton module du moment (ex. équipe PokeMMO), seulement là où tu le veux.</span>
+      <section class="rg-part">
+        <h2>Liaison</h2>
+        <div class="rg-liste">
+          <div class="rg-ligne">
+            <div class="rg-texte"><h3>OBS</h3><p class="rg-etat" id="obs-etat" role="status"></p></div>
+            <div class="btn-row">
+              <a class="btn btn-sm" id="obs-reglages" href="app.html#reglages" hidden>Ouvrir les réglages</a>
+              <button type="button" class="btn-sm" id="obs-refresh" hidden>Relire OBS</button>
+              <button type="button" class="btn-sm" id="obs-couper" hidden>Se déconnecter</button>
+            </div>
+            <form class="conn" id="conn-form" autocomplete="off" hidden>
+              <div class="field"><label for="obs-port">Port</label><input id="obs-port" inputmode="numeric" value="4455" /></div>
+              <div class="field"><label for="obs-pass">Mot de passe du serveur</label><input id="obs-pass" type="password" autocomplete="off" /></div>
+              <button type="submit" class="primary btn-sm" id="obs-connect">Relier</button>
+            </form>
+            <details class="aide-obs" id="aide-obs" hidden>
+              <summary>Où trouver le mot de passe ?</summary>
+              <ol class="rg-aide">
+                <li>Dans OBS : <b>Outils → Paramètres du serveur WebSocket</b>.</li>
+                <li>Coche <b>Activer le serveur WebSocket</b>, puis <b>Appliquer</b>.</li>
+                <li>Clique <b>Afficher les infos de connexion</b> et copie le mot de passe.</li>
+              </ol>
+              <p class="rg-aide">Il ne va qu'à ton OBS, sur ce PC. Si ton navigateur demande l'accès au réseau local, accepte.</p>
+            </details>
           </div>
-          <div class="btn-row" style="margin-bottom:10px">
-            <button class="btn-sm" id="all-relog">Re:log partout</button>
-            <button class="btn-sm" id="none-relog">Re:log nulle part</button>
-            <button class="btn-sm push" id="obs-refresh" title="Relire l'état d'OBS">↻ Relire OBS</button>
+        </div>
+      </section>
+
+      <section class="rg-part" id="propre" hidden>
+        <h2>Remettre le K-OS au propre</h2>
+        <p class="rg-aide">K-OS copie d'abord tes scènes, pose les nouvelles sources, puis retire les anciennes. Le reste de tes scènes ne bouge pas.</p>
+        <div class="rg-liste" id="propre-liste"></div>
+        <div class="appliquer">
+          <p class="rg-aide" id="propre-resume"></p>
+          <button type="button" class="primary btn-sm" id="propre-go">Copier mes scènes et ranger</button>
+        </div>
+      </section>
+      <p class="feedback" id="propre-dit" role="status"></p>
+
+      <div id="step-scenes" hidden>
+        <div class="appliquer">
+          <p class="rg-aide" id="plan-summary"></p>
+          <button type="button" class="primary btn-sm" id="obs-apply">Appliquer dans OBS</button>
+          <div class="feedback" id="apply-feedback" aria-live="polite"></div>
+        </div>
+        <section class="rg-part">
+          <div class="tete">
+            <div class="rg-texte">
+              <h2>Tes scènes</h2>
+              <p class="rg-aide" id="aide-relog"><b>Overlay</b> : ce que les autres t'envoient (GIF, salons, signaux, watch-party).</p>
+              <p class="rg-aide" id="aide-module"><b>Module</b> : ton module du moment, par exemple ton équipe PokeMMO.</p>
+            </div>
+            <div class="btn-row">
+              <button type="button" class="btn-sm" id="all-relog">Overlay partout</button>
+              <button type="button" class="btn-sm" id="none-relog">Nulle part</button>
+            </div>
           </div>
-          <div class="scene-grid" id="scene-grid" aria-label="Scènes OBS"></div>
-          <div class="grid-foot"><button class="btn-sm" id="nested-toggle" hidden title="Scènes utilisées comme source dans d'autres scènes (Chanson, Alerte…) : le K-OS n'y est généralement pas utile."></button></div>
-          <label class="check" id="watch-scene-opt" style="margin-top:12px"><input type="checkbox" id="make-watch" checked /> Créer une scène « K-OS · Watch-party » (Re:log seul, pour regarder des vidéos ensemble)</label>
-          <div class="applybar">
-            <button class="primary" id="obs-apply">Appliquer dans OBS</button>
-            <span class="summary" id="plan-summary"></span>
-            <div class="feedback" id="apply-feedback" aria-live="polite"></div>
+          <div class="rg-liste">
+            <div id="scene-grid"></div>
+            <div class="pied" id="nested-pied" hidden><button type="button" class="btn-sm" id="nested-toggle"></button></div>
           </div>
         </section>
-
-        <section class="panel step" id="step-docks">
-          <h4><span class="n">3</span> Ajouter le Cockpit dans OBS</h4>
-          <ol class="how">
-            <li>Dans OBS : <b>Docks → Docks de navigateur personnalisés…</b></li>
-            <li>Nom : <b>K-OS Cockpit</b>, adresse : celle ci-dessous, puis <b>Appliquer</b>.</li>
-            <li>Connecte-toi une fois avec Google dans le dock.</li>
-          </ol>
-          <div class="docks" id="docks"></div>
-          <details class="manual">
-            <summary>Je préfère copier les liens moi-même</summary>
-            <div class="docks" id="manual"></div>
-          </details>
+        <section class="rg-part" id="scenes-plus">
+          <h2>Scènes en plus</h2>
+          <div class="rg-liste">
+            <div class="rg-ligne" id="starting-ligne"><div class="rg-texte"><h3>Starting soon</h3><p class="rg-aide" id="starting-etat"></p></div></div>
+            <div class="rg-ligne" id="watch-scene-opt">
+              <div class="rg-texte"><h3><label for="make-watch">Watch-party</label></h3><p class="rg-aide">Une scène avec l'overlay seul, pour regarder des vidéos ensemble</p></div>
+              <input type="checkbox" id="make-watch" checked />
+            </div>
+          </div>
         </section>
       </div>
+
+      <section class="rg-part" id="part-main">
+        <h2>À installer depuis leur page</h2>
+        <div class="rg-liste" id="a-part"></div>
+      </section>
+
+      <section class="rg-part" id="step-docks">
+        <h2>Cockpit</h2>
+        <div class="rg-liste">
+          <div class="rg-ligne">
+            <div class="rg-texte">
+              <h3>Ajouter le Cockpit dans OBS</h3>
+              <p class="rg-aide">Dans OBS : Docks → Docks de navigateur personnalisés… Donne-lui un nom, colle l'adresse, puis Appliquer. Connecte-toi une fois avec Google dedans.</p>
+            </div>
+            <div class="btn-row" id="docks"></div>
+          </div>
+        </div>
+      </section>
+
+      <details class="rg-part">
+        <summary>Ajouter les sources à la main</summary>
+        <p class="rg-aide" style="margin: 8px 0 12px">Copie une adresse dans une source navigateur d'OBS, en 1920 × 1080.</p>
+        <div class="rg-liste" id="manual"></div>
+      </details>
+
+      <p class="rg-aide">Seuls tes outils allumés apparaissent ici. <a href="index.html">Choisir mes outils</a></p>
     </main>
     <script type="module" src="/src/pages/obs.ts"></script>
   </body>

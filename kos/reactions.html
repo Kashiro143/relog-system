@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>K-OS // RÉACTIONS DU CHAT</title>
+    <link rel="stylesheet" href="/src/theme.css" />
+    <link rel="stylesheet" href="/src/app/lignes.css" />
+    <style>
+      body.rg-page .page { max-width: 860px; }
+      .intro { margin: 0 0 22px; }
+      label.rg-ligne { cursor: pointer; }
+      .rg-page .page label.rg-ligne { letter-spacing: 0; text-transform: none; }
+      .essais { display: flex; flex-wrap: wrap; gap: 8px; }
+      .rg-page .essais button { padding: 4px 12px; font-size: 20px; line-height: 1.3; }
+      .essais button span { margin-left: 8px; font: 600 14px var(--font-ui); letter-spacing: 0; text-transform: none; }
+      #commandes { margin-top: 0; }
+      .rg-ligne code { user-select: all; }
+    </style>
+  </head>
+  <body class="rg-page">
+    <main class="page">
+      <h1 class="rg-titre">Réactions du chat</h1>
+      <p class="rg-aide intro">Ton chat lance des emojis qui montent dans un coin de ton stream, puis s'effacent. Leur place se règle dans <a href="disposition.html">Disposition</a>.</p>
+      <section class="rg-part"><h2>Ce que le chat peut faire</h2><div class="rg-liste" id="options"></div></section>
+      <section class="rg-part"><h2>Essayer sur ton stream</h2><div class="essais" id="essais"></div><p class="feedback" id="dit" role="status"></p></section>
+      <section class="rg-part"><h2>Ce que tes viewers écrivent</h2><div class="rg-liste" id="commandes"></div><p class="rg-aide" style="margin-top: 8px">En ajoutant <code>anon</code> après la commande, leur pseudo reste caché.</p></section>
+    </main>
+    <script type="module" src="/src/pages/reactions.ts"></script>
+  </body>
+</html>

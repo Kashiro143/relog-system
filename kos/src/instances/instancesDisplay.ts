@@ -1,6 +1,6 @@
 import { serverNow } from "../relog/serverTime";
 import { qrSvg } from "../console/qr";
-import { appUrl } from "../appUrl";
+import { siteUrl } from "../app/siteUrl";
 import { watchGuard, watchKill, watchNewActs, watchOpen, watchSettings, base, type GifResult } from "./data";
 import { clipSrc, watchClips, type ClipItem } from "./clips";
 import { CLIP_MAX_SECONDS, GIF_SECONDS, GUARD_STALE, PROJECTILES, arc, cleanSettings, type Act, type InstSettings, type OpenInst } from "./model";
@@ -78,7 +78,7 @@ export function mountInstancesDisplay(fx: HTMLElement, zone: HTMLElement, target
   const since = serverNow();
 
   // ---------- Infos (pseudos, QR, hors ligne) ----------
-  const link = `${appUrl("instance.html")}?u=${encodeURIComponent(actor)}`;
+  const link = `${siteUrl("instance.html")}?u=${encodeURIComponent(actor)}`;
   const qr = qrSvg(link);
   function drawInfo() {
     if (muted || !settings.on) {

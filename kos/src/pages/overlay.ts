@@ -1,3 +1,4 @@
+import { watchCoupe } from "../app/coupeLive";
 import { Kernel } from "../kernel";
 import { mountTerminalDisplay } from "../modules/terminal/terminalDisplay";
 import { watchMuted } from "../relog/overlayControl";
@@ -16,6 +17,7 @@ import { mountInstancesDisplay } from "../instances/instancesDisplay";
 import { CATALOG } from "../tools";
 import { watchActorTools } from "../toolsLive";
 import { mountOverlayStyle } from "../overlay/overlayStyle";
+import { mountVisuDisplay } from "../visu/visuDisplay";
 
 const container = document.getElementById("module-container") as HTMLIFrameElement;
 // ?module=0 : le module (ex. équipe PokeMMO) est affiché par sa propre source OBS (module.html).
@@ -31,6 +33,12 @@ const kernel = new Kernel("overlay", { container, modules: withModule, presence:
 
 // Style choisi par le propriétaire de l'overlay dans Mon compte (Cockpit par défaut).
 if (kernel.actorId) mountOverlayStyle(kernel.actorId);
+
+// Tout couper : ce que jouent les protocoles se cache aussi. Le module reste.
+if (kernel.actorId)
+  watchCoupe(kernel.actorId, (on) => {
+    for (const id of ["mode-layer", "element-layer", "stage-layer", "rain-layer"]) document.getElementById(id)!.style.opacity = on ? "0" : "";
+  });
 
 if (kernel.actorId && plan) {
   mountModeDisplay(document.getElementById("mode-layer")!, kernel.actorId, { plan });
@@ -65,8 +73,18 @@ if (kernel.actorId && plan) {
   let watchOn = true;
   let gifOn = true;
   let instOn = true;
+  // Visualiseur : par-dessus la watch-party, dont le son se coupe sur ce stream tant qu'il montre quelque chose.
+  let visuActif = false;
+  const visu = params.get("preview") !== "1"
+    ? mountVisuDisplay(document.getElementById("visu-layer")!, kernel.actorId, {
+        actif(on) {
+          visuActif = on;
+          applyVideo();
+        },
+      })
+    : null;
   const applyVideo = () => {
-    roomDisplay.setMuted(muted || !watchOn);
+    roomDisplay.setMuted(muted || !watchOn || visuActif);
     gifs.setMuted(muted || !gifOn);
     instances.setMuted(muted || !instOn);
   };
@@ -80,9 +98,22 @@ if (kernel.actorId && plan) {
     instOn = active("instances");
     applyVideo();
   });
-  watchMuted(kernel.actorId, (value) => {
-    muted = value;
+  let panique = false;
+  let coupe = false;
+  // Le bouton panique du groupe et Tout couper restent distincts : l'un ou l'autre suffit.
+  const applyMuted = () => {
+    muted = panique || coupe;
     collective.style.display = muted ? "none" : "";
+    // Cacher ne coupe pas le son d'une vidéo : le Visualiseur se met aussi en pause.
+    visu?.setCoupe(muted);
     applyVideo();
+  };
+  watchMuted(kernel.actorId, (value) => {
+    panique = value;
+    applyMuted();
+  });
+  watchCoupe(kernel.actorId, (on) => {
+    coupe = on;
+    applyMuted();
   });
 }

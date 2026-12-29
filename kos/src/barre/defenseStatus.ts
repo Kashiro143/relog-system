@@ -47,7 +47,7 @@ export function defenseStatus(prev: BarreState | null, s: BarreState, now: numbe
   const ms = e && e.text in EFFECT_MS ? EFFECT_MS[e.text as keyof typeof EFFECT_MS] : 0;
   const soon = e && s.faults.find((f) => f.kind === "bouton" && f.attack === attackOf(e.seq) && isLive(f, now));
   if (e && soon) return { tone: "info", title: BUGS.find((b) => b.id === e.text)?.title ?? "Bug en cours", text: `Lancé par ${soon.user}. Prépare-toi : un bouton arrive.`, until: soon.from ?? now };
-  if (e && now < e.at + ms) return { tone: "info", title: BUGS.find((b) => b.id === e.text)!.title, text: `Lancé par ${e.user ?? "Agent_Test"}. Rien à réparer, ça passe tout seul.`, until: e.at + ms };
+  if (e && ms && now < e.at + ms) return { tone: "info", title: BUGS.find((b) => b.id === e.text)!.title, text: `Lancé par ${e.user ?? "Agent_Test"}. Rien à réparer, ça passe tout seul.`, until: e.at + ms };
   const a = activeEffets(s.effets, now);
   if (a.fusible) return { tone: "bad", title: "Bugs doublés", text: "Le fusible a sauté. Il se répare tout seul.", until: s.effets.fusible!.until };
   if (a.bords) return { tone: "bad", title: "Bords corrompus", text: "La corruption finit par partir toute seule.", until: s.effets.bords!.until };

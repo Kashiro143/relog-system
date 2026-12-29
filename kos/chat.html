@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Chat K-OS</title>
+    <!-- Sans theme.css : son fond animé coûterait de la carte graphique par-dessus le jeu. -->
+    <link rel="stylesheet" href="/src/chat/chat.css" />
+  </head>
+  <body class="souris">
+    <header>
+      <span id="bandeau">Chat K-OS</span>
+      <button type="button" id="jeu">Revenir au jeu</button>
+    </header>
+    <p id="avis" role="status" hidden></p>
+    <main id="liste" tabindex="-1"></main>
+    <button type="button" id="bas" hidden>Nouveaux messages</button>
+    <section id="personne" aria-labelledby="personne-nom" hidden>
+      <div class="tete"><h2 id="personne-nom"></h2><button type="button" id="personne-fermer">Fermer</button></div>
+      <div id="personne-liste" tabindex="0"></div>
+    </section>
+    <script type="module" src="/src/pages/chat.ts"></script>
+  </body>
+</html>

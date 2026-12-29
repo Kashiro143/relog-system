@@ -1110,6 +1110,84 @@
           }
         }
       },
+      "moteur": {
+        "$actor": {
+          ".read": true,
+          ".write": "(auth != null && auth.token.email_verified == true && root.child('auth/invites').child(auth.token.email.toLowerCase().replace('.', ',')).child('actorId').val() == $actor)",
+          "$role": {
+            ".validate": "($role == 'live' || $role == 'voix') && newData.hasChildren(['id', 'type', 'at'])",
+            "id": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40" },
+            "type": { ".validate": "newData.val() == 'programme' || newData.val() == 'page'" },
+            "at": { ".validate": "newData.isNumber() && newData.val() <= now" },
+            "$other": { ".validate": false }
+          }
+        }
+      },
+      "startingsoon": {
+        "$actor": {
+          ".read": true,
+          ".write": "(auth != null && auth.token.email_verified == true && root.child('auth/invites').child(auth.token.email.toLowerCase().replace('.', ',')).child('actorId').val() == $actor)",
+          "skin": { ".validate": "newData.val() == 'classic' || newData.val() == 'techwear'" },
+          "holdSeconds": { ".validate": "newData.isNumber() && newData.val() >= 2 && newData.val() <= 30" },
+          "liveId": { ".validate": "newData.isString() && newData.val().length <= 20" },
+          "startAt": { ".validate": "newData.isNumber()" },
+          "guest": { ".validate": "newData.isString() && newData.val().length <= 40" },
+          "gameScene": { ".validate": "newData.isString() && newData.val().length <= 80" },
+          "profiles": {
+            "$p": {
+              ".validate": "$p.matches(/^p[0-9][0-9]$/) && newData.hasChildren(['name', 'kind'])",
+              "name": { ".validate": "newData.isString() && newData.val().length <= 40" },
+              "kind": { ".validate": "newData.val() == 'general' || newData.val() == 'jeu' || newData.val() == 'invite' || newData.val() == 'event'" },
+              "on": { ".validate": "newData.isBoolean()" },
+              "messages": {
+                "$m": {
+                  ".validate": "$m.matches(/^m[0-9][0-9]$/) && newData.hasChildren(['text'])",
+                  "text": { ".validate": "newData.isString() && newData.val().length <= 500" },
+                  "active": { ".validate": "newData.isBoolean()" },
+                  "raid": { ".validate": "newData.isBoolean()" },
+                  "$other": { ".validate": false }
+                }
+              },
+              "$other": { ".validate": false }
+            }
+          },
+          "cmd": {
+            ".validate": "newData.hasChildren(['seq', 'text'])",
+            "seq": { ".validate": "newData.isNumber()" },
+            "text": { ".validate": "newData.isString() && newData.val().length <= 500" },
+            "raid": { ".validate": "newData.isBoolean()" },
+            "$other": { ".validate": false }
+          },
+          "$other": { ".validate": false }
+        }
+      },
+      "coupe": {
+        "$actor": {
+          ".read": true,
+          ".write": "(auth != null && auth.token.email_verified == true && root.child('auth/invites').child(auth.token.email.toLowerCase().replace('.', ',')).child('actorId').val() == $actor)",
+          ".validate": "newData.hasChildren(['on', 'at'])",
+          "on": { ".validate": "newData.isBoolean()" },
+          "at": { ".validate": "newData.isNumber() && newData.val() <= now" },
+          "$other": { ".validate": false }
+        }
+      },
+      "visu": {
+        "$actor": {
+          ".read": true,
+          ".write": "(auth != null && auth.token.email_verified == true && root.child('auth/invites').child(auth.token.email.toLowerCase().replace('.', ',')).child('actorId').val() == $actor)",
+          ".validate": "newData.hasChildren(['id', 'genre', 'state', 'position', 'updatedAt', 'cell', 'width', 'cadre', 'volume'])",
+          "id": { ".validate": "newData.isString() && newData.val().matches(/^[0-9a-f]{16}$/)" },
+          "genre": { ".validate": "newData.val() == 'video' || newData.val() == 'image'" },
+          "state": { ".validate": "newData.val() == 'playing' || newData.val() == 'paused'" },
+          "position": { ".validate": "newData.isNumber() && newData.val() >= 0" },
+          "updatedAt": { ".validate": "newData.isNumber() && newData.val() <= now" },
+          "cell": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 8" },
+          "width": { ".validate": "newData.val() == 640 || newData.val() == 960 || newData.val() == 1280 || newData.val() == 1600 || newData.val() == 1920" },
+          "cadre": { ".validate": "newData.val() == 'fenetre' || newData.val() == 'coins'" },
+          "volume": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100" },
+          "$other": { ".validate": false }
+        }
+      },
       "barre": {
         "$actor": {
           ".read": true,

@@ -126,6 +126,8 @@ export class KnetReader {
   private lastPost = new Map<string, number>();
   settings: KnetSettings = DEFAULT_SETTINGS;
   posts: PostMap = {};
+  /** Tout couper : les messages du chat sont ignorés. */
+  coupe = false;
   onLog?: (l: ReaderLog) => void;
   onStatus?: (s: "connecting" | "connected" | "closed") => void;
 
@@ -151,6 +153,7 @@ export class KnetReader {
   }
 
   private async handle(m: ChatMessage) {
+    if (this.coupe) return;
     const low = m.text.trim().toLowerCase();
     const cmd = (this.settings.command || "!knet").toLowerCase();
     try {

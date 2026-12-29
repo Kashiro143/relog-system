@@ -45,13 +45,14 @@ function injectStyleOnce() {
   document.head.appendChild(style);
 }
 
-export function mountPokemmoOverlay(root: HTMLElement, actorId: string) {
+/** Rend l'arrêt de l'écoute (aperçu de la régie ; l'overlay, lui, reste ouvert). */
+export function mountPokemmoOverlay(root: HTMLElement, actorId: string): () => void {
   injectStyleOnce();
   root.classList.add("kos-pkmn-root");
 
   let prevTeam: Team = {};
 
-  watchLayout(actorId, (layout) => {
+  const stopLayout = watchLayout(actorId, (layout) => {
     root.style.left = `${layout.x}px`;
     root.style.top = `${layout.y}px`;
     root.style.transform = `scale(${layout.s})`;
@@ -59,7 +60,7 @@ export function mountPokemmoOverlay(root: HTMLElement, actorId: string) {
     root.style.setProperty("--pkmn-text", layout.colorText);
   });
 
-  watchTeam(actorId, (team, order) => render(team, order));
+  const stopTeam = watchTeam(actorId, (team, order) => render(team, order));
 
   function render(team: Team, order: Order) {
     root.innerHTML = "";
@@ -73,17 +74,25 @@ export function mountPokemmoOverlay(root: HTMLElement, actorId: string) {
       const shouldGlitch = slot.status !== prevStatus && slot.status !== 0;
 
       const card = document.createElement("div");
-      card.className = `kos-pkmn-card status-${slot.status}`;
+      card.className = `kos-pkmn-card status-${Number(slot.status) || 0}`;
       card.innerHTML = `
-        <img src="${animatedSpriteUrl(slot.pokemonId)}" class="kos-pkmn-img ${shouldGlitch ? "glitch" : ""}"
-             onerror="this.src='${staticSpriteUrl(slot.pokemonId)}'">
+        <img src="${animatedSpriteUrl(Number(slot.pokemonId) || 0)}" class="kos-pkmn-img ${shouldGlitch ? "glitch" : ""}"
+             onerror="this.src='${staticSpriteUrl(Number(slot.pokemonId) || 0)}'">
         <div class="kos-pkmn-info">
-          <div class="kos-pkmn-name">${slot.nickname || slot.pokemonName || "???"}</div>
-          <div class="kos-pkmn-sub">${slot.nickname ? slot.pokemonName : ""}</div>
+          <div class="kos-pkmn-name"></div>
+          <div class="kos-pkmn-sub"></div>
         </div>`;
+      // Écrits par un membre : posés comme du texte, jamais comme du HTML.
+      card.querySelector(".kos-pkmn-name")!.textContent = slot.nickname || slot.pokemonName || "???";
+      card.querySelector(".kos-pkmn-sub")!.textContent = slot.nickname ? slot.pokemonName : "";
       root.appendChild(card);
     }
 
     prevTeam = JSON.parse(JSON.stringify(team));
   }
+
+  return () => {
+    stopLayout();
+    stopTeam();
+  };
 }

@@ -7,7 +7,7 @@ import {
   requireMember, watchInvites, watchOwner, createInvite, deleteInvite, claimOwnership, emailKey,
   createInviteCode, watchInviteCodes, revokeInviteCode, deleteInviteCode, inviteCodeState, inviteLink, type InviteCode,
 } from "../auth";
-import { appUrl } from "../appUrl";
+import { siteUrl } from "../app/siteUrl";
 import { watchGiphyKey, setGiphyKey } from "../relog/gifs";
 
 const member = await requireMember({ ownerOnly: true });
@@ -152,7 +152,7 @@ watchOwner((ownerKey) => {
 document.getElementById("owner-claim-btn")!.addEventListener("click", () => claimOwnership(member.email));
 
 const loginLink = document.getElementById("login-link") as HTMLInputElement;
-loginLink.value = appUrl("login.html");
+loginLink.value = siteUrl("login.html");
 document.getElementById("login-copy")!.addEventListener("click", () => navigator.clipboard.writeText(loginLink.value));
 
 const inviteActor = document.getElementById("invite-actor") as HTMLSelectElement;

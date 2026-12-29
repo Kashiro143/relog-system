@@ -1,0 +1,51 @@
+/* La page Visualiseur : à gauche ce que voit le stream et les commandes, à droite la liste. */
+html, body.vz-page { height: 100%; }
+body.vz-page { min-height: 0; padding: 0; overflow: hidden; }
+.vz { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(260px, 1fr); gap: 0 24px; height: 100%; padding: 18px 22px; }
+.vz-gauche, .vz-droite { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+
+.vz-page button { padding: 7px 12px; font: 600 14px var(--font-ui); letter-spacing: 0; text-transform: none; }
+.vz-page button.danger { border-color: #ff8297; color: #ff8297; }
+
+.vz-ecran { position: relative; flex: none; width: 100%; max-height: 50vh; aspect-ratio: 16 / 9; margin: 0 auto; overflow: hidden;
+  background: linear-gradient(160deg, #1d3a34, #11202e 70%); border: 1px solid var(--border); }
+.vz-ecran { width: min(100%, calc(50vh * 16 / 9)); }
+.vz-jeu { position: absolute; inset: 0; display: grid; place-items: center; color: rgba(255, 255, 255, 0.4); font: 400 14px var(--font-ui); }
+.vz-couche { position: absolute; inset: 0; }
+.vz-rien { margin: 0; color: var(--text-dim); font: 400 14px var(--font-ui); }
+
+.vz-rang { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+#avance { flex: 1 1 120px; min-width: 0; }
+.vz-minutage { color: var(--text-dim); font: 400 14px var(--font-ui); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.vz-son { display: flex; align-items: center; gap: 10px; flex: 1 1 220px; font: 400 14px var(--font-ui); }
+.vz-son input { flex: 1; min-width: 0; }
+.vz-son output { width: 44px; color: var(--text-dim); text-align: right; }
+.vz-coche { display: inline-flex; align-items: center; gap: 8px; font: 400 14px var(--font-ui); cursor: pointer; }
+
+.vz-reglages { display: grid; gap: 8px; }
+.vz-reglage { display: grid; grid-template-columns: 70px minmax(0, 1fr); align-items: center; gap: 10px; font: 400 14px var(--font-ui); }
+.vz-reglage[hidden] { display: none; }
+.vz-choix { display: flex; flex-wrap: wrap; gap: 6px; }
+.vz-page .vz-choix button { padding: 5px 11px; }
+.vz-page .vz-choix button[aria-pressed="true"] { background: var(--accent-neon); color: var(--on-accent); }
+.vz-cases { display: grid; grid-template-columns: repeat(3, 26px); gap: 3px; }
+.vz-page .vz-cases button { width: 26px; height: 16px; padding: 0; clip-path: none; }
+
+.vz-tete { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.vz-tete h2 { margin: 0; font: 600 17px var(--font-ui); letter-spacing: 0; text-transform: none; }
+.vz-liste { flex: 1 1 auto; min-height: 0; margin: 0; padding: 0; list-style: none; overflow-y: auto; display: grid; align-content: start; gap: 4px; }
+.vz-ligne { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 7px 8px;
+  background: var(--panel-bg, rgba(0, 0, 0, 0.3)); border-left: 3px solid transparent; cursor: grab; }
+.vz-ligne.courante { border-left-color: var(--accent-neon); background: var(--accent-low); }
+.vz-ligne.absent { opacity: 0.55; }
+.vz-ligne .vz-n { color: var(--text-faint); font: 400 13px var(--font-ui); text-align: right; }
+.vz-ligne .vz-nom { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 14px var(--font-ui); }
+.vz-ligne .vz-nom small { display: block; color: var(--text-faint); font-size: 12px; }
+.vz-ligne.absent .vz-nom small { color: var(--status-offline); }
+.vz-page .vz-ligne button { padding: 3px 8px; font-size: 13px; }
+.vz-ligne.sortable-chosen { outline: 1px solid var(--accent-neon); }
+.vz-vide { margin: 0; color: var(--text-dim); font: 400 14px var(--font-ui); }
+.vz-vide[hidden] { display: none; }
+.vz-etat { min-height: 1.4em; margin: 0; color: var(--text-dim); font: 400 14px var(--font-ui); }
+.vz-etat.err { color: var(--status-offline); }
+.vz-hors { padding: 40px; font: 400 16px var(--font-ui); }

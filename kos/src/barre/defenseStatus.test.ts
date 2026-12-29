@@ -73,3 +73,7 @@ test("épreuve : annoncée, puis son résultat, puis ce qui reste", () => {
   assert.equal(defenseStatus(null, S({ effets: { bords: { ...span, user: "Bob" } } }), NOW)!.title, "Bords corrompus");
   assert.deepEqual(say({}, { event: { seq: 9, kind: "info", text: "bouclier", user: "Bob", at: NOW } }), ["ok", "Bug bloqué"]);
 });
+
+test("notification datée juste après l'heure du PC : rien à dire, et pas de plantage", () => {
+  for (const text of ["gift", "occupee"]) assert.equal(say(null, { event: { seq: 3, kind: text === "gift" ? "test" : "info", text, at: NOW + 40 } }), null);
+});

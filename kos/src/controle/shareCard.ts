@@ -1,7 +1,7 @@
-import { appUrl } from "../appUrl";
+import { siteUrl } from "../app/siteUrl";
 
 // Carte « Salle de contrôle » du Tableau de bord : le lien public à partager.
-const url = appUrl("controle.html");
+const url = siteUrl("controle.html");
 const input = document.getElementById("ctl-url") as HTMLInputElement | null;
 const btn = document.getElementById("ctl-copy");
 const open = document.getElementById("ctl-open") as HTMLAnchorElement | null;

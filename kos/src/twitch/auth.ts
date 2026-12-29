@@ -8,14 +8,14 @@
 // Le jeton de renouvellement d'un client public ne sert qu'une fois : le renouvellement passe
 // par un verrou partagé entre onglets, et relit le stockage une fois le verrou obtenu.
 
-import { authorizeUrl, missingScopes, needsRefresh, parseReturn, parseStored, pkceChallenge, randomString, type Stored } from "./oauth";
+import { SCOPE_CHAINE, TWITCH_FACULTATIFS, TWITCH_SCOPES, authorizeUrl, missingScopes, needsRefresh, parseReturn, parseStored, pkceChallenge, randomString, type Stored } from "./oauth";
+
+import { attendreAccord, lireDemande, type Demande } from "./appareil";
 
 export type { Stored as TwitchSession } from "./oauth";
 
 /** Identifiant public de l'application Twitch « K-OS » (dev.twitch.tv). */
 export const TWITCH_CLIENT_ID = "6q929pnf9qimi9tq8f95eg83aem9p5";
-/** Droits demandés. En ajouter un oblige le streamer à se reconnecter (voir missingTwitchScopes). */
-export const TWITCH_SCOPES = ["channel:manage:redemptions", "moderator:manage:banned_users"];
 
 const STORE = "kos.twitch";
 const FLOW = "kos.twitch.flow";
@@ -34,6 +34,11 @@ export function current(): Stored | null {
 /** Droits de TWITCH_SCOPES absents de la session enregistrée (vide si tout va bien ou si non connecté). */
 export function missingTwitchScopes(s: Stored | null = current()): string[] {
   return s ? missingScopes(s.scopes, TWITCH_SCOPES) : [];
+}
+
+/** K-OS a-t-il l'accord pour changer la catégorie et le titre ? */
+export function peutChangerChaine(s: Stored | null = current()): boolean {
+  return !!s && s.scopes.includes(SCOPE_CHAINE);
 }
 
 function save(s: Stored | null) {
@@ -62,7 +67,7 @@ export async function startLogin(): Promise<void> {
   const verifier = randomString();
   const state = randomString(16);
   sessionStorage.setItem(FLOW, JSON.stringify({ verifier, state }));
-  location.assign(authorizeUrl({ clientId: TWITCH_CLIENT_ID, redirectUri: redirectUri(), scopes: TWITCH_SCOPES, state, challenge: await pkceChallenge(verifier) }));
+  location.assign(authorizeUrl({ clientId: TWITCH_CLIENT_ID, redirectUri: redirectUri(), scopes: [...TWITCH_SCOPES, ...TWITCH_FACULTATIFS], state, challenge: await pkceChallenge(verifier) }));
 }
 
 interface TokenResponse {
@@ -88,6 +93,43 @@ async function loadProfile(access: string) {
   return { userId: u.id, login: u.login, name: u.display_name || u.login, type: u.broadcaster_type || "" };
 }
 
+async function enregistrer(t: TokenResponse) {
+  const profile = await loadProfile(t.access_token);
+  save({ access: t.access_token, refresh: t.refresh_token, expiresAt: Date.now() + t.expires_in * 1000, scopes: t.scope ?? TWITCH_SCOPES, ...profile });
+}
+
+const envoyer = (chemin: string, body: Record<string, string>) =>
+  fetch(`${ID}/${chemin}`, { method: "POST", body: new URLSearchParams({ client_id: TWITCH_CLIENT_ID, ...body }), signal: AbortSignal.timeout(15_000) });
+
+/** Dans le programme : prépare une connexion à accepter dans le navigateur habituel. */
+export async function demanderConnexion(): Promise<Demande> {
+  const r = await envoyer("device", { scopes: [...TWITCH_SCOPES, ...TWITCH_FACULTATIFS].join(" ") });
+  const d = r.ok ? lireDemande(await r.json(), Date.now()) : null;
+  if (!d) throw new Error(`device ${r.status}`);
+  return d;
+}
+
+/** Attend que le streamer accepte sur Twitch, puis enregistre la connexion. */
+export async function attendreConnexion(demande: Demande, annule: () => boolean): Promise<"ok" | "denied" | "failed" | "expired" | "cancelled"> {
+  const fin = await attendreAccord({
+    demande,
+    interroger: async () => {
+      const r = await envoyer("token", { scopes: [...TWITCH_SCOPES, ...TWITCH_FACULTATIFS].join(" "), device_code: demande.appareil, grant_type: "urn:ietf:params:oauth:grant-type:device_code" });
+      return { status: r.status, corps: await r.json().catch(() => null) };
+    },
+    dormir: (ms) => new Promise((ok) => setTimeout(ok, ms)),
+    maintenant: Date.now,
+    annule,
+  });
+  if (typeof fin === "string") return fin;
+  try {
+    await enregistrer(fin);
+    return "ok";
+  } catch {
+    return "failed";
+  }
+}
+
 export type LoginResult = "none" | "ok" | "denied" | "state" | "failed";
 
 /** À appeler au chargement de Mon compte : termine la connexion si l'on revient de Twitch. */
@@ -109,8 +151,7 @@ export async function finishLogin(): Promise<LoginResult> {
   if (!flow.verifier) return "state";
   try {
     const t = await tokenRequest({ code: res.code, code_verifier: flow.verifier, grant_type: "authorization_code", redirect_uri: redirectUri() });
-    const profile = await loadProfile(t.access_token);
-    save({ access: t.access_token, refresh: t.refresh_token, expiresAt: Date.now() + t.expires_in * 1000, scopes: t.scope ?? TWITCH_SCOPES, ...profile });
+    await enregistrer(t);
     return "ok";
   } catch {
     return "failed";

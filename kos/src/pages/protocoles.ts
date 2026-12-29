@@ -4,6 +4,12 @@ import { db } from "../firebase";
 import { requireMember, blockPage } from "../auth";
 import { inCockpit } from "../ui/shell";
 import { watchActors } from "../registry";
+import { noterManuel, watchCoupe } from "../app/coupeLive";
+import { ObsLien, type Reglages as ReglagesObs } from "../app/obsLien";
+import { appUrl } from "../appUrl";
+import { dansProgramme } from "../app/programme";
+import { quandJePilote } from "../app/moteurLive";
+import type { ResultatTest } from "../app/tests";
 import { connectChat, type ChatConnection } from "../twitch/chat";
 import { ProtocolEngine, type EngineLog } from "../protocols/engine";
 import { normalizeTimeline } from "../protocols/timeline";
@@ -29,6 +35,8 @@ import { deleteElement, newElementId, saveElement, watchElements, watchLive } fr
 import { mountScreenMap } from "../protocols/screenMap";
 import { mountElements } from "../protocols/elementsView";
 import type { FieldContext } from "../protocols/actionFields";
+import { exporterSons, importerSons } from "../protocols/soundsTransfer";
+import { chaufferVoix, choisirVoix, voixDisponibles, voixPreferee, type Voix } from "../protocols/voix";
 import { addSound, deleteSound, listSounds, playSound, type SoundMeta } from "../protocols/sounds";
 import { deleteMedia, mediaUrl, uploadMedia, watchMedia, type MediaMeta } from "../protocols/media";
 import { RAIN_DEFAULTS } from "../protocols/rain";
@@ -48,10 +56,14 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getEleme
 const listRef = ref(db, `relog/protocols/${me}/list`);
 const settingsRef = ref(db, `relog/protocols/${me}/settings`);
 const engine = new ProtocolEngine(me);
+/** Dans le programme K-OS, cette page lit la voix et suit sa liaison OBS. */
+const programme = dansProgramme();
+engine.onManuel = (pseudo, recompense) => noterManuel(me, pseudo, recompense);
 const obs = new ObsClient();
 // Niveaux audio (carte Musique) : seulement cette page les demande à OBS.
 obs.events = EV_INPUT_VOLUME_METERS;
 engine.obs = obs;
+if (import.meta.env.DEV) Object.assign(window, { __moteur: engine });
 /** Sons importés (dans ce navigateur) et images en ligne du membre. */
 let sounds: SoundMeta[] = [];
 let media: MediaMeta[] = [];
@@ -63,9 +75,9 @@ function fb(id: string, kind: "ok" | "err", text: string) {
   setTimeout(() => el.textContent === text && (el.textContent = ""), 3500);
 }
 
-// ---------- Voix (Edge : voix naturelles) ----------
+// ---------- Voix ----------
 
-let voices: SpeechSynthesisVoice[] = [];
+let voices: Voix[] = [];
 /** Protocole ouvert dans l'éditeur (copie de travail). */
 let editing: Protocol | null = null;
 /** Déjà enregistré à l'ouverture : supprimé entre-temps, il n'est pas recréé. */
@@ -78,16 +90,22 @@ let phraseView: { refresh(): void; destroy(): void } | null = null;
 let scenes: Record<string, Scene> = {};
 let varNames: string[] = [];
 function loadVoices() {
-  voices = speechSynthesis.getVoices();
+  voices = voixDisponibles();
   const natural = voices.some((v) => /Online \(Natural\)/.test(v.name));
-  $("edge-warn").hidden = natural || !voices.length;
+  $("voix-aide").hidden = programme || natural || !voices.length;
   const henri = voices.some((v) => v.name === DEFAULT_VOICE);
   const pill = $("voice-pill");
-  pill.className = `pill ${henri ? "ok" : natural ? "" : "bad"}`;
-  pill.textContent = henri ? "voix : Henri prête" : natural ? "voix naturelles (sans Henri)" : voices.length ? "voix : système" : "voix : chargement…";
+  pill.className = `pill ${voices.length ? "ok" : ""}`;
+  pill.textContent = henri ? "Voix : Henri" : natural ? "Voix : naturelle" : voices.length ? "Voix : celle de ce navigateur" : "Voix : chargement…";
+  if (programme && voices.length) {
+    const v = choisirVoix(voices, DEFAULT_VOICE, voixPreferee());
+    pill.className = `pill ${v ? "ok" : "bad"}`;
+    pill.textContent = v ? `Voix : ${v.name.replace(/^Microsoft |^K-OS | - .*$| \(naturelle\)$| Online \(Natural\)/g, "")}` : "Aucune voix française sur ce PC";
+  }
   recipeView?.refresh();
   phraseView?.refresh();
 }
+if (programme) addEventListener("storage", (e) => e.key === "kos.voix" && loadVoices());
 speechSynthesis.addEventListener?.("voiceschanged", loadVoices);
 loadVoices();
 setTimeout(loadVoices, 1500);
@@ -102,7 +120,7 @@ function connect(channel: string) {
   const pill = $("chat-pill");
   if (!channel) {
     pill.className = "pill";
-    pill.textContent = "chat : non connecté";
+    pill.textContent = "Chat : non connecté";
     return;
   }
   chat = connectChat(channel, {
@@ -114,39 +132,56 @@ function connect(channel: string) {
         maybeResetVars();
       }
       pill.className = `pill ${s === "connected" ? "ok" : s === "closed" ? "bad" : ""}`;
-      pill.textContent = s === "connected" ? `chat : #${channel} ✓` : s === "connecting" ? "chat : connexion…" : "chat : coupé, reconnexion…";
+      pill.textContent = s === "connected" ? `Chat : ${channel}` : s === "connecting" ? "Chat : connexion…" : "Chat : coupé, reconnexion…";
     },
   });
 }
 
 let channelLoaded = false;
+/** Une seule fenêtre lit la voix et joue les protocoles. */
+let pilote = false;
+let chaine: string | null = null;
+let demandee = false;
+function lire(c: string) {
+  chaine = c;
+  if (pilote) return connect(c);
+  if (demandee) return;
+  demandee = true;
+  quandJePilote(me, "voix", () => {
+    pilote = true;
+    void chaufferVoix();
+    watchCoupe(me, (on) => engine.setCoupe(on));
+    connect(chaine!);
+    onRedemption((r) => engine.handleRedemption(r));
+  });
+}
 watchActors((actors) => {
   if (channelLoaded) return;
   channelLoaded = true;
   const c = actors[me]?.twitch ?? "";
   $<HTMLInputElement>("chan").value = c;
-  // Dans le Cockpit (dock OBS), pas de voix naturelles : le moteur tourne dans la fenêtre Edge.
+  // Dans l'ancien Cockpit (dock OBS), le moteur tourne dans une fenêtre à part (Edge).
   // On ne le lance ici que sur demande, sinon chaque message serait lu deux fois.
-  if (inCockpit()) {
+  if (inCockpit() && !programme) {
     const pill = $("chat-pill");
     pill.className = "pill";
-    pill.textContent = "chat : lu par la fenêtre Edge";
+    pill.textContent = "Chat : lu par l'autre fenêtre";
     const run = $<HTMLButtonElement>("run-here");
     run.hidden = false;
     run.addEventListener("click", () => {
       run.hidden = true;
-      connect($<HTMLInputElement>("chan").value.trim());
+      lire($<HTMLInputElement>("chan").value.trim());
     });
     return;
   }
-  connect(c);
+  lire(c);
 });
 $("chan-save").addEventListener("click", async () => {
   const c = $<HTMLInputElement>("chan").value.trim().toLowerCase().replace(/^https?:\/\/(www\.)?twitch\.tv\//, "").replace(/[^a-z0-9_]/g, "");
   $<HTMLInputElement>("chan").value = c;
   if (!/^[a-z0-9_]{3,25}$/.test(c)) return log({ at: Date.now(), kind: "error", text: "Nom de chaîne invalide." });
   await set(ref(db, `registry/users/${me}/twitch`), c).catch(() => log({ at: Date.now(), kind: "error", text: "Chaîne non enregistrée sur ton profil." }));
-  connect(c);
+  if (demandee || programme || !inCockpit()) lire(c);
 });
 
 // ---------- Journal et file ----------
@@ -170,20 +205,20 @@ engine.onQueue = (running, waiting) => {
   if (running) {
     const d = document.createElement("div");
     d.className = "now";
-    d.textContent = `▶ ${running.protocol.name} · ${running.user}`;
+    d.textContent = `En cours : ${running.protocol.name}, pour ${running.user}`;
     q.appendChild(d);
   }
   waiting.forEach((j, i) => {
     const d = document.createElement("div");
-    d.textContent = `${i + 1}. ${j.protocol.name} · ${j.user}`;
+    d.textContent = `${i + 1}. ${j.protocol.name}, pour ${j.user}`;
     q.appendChild(d);
   });
 };
-log({ at: Date.now(), kind: "info", text: "Moteur prêt." });
+log({ at: Date.now(), kind: "info", text: "Prêt." });
 
 $("pause").addEventListener("click", () => {
   engine.setPaused(!engine.settings.paused);
-  $("pause").textContent = engine.settings.paused ? "▶ Reprendre" : "⏸ Mettre en pause";
+  $("pause").textContent = engine.settings.paused ? "Reprendre" : "Mettre en pause";
   $("pause").classList.toggle("on", engine.settings.paused);
   log({ at: Date.now(), kind: "info", text: engine.settings.paused ? "File en pause." : "File relancée." });
 });
@@ -224,17 +259,16 @@ showKillScope();
 onTwitchChange(showKillScope);
 // Demandes de récompense en direct : le Tir les prend là (avec leur numéro, pour rembourser).
 const ES_TEXT: Record<EventSubStatus, [string, string]> = {
-  on: ["ok", "demandes : en direct (remboursables)"],
-  connecting: ["", "demandes : connexion à Twitch…"],
-  error: ["bad", "demandes : Twitch refuse, lues dans le chat"],
-  off: ["", "demandes : lues dans le chat (remboursement à la main)"],
+  on: ["ok", "Demandes reçues en direct, remboursables"],
+  connecting: ["", "Demandes : connexion à Twitch…"],
+  error: ["bad", "Demandes : Twitch refuse, lues dans le chat"],
+  off: ["", "Demandes lues dans le chat, à rembourser à la main"],
 };
 onEventSubStatus((s) => {
   engine.eventSubOn = s === "on";
   $("kill-es").className = `pill ${ES_TEXT[s][0]}`.trim();
   $("kill-es").textContent = ES_TEXT[s][1];
 });
-onRedemption((r) => engine.handleRedemption(r));
 $("banned-save").addEventListener("click", () => {
   const words = $<HTMLTextAreaElement>("banned").value.split("\n").map((w) => w.trim()).filter(Boolean).slice(0, 200);
   update(settingsRef, { banned: words }).then(() => fb("banned-fb", "ok", "Filtre enregistré ✓")).catch(() => fb("banned-fb", "err", "Filtre non enregistré."));
@@ -268,10 +302,10 @@ $("obs-form").addEventListener("submit", async (e) => {
   if (obs.connected) {
     obs.close();
     $("obs-connect").textContent = "Connecter OBS";
-    return obsStatus("OBS : non connecté", "");
+    return obsStatus("OBS : pas relié", "");
   }
   const port = Number($<HTMLInputElement>("obs-port").value);
-  if (!Number.isInteger(port) || port < 1 || port > 65535) return obsStatus("port invalide", "bad");
+  if (!Number.isInteger(port) || port < 1 || port > 65535) return obsStatus("Port invalide", "bad");
   await connectObs(port, $<HTMLInputElement>("obs-pass").value, remember.checked);
 });
 async function connectObs(port: number, password: string, keep: boolean) {
@@ -289,7 +323,7 @@ async function connectObs(port: number, password: string, keep: boolean) {
       localStorage.setItem(OBS_PORT_KEY, String(port));
     } catch {}
     btn.textContent = "Déconnecter";
-    obsStatus("OBS : connecté ✓", "ok");
+    obsStatus("OBS : relié", "ok");
     log({ at: Date.now(), kind: "info", text: "OBS connecté : les actions OBS sont actives." });
     // Sources restées déplacées (page fermée ou OBS coupé en pleine scène) : remises à leur place.
     void engine.restorePendingObs();
@@ -305,7 +339,7 @@ engine.onSlow = () => obsStatus("OBS : moteur ralenti", "warn");
 // « Se souvenir sur ce PC » : reconnexion automatique au chargement de la page.
 {
   const saved = keyStore ? loadObsLogin(keyStore) : null;
-  if (saved) {
+  if (saved && !programme) {
     remember.checked = true;
     $<HTMLInputElement>("obs-port").value = String(saved.port);
     void connectObs(saved.port, saved.password, true);
@@ -316,7 +350,11 @@ engine.onSlow = () => obsStatus("OBS : moteur ralenti", "warn");
 const tabs = mountTabs(document, keyStore);
 $("chat-pill").addEventListener("click", () => tabs.open("reglages", "chan"));
 $("voice-pill").addEventListener("click", () => tabs.open("reglages", "vol"));
-$("obs-pill").addEventListener("click", () => tabs.open("reglages", "obs-port"));
+$("obs-pill").addEventListener("click", () => {
+  // Dans le programme, OBS se relie dans ses Réglages.
+  if (programme) window.top!.postMessage({ kos: "cockpit-open", href: appUrl("app.html#reglages") }, location.origin);
+  else tabs.open("reglages", "obs-port");
+});
 
 // ---------- Scène « K-OS Club » ----------
 const CLUB_VTUBER_KEY = "kos.club.vtuber";
@@ -388,6 +426,21 @@ obs.onClose = () => {
   obsStatus("OBS : coupé", "bad");
   log({ at: Date.now(), kind: "error", text: "Liaison OBS perdue (OBS fermé ?)." });
 };
+if (programme) {
+  // OBS se relie une seule fois, dans les Réglages du programme.
+  const coupee = obs.onClose;
+  const lien = new ObsLien(obs, () => (window.top as Window & { kosObs?: () => Promise<ReglagesObs | null> }).kosObs?.() ?? Promise.resolve(null));
+  const fermee = obs.onClose;
+  obs.onClose = () => (fermee?.(), coupee?.());
+  $("part-obs").hidden = $("note-dock").hidden = true;
+  lien.onEtat((e) => {
+    if (e !== "ok") return obsStatus(e === "absent" ? "OBS : pas relié" : "OBS : pas relié", "");
+    obsStatus("OBS : relié", "ok");
+    void engine.restorePendingObs();
+    void fillClubSources();
+  });
+  lien.demarrer();
+}
 
 // ---------- Médiathèque ----------
 
@@ -456,6 +509,29 @@ $("sound-file").addEventListener("change", async () => {
   refreshSounds();
 });
 
+$("sounds-export").addEventListener("click", async () => {
+  if (!sounds.length) return mediaFb("err", "Aucun son à exporter.");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(await exporterSons());
+  a.download = "mes-sons.kossons";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
+});
+$("sounds-restore").addEventListener("click", () => $("sounds-pack").click());
+$("sounds-pack").addEventListener("change", async () => {
+  const input = $<HTMLInputElement>("sounds-pack");
+  const f = input.files?.[0];
+  input.value = "";
+  if (!f) return;
+  try {
+    const { ajoutes, refuses } = await importerSons(f);
+    mediaFb(refuses.length ? "err" : "ok", [`${ajoutes} son${ajoutes > 1 ? "s" : ""} repris ✓`, ...refuses].join(" · "));
+  } catch (e) {
+    mediaFb("err", (e as Error).message);
+  }
+  refreshSounds();
+});
+
 watchMedia(me, (list) => {
   media = list;
   const box = $("image-list");
@@ -501,7 +577,7 @@ function renderList() {
   const box = $("plist");
   box.replaceChildren();
   const list = Object.values(protocols).sort((a, b) => a.name.localeCompare(b.name));
-  if (!list.length) box.innerHTML = `<p class="empty">Aucune réaction : crée la première avec « + Ajouter ».</p>`;
+  if (!list.length) box.innerHTML = `<p class="empty">Aucune réaction : crée la première avec « Nouvelle réaction ».</p>`;
   for (const p of list) {
     const row = document.createElement("div");
     row.className = `proto${p.enabled ? "" : " off"}`;
@@ -544,18 +620,18 @@ function renderList() {
       acts.appendChild(b);
       return b;
     };
-    const play = mk("▶");
+    const play = mk("Essayer");
     play.title = "Essayer avec le texte de test";
     play.setAttribute("aria-label", `Essayer ${p.name}`);
     play.addEventListener("click", () => {
-      if (!phrase) return engine.trigger(p, "Test", $<HTMLInputElement>("test-text").value);
-      const t = tryPhrase(p, phrase, scene ? { [scene.id]: n.scenes[scene.id] } : {});
-      fb("list-fb", t.ok ? "ok" : "err", t.text);
+      const t = essayer(p);
+      fb("list-fb", t.ok ? "ok" : "err", t.texte);
     });
     mk("Modifier").addEventListener("click", () => openReaction(p));
     let armed = false;
     const del = mk("✕", "danger");
     del.title = "Supprimer (cliquer deux fois)";
+    del.setAttribute("aria-label", `Supprimer ${p.name}`);
     del.addEventListener("click", () => {
       if (!armed) {
         armed = true;
@@ -587,6 +663,36 @@ onValue(listRef, (snap) => {
 
 const FULL_SCREEN = "6 éléments sont déjà à l'écran : retires-en un dans l'onglet « À l'écran ».";
 const REFUSED = "Transmission refusée : rien n'est enregistré.";
+
+/** Joue une réaction enregistrée, pour le bouton « Essayer » et la page « Tester ». */
+function essayer(p: Protocol): ResultatTest {
+  const { recipe, scene } = migrateProtocol(p);
+  const phrase = phraseOf(recipe);
+  if (phrase) {
+    const extra: Record<string, Scene> = scene ? { [scene.id]: scenes[scene.id] ?? scene } : {};
+    const t = tryPhrase(p, phrase, extra);
+    return { ok: t.ok, texte: t.text };
+  }
+  // Un essai n'attend pas le délai entre deux déclenchements.
+  engine.trigger({ ...p, cooldown: 0 }, "Test", $<HTMLInputElement>("test-text").value);
+  return { ok: true, texte: engine.settings.paused ? "La file est en pause : l'essai partira quand tu la relances." : "Essai lancé." };
+}
+window.kosTests = {
+  liste: () =>
+    Object.values(protocols)
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map((p) => {
+        const { recipe, scene } = migrateProtocol(p);
+        const n = names();
+        if (scene && !scenes[scene.id]) n.scenes = { ...scenes, [scene.id]: scene };
+        const ligne = phraseLine(p.trigger, phraseOf(recipe), n, recipe.length);
+        return { id: p.id, nom: p.name, dit: `${ligne === p.name ? "" : ligne}${p.enabled ? "" : `${ligne === p.name ? "" : " · "}éteinte pour les viewers`}`, groupe: "reaction" as const };
+      }),
+  async lancer(id) {
+    const p = protocols[id];
+    return p ? essayer(p) : { ok: false, texte: "Cette réaction n'existe plus." };
+  },
+};
 
 /** Joue une phrase, enregistrée ou non ; renvoie ce qu'il faut dire. */
 function tryPhrase(p: Protocol, blocks: PhraseBlock[], extra: Record<string, Scene>): { ok: boolean; text: string } {
@@ -649,16 +755,29 @@ const stateUsage = (id: string, state: string) => Object.values(protocols).filte
 
 // ---------- Phrase ----------
 
+/** Pendant qu'on modifie une réaction, elle prend la place de la liste. */
+function montrerListe() {
+  const edite = !$("phrase").hidden || !$("editor").hidden;
+  const revient = !edite && $("liste-zone").hidden;
+  $("liste-zone").hidden = edite;
+  $("edition").hidden = !edite;
+  if (revient) $("new-proto").focus({ preventScroll: true });
+}
+const titreEdition = (existe: boolean, nom: string) => ($("titre-edition").textContent = existe ? `Modifier « ${nom} »` : "Nouvelle réaction");
+
 function closePhrase() {
   phraseView?.destroy();
   phraseView = null;
   $("phrase").hidden = true;
+  montrerListe();
 }
 function openPhrase(p: Protocol, blocks: PhraseBlock[], fresh: boolean, extra: Record<string, Scene> = {}) {
   closeEditor();
   closePhrase();
   $("phrase").hidden = false;
+  montrerListe();
   const existed = !!protocols[p.id];
+  titreEdition(existed, p.name);
   const ctx: PhraseContext = {
     names,
     voices: () => voices,
@@ -695,7 +814,7 @@ function openPhrase(p: Protocol, blocks: PhraseBlock[], fresh: boolean, extra: R
     close: closePhrase,
   };
   phraseView = mountPhrase($("phrase"), p, blocks, fresh, extra, ctx);
-  $("phrase").scrollIntoView({ block: "nearest", behavior: "smooth" });
+  $("edition").scrollIntoView({ block: "nearest", behavior: "smooth" });
 }
 
 // ---------- Éditeur ----------
@@ -711,6 +830,8 @@ function openEditor(p: Protocol, extra: Record<string, Scene> = {}) {
   editing.recipe = recipe;
   pendingScenes = { ...extra, ...(scene && !scenes[scene.id] ? { [scene.id]: scene } : {}) };
   form.hidden = false;
+  montrerListe();
+  titreEdition(editingExisted, editing.name);
   $<HTMLInputElement>("e-name").value = editing.name;
   $<HTMLSelectElement>("e-trigger").value = editing.trigger.kind;
   $<HTMLInputElement>("e-cooldown").value = String(editing.cooldown);
@@ -727,7 +848,7 @@ function openEditor(p: Protocol, extra: Record<string, Scene> = {}) {
   for (const k of ["sub", "gift", "raid"] as const) $<HTMLInputElement>(`e-ev-${k}`).checked = ev[k];
   showTrigger();
   recipeView = mountRecipe($("steps"), editing.recipe, recipeCtx);
-  form.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  $("edition").scrollIntoView({ block: "nearest", behavior: "smooth" });
 }
 
 /** Ferme l'éditeur de recette sans enregistrer. */
@@ -738,6 +859,7 @@ function closeEditor() {
   stopCapture();
   form.hidden = true;
   $("tir-help").hidden = true;
+  montrerListe();
 }
 
 /** Scènes visibles dans l'éditeur : la bibliothèque + celles en attente. */
@@ -922,7 +1044,7 @@ function renderModes() {
       row.className = `mode-row${cur === s.id ? " on" : ""}`;
       const name = document.createElement("span");
       name.className = "name";
-      name.textContent = `${cur === s.id ? "◉ " : ""}${s.name}`;
+      name.textContent = `${s.name}${cur === s.id ? " : allumée" : ""}`;
       const b = document.createElement("button");
       b.type = "button";
       b.className = "btn-sm";
@@ -1040,7 +1162,7 @@ function renderVars(v: Record<string, VarDef>) {
   }
   const head = document.createElement("div");
   head.className = "vrow vhead";
-  head.innerHTML = "<span>Nom</span><span>Valeur</span><span>Départ</span><span>Gardée</span><span></span><span></span>";
+  head.innerHTML = "<span>Nom</span><span>Valeur</span><span>Départ</span><span>Gardée</span>";
   box.appendChild(head);
   for (const name of names) {
     const d = v[name];
@@ -1111,7 +1233,7 @@ function renderScenes() {
   box.replaceChildren();
   const list = Object.values(scenes).sort((a, b) => a.name.localeCompare(b.name));
   if (!list.length) {
-    box.innerHTML = `<p class="empty">Aucune scène enregistrée. Crée-en une avec le champ ci-dessous.</p>`;
+    box.innerHTML = `<p class="empty">Aucune scène enregistrée. Donne un nom ci-dessous pour créer la première.</p>`;
     return;
   }
   for (const sc of list) {
@@ -1150,9 +1272,9 @@ function renderScenes() {
       acts.appendChild(b);
       return b;
     };
-    mk("▶ Tester", sc.loop ? "Allumer ou éteindre ce mode (scène en boucle)" : "Jouer cette scène sur ton overlay").addEventListener("click", () => (sc.loop ? engine.testMode(sc) : engine.testScene(sc, $<HTMLInputElement>("test-text").value)));
-    mk("✎ Studio", "Modifier dans le studio").addEventListener("click", () => openSceneStudio(sc.id));
-    mk("⧉", "Dupliquer").addEventListener("click", () => saveScene(me, { ...structuredClone(sc), id: newSceneId(me), name: `${sc.name} (copie)`.slice(0, 60) }));
+    mk("Essayer", sc.loop ? "Allumer ou éteindre ce mode (scène en boucle)" : "Jouer cette scène sur ton overlay").addEventListener("click", () => (sc.loop ? engine.testMode(sc) : engine.testScene(sc, $<HTMLInputElement>("test-text").value)));
+    mk("Modifier", "Modifier dans le studio").addEventListener("click", () => openSceneStudio(sc.id));
+    mk("Dupliquer", "Copier cette scène").addEventListener("click", () => saveScene(me, { ...structuredClone(sc), id: newSceneId(me), name: `${sc.name} (copie)`.slice(0, 60) }));
     const del = mk("✕", "Supprimer", "danger");
     let clicks = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;

@@ -38,16 +38,32 @@ function tx<T>(mode: IDBTransactionMode, run: (s: IDBObjectStore) => IDBRequest<
   );
 }
 
-type Row = SoundMeta & { blob: Blob };
+export type SoundRow = SoundMeta & { blob: Blob };
+type Row = SoundRow;
+
+export const allSounds = () => tx<Row[]>("readonly", (s) => s.getAll() as IDBRequest<Row[]>);
+export async function putSound(row: Row) {
+  await tx("readwrite", (s) => s.put(row));
+  // L'ancien contenu du même son ne doit plus être joué.
+  const u = urls.get(row.id);
+  if (u) URL.revokeObjectURL(u);
+  urls.delete(row.id);
+}
+
+/** Pourquoi ce fichier ne peut pas être gardé, ou null. */
+export function soundProblem(name: string, type: string, size: number): string | null {
+  if (!type.startsWith("audio/") && !/\.(ogg|mp3|wav|m4a|aac|opus|flac|webm)$/i.test(name)) return "Ce fichier n'est pas un son.";
+  return size > MAX_SOUND_BYTES ? "Son trop lourd (20 Mo maximum)." : null;
+}
 
 export async function listSounds(): Promise<SoundMeta[]> {
-  const rows = await tx<Row[]>("readonly", (s) => s.getAll() as IDBRequest<Row[]>);
+  const rows = await allSounds();
   return rows.map(({ id, name, type, size }) => ({ id, name, type, size })).sort((a, b) => a.name.localeCompare(b.name));
 }
 
 export async function addSound(file: File): Promise<SoundMeta> {
-  if (!file.type.startsWith("audio/") && !/\.(ogg|mp3|wav|m4a|aac|opus|flac|webm)$/i.test(file.name)) throw new Error("Ce fichier n'est pas un son.");
-  if (file.size > MAX_SOUND_BYTES) throw new Error("Son trop lourd (20 Mo maximum).");
+  const problem = soundProblem(file.name, file.type, file.size);
+  if (problem) throw new Error(problem);
   const meta: SoundMeta = { id: `s${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, name: file.name.replace(/\.[^.]+$/, "").slice(0, 80), type: file.type || "audio/ogg", size: file.size };
   await tx("readwrite", (s) => s.put({ ...meta, blob: file } satisfies Row));
   return meta;

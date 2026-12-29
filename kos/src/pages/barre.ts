@@ -10,10 +10,12 @@ import { drawVariant } from "../barre/variants";
 import { setImages } from "../barre/identite";
 import { keyOf } from "../barre/visages";
 import { loadVisages } from "../barre/visagesData";
+import { watchCoupe } from "../app/coupeLive";
 import { watchActorTools } from "../toolsLive";
 
 // Source OBS « Barre K-OS » : barre.html?u={membre}, 1920 × 1080, anonyme.
 // #k={clé} : les images privées du personnage ; sans elle, le logo power.
+// &muet=1 : aperçu, sans le son.
 // &jeu=1 : scène de jeu, sans la barre, seulement les notifications et les bugs.
 // ?demo=1 : aperçu sans Firebase ni chat. kosBarre.fire("popups", "Bob") lance un bug ;
 // avec defense.html?demo=1 ouvert dans un autre onglet, il crée des pannes à réparer.
@@ -23,7 +25,7 @@ const q = new URLSearchParams(location.search);
 const actorId = q.get("u") ?? "";
 const demo = q.get("demo") === "1" || !actorId;
 const root = document.getElementById("barre")!;
-const barre = mountBarre(root, actorId, { live: !demo, jeu: q.get("jeu") === "1", son: true });
+const barre = mountBarre(root, actorId, { live: !demo, jeu: q.get("jeu") === "1", son: q.get("muet") !== "1" });
 // Hors d'OBS, le navigateur attend un clic avant le premier son.
 if (!("obsstudio" in window)) addEventListener("pointerdown", () => void barre.son.unlock());
 
@@ -73,4 +75,5 @@ if (demo) {
   if (key) loadVisages(actorId, key).catch((e) => console.warn("Images privées :", (e as Error).message));
   // Outil éteint (ou fermé par le propriétaire) : la source reste dans OBS mais n'affiche rien.
   watchActorTools(actorId, (active) => (root.style.display = active("barre") ? "" : "none"));
+  watchCoupe(actorId, barre.coupe);
 }

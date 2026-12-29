@@ -1493,3 +1493,75 @@ describe("images privées (relog/visages)", () => {
     await assertSucceeds(r.ref(`${A}/${KEY}`).remove());
   });
 });
+
+describe("moteur unique et Tout couper", () => {
+  const now = () => ({ ".sv": "timestamp" });
+  const bail = (o = {}) => ({ id: "abc", type: "programme", at: now(), ...o });
+
+  test("le membre écrit chez lui, les autres et les anonymes non", async () => {
+    await assertSucceeds(as("k", OWNER).ref("relog/moteur/Kashiro/live").set(bail()));
+    await assertSucceeds(as("k", OWNER).ref("relog/moteur/Kashiro/voix").set(bail({ type: "page" })));
+    await assertSucceeds(as("k", OWNER).ref("relog/coupe/Kashiro").set({ on: true, at: now() }));
+    for (const db of [as("r", REINDAL), as("s", STRANGER), as("u", UNVERIFIED_OWNER), anon()]) {
+      await assertFails(db.ref("relog/moteur/Kashiro/live").set(bail()));
+      await assertFails(db.ref("relog/coupe/Kashiro").set({ on: false, at: now() }));
+    }
+  });
+
+  test("tout le monde lit : les sources OBS ne sont pas connectées", async () => {
+    await assertSucceeds(anon().ref("relog/moteur/Kashiro/live").get());
+    await assertSucceeds(anon().ref("relog/coupe/Kashiro").get());
+  });
+
+  test("rend la main", async () => {
+    const db = as("k", OWNER);
+    await assertSucceeds(db.ref("relog/moteur/Kashiro/live").set(bail()));
+    await assertSucceeds(db.ref("relog/moteur/Kashiro/live").remove());
+  });
+
+  test("refuse ce qui n'est pas prévu", async () => {
+    const db = as("k", OWNER);
+    for (const v of [bail({ mdp: "x" }), bail({ type: "autre" }), bail({ id: "x".repeat(41) }), bail({ at: Date.now() + 600000 }), { id: "abc" }]) await assertFails(db.ref("relog/moteur/Kashiro/live").set(v));
+    await assertFails(db.ref("relog/moteur/Kashiro/autre").set(bail()));
+    for (const v of [{ on: "oui", at: now() }, { on: true }, { on: true, at: now(), x: 1 }]) await assertFails(db.ref("relog/coupe/Kashiro").set(v));
+  });
+});
+
+describe("Visualiseur", () => {
+  const now = () => ({ ".sv": "timestamp" });
+  const visu = (o = {}) => ({ id: "0123456789abcdef", genre: "video", state: "playing", position: 0, updatedAt: now(), cell: 4, width: 960, cadre: "fenetre", volume: 80, ...o });
+
+  test("le membre montre, un anonyme lit, il retire", async () => {
+    const db = as("k", OWNER);
+    await assertSucceeds(db.ref("relog/visu/Kashiro").set(visu()));
+    await assertSucceeds(db.ref("relog/visu/Kashiro").set(visu({ genre: "image", state: "paused", position: 3.5, cell: 0, width: 1920, cadre: "coins", volume: 0 })));
+    await assertSucceeds(anon().ref("relog/visu/Kashiro").get());
+    await assertSucceeds(db.ref("relog/visu/Kashiro/state").set("paused"));
+    await assertSucceeds(db.ref("relog/visu/Kashiro").remove());
+  });
+
+  test("les autres n'écrivent pas chez lui", async () => {
+    for (const db of [as("r", REINDAL), as("s", STRANGER), as("u", UNVERIFIED_OWNER), anon()]) {
+      await assertFails(db.ref("relog/visu/Kashiro").set(visu()));
+    }
+  });
+
+  test("refuse ce qui n'est pas prévu, et tout nom de fichier", async () => {
+    const db = as("k", OWNER);
+    const refus = [
+      visu({ id: "../x" }),
+      visu({ id: "0123456789ABCDEF" }),
+      visu({ width: 700 }),
+      visu({ cadre: "kos" }),
+      visu({ volume: 101 }),
+      visu({ cell: 9 }),
+      visu({ position: -1 }),
+      visu({ genre: "son" }),
+      visu({ state: "stop" }),
+      visu({ nom: "Annonce.mp4" }),
+      visu({ updatedAt: Date.now() + 600000 }),
+      { id: "0123456789abcdef" },
+    ];
+    for (const v of refus) await assertFails(db.ref("relog/visu/Kashiro").set(v));
+  });
+});

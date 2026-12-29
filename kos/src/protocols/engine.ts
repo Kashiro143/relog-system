@@ -21,6 +21,7 @@ import type { ObsClient } from "../obs/obsClient";
 import { dispatchLive, resetLive } from "../modules/terminal/data";
 import { runObsAction } from "./obsActions";
 import { playSound, stopAllSounds } from "./sounds";
+import { parler, preparerVoix, taire } from "./voix";
 import { ElementRunner } from "./elementRunner";
 import { MAX_ELEMENTS, type LivingElement } from "./elements";
 import { publishElement, publishReaction, unpublishElement } from "./elementStore";
@@ -129,6 +130,10 @@ export class ProtocolEngine {
   private modeAnimator: ObsAnimator;
   private mode: ModeRun | null = null;
   private modeToken = 0;
+  /** Demande que K-OS ne peut pas rembourser lui-même (affichée dans Live). */
+  onManuel?: (pseudo: string, recompense: string) => void;
+  /** Tout couper : plus rien ne se déclenche, les demandes sont remboursées. */
+  private coupe = false;
   onMode?: (sceneId: string | null) => void;
   /** Tempo de la musique publié (heure serveur) et quand. */
   private pubTempo: Tempo | null = null;
@@ -243,6 +248,15 @@ export class ProtocolEngine {
   /** Message du chat reçu : déclenche les protocoles concernés. */
   handleChat(m: ChatMessage) {
     this.noteChat(m);
+    if (this.coupe) {
+      // Écoute en direct : handleRedemption rembourse. Sinon, le chat ne donne pas le numéro de la demande.
+      const p = m.rewardId && !this.eventSubOn && this.protocols.find((x) => x.enabled && x.trigger.kind === "reward" && x.trigger.rewardId === m.rewardId);
+      if (p) {
+        this.log("error", `Tout est coupé : rembourse ${m.user} à la main sur Twitch (« ${p.name} »).`);
+        this.onManuel?.(m.user, p.name);
+      }
+      return;
+    }
     this.spam.see(m.login, m.text, m.emotes, Date.now());
     if (m.rewardId && this.captureReward) {
       const cb = this.captureReward;
@@ -315,7 +329,7 @@ export class ProtocolEngine {
 
   /** Abonnement, cadeau ou raid vu dans le chat. Une rafale de cadeaux ne compte qu'une fois. */
   handleEvent(e: ChatEvent) {
-    if (!this.gifts.keep(e)) return;
+    if (!this.gifts.keep(e) || this.coupe) return;
     for (const p of this.protocols) {
       if (!p.enabled || p.trigger.kind !== "event") continue;
       const message = eventMessage(normalizeEventRule(p.trigger), e);
@@ -331,6 +345,11 @@ export class ProtocolEngine {
 
   /** Demande de récompense reçue en direct (EventSub). */
   handleRedemption(r: Redemption) {
+    if (this.coupe) {
+      const protocol = this.protocols.find((p) => p.enabled && p.trigger.kind === "reward" && p.trigger.rewardId === r.rewardId);
+      if (protocol && this.channel && this.claim(r.id)) this.settle({ user: r.user, protocol, redemption: { id: r.id, rewardId: r.rewardId, resolved: false } }, "CANCELED");
+      return;
+    }
     // Sans texte, le chat ne la montre pas : c'est ici qu'elle se lance (sauf le Tir, plus bas).
     if (isTextless(r) && this.channel) {
       if (this.captureRedemption) {
@@ -361,7 +380,10 @@ export class ProtocolEngine {
     r.resolved = true;
     resolveRedemption(r.rewardId, r.id, status).then(
       () => status === "CANCELED" && this.log("info", `↩ ${job.user} : points remboursés (« ${job.protocol.name} »).`),
-      (e) => this.log("error", `${status === "CANCELED" ? "Remboursement" : "Validation"} de la demande de ${job.user} impossible : ${(e as Error).message}`),
+      (e) => {
+        this.log("error", `${status === "CANCELED" ? "Remboursement" : "Validation"} de la demande de ${job.user} impossible : ${(e as Error).message}`);
+        if (status === "CANCELED") this.onManuel?.(job.user, job.protocol.name);
+      },
     );
   }
 
@@ -624,6 +646,9 @@ export class ProtocolEngine {
     events.sort((x, y) => x.t - y.t);
     // Une voix pendant la charge d'un tir surchargé est coupée après 15 s : l'impact part quand même.
     const inCharge = (t: number) => kills.some((k) => k.variant === "surcharge" && t >= k.t && t < k.t + KILL_IMPACT_MS);
+    // La première voix se calcule pendant l'entrée de l'avatar.
+    const premiere = events.find((e) => e.a.type === "speak")?.a;
+    if (premiere?.type === "speak" && premiere.text.trim()) preparerVoix(premiere.text.trim(), this.ton(premiere));
     let cur = 0;
     for (const ev of events) {
       const a = ev.a;
@@ -698,7 +723,7 @@ export class ProtocolEngine {
       case "obs-scene":
       case "obs-source":
       case "obs-filter": {
-        if (!this.obs?.connected) return this.log("error", "OBS non connecté : action OBS ignorée (connecte OBS dans l'onglet Réglages).");
+        if (!this.obs?.connected) return this.log("error", "OBS non connecté : action OBS ignorée (relie OBS dans Réglages).");
         try {
           const done = await runObsAction(this.obs, a);
           this.log("info", `OBS : ${done}`);
@@ -718,49 +743,21 @@ export class ProtocolEngine {
     const text = a.text.trim();
     if (!text) return;
     await this.setSeg(a.t, true, { text: text.slice(0, 500), who: job.user.slice(0, 40), caption: a.caption });
-    const cap = maxMs > 0 ? setTimeout(() => speechSynthesis.cancel(), maxMs) : undefined;
+    const cap = maxMs > 0 ? setTimeout(taire, maxMs) : undefined;
     await this.say(text, a, token);
     clearTimeout(cap);
     // Scène remplacée entre-temps : ne pas toucher à la mise en scène de la suivante.
     if (alive()) await this.setSeg(a.t, false);
   }
 
-  /** Lit le texte et attend la fin réelle de la voix (avec une limite de sécurité). */
-  private say(text: string, step: { voice: string; rate: number; pitch: number }, token: number): Promise<void> {
-    return new Promise((resolve) => {
-      if (!("speechSynthesis" in window)) {
-        this.log("error", "Ce navigateur ne sait pas lire à voix haute.");
-        return resolve();
-      }
-      const u = new SpeechSynthesisUtterance(text);
-      const voice = speechSynthesis.getVoices().find((v) => v.name === step.voice) ?? speechSynthesis.getVoices().find((v) => v.lang.startsWith("fr"));
-      if (voice) {
-        u.voice = voice;
-        u.lang = voice.lang;
-      } else u.lang = "fr-FR";
-      u.rate = step.rate;
-      u.pitch = step.pitch;
-      u.volume = this.settings.volume;
-      let done = false;
-      const finish = () => {
-        if (done) return;
-        done = true;
-        clearTimeout(safety);
-        resolve();
-      };
-      // Sécurité : certaines voix en ligne n'envoient jamais « fin ». Le délai
-      // compte depuis le vrai début de la voix (une voix en ligne peut tarder
-      // à démarrer) ; si elle ne démarre jamais, on abandonne après 15 s.
-      let safety = setTimeout(finish, 15000);
-      u.onstart = () => {
-        clearTimeout(safety);
-        safety = setTimeout(finish, 8000 + text.length * 120);
-      };
-      u.onend = finish;
-      u.onerror = finish;
-      if (token !== this.runToken) return finish();
-      speechSynthesis.speak(u);
-    });
+  private ton(s: { voice: string; rate: number; pitch: number }) {
+    return { voice: s.voice, rate: s.rate, pitch: s.pitch, volume: this.settings.volume };
+  }
+
+  /** Lit le texte et attend la fin réelle de la voix. */
+  private async say(text: string, step: { voice: string; rate: number; pitch: number }, token: number): Promise<void> {
+    if (token !== this.runToken) return;
+    await parler(text, this.ton(step), (e) => this.log("error", e));
   }
 
   /** Bouton panique : coupe la voix, vide la file, retire l'avatar. */
@@ -775,7 +772,7 @@ export class ProtocolEngine {
     for (const j of this.queue) for (const id of j.trial ?? []) this.elements.endTrial(id);
     this.queue = [];
     this.running = null;
-    speechSynthesis.cancel();
+    taire();
     stopAllSounds();
     stopNukeBoom();
     remove(this.stageRef).catch(() => {});
@@ -785,7 +782,7 @@ export class ProtocolEngine {
     this.stopMode(true);
     this.elements.restAll();
     this.emitQueue();
-    this.log("info", "■ Tout coupé : file vidée, avatar retiré.");
+    this.log("info", "■ Réactions arrêtées : file vidée, avatar retiré.");
   }
 
   // ----- Modes : une scène en boucle, hors de la file -----
@@ -975,6 +972,19 @@ export class ProtocolEngine {
       this.vars[name] = { ...v, value: v.initial };
       setVarValue(this.actor, name, v.initial, true).catch(() => {});
     }
+  }
+
+  setCoupe(on: boolean) {
+    if (on === this.coupe) return;
+    this.coupe = on;
+    if (!on) return this.log("info", "Reprise : le chat est de nouveau écouté.");
+    // Demandes lues dans le chat : sans numéro, K-OS ne peut pas les rembourser.
+    for (const j of [...(this.running ? [this.running] : []), ...this.queue]) {
+      if (j.redemption || !j.chat?.rewardId) continue;
+      this.log("error", `Rembourse ${j.user} à la main sur Twitch (« ${j.protocol.name} »).`);
+      this.onManuel?.(j.user, j.protocol.name);
+    }
+    this.stopAll();
   }
 
   setPaused(paused: boolean) {

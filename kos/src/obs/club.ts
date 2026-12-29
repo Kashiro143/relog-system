@@ -1,6 +1,6 @@
 import type { ObsPort } from "../protocols/obsMotion.ts";
 import { CLUB_SCENE } from "../protocols/timeline.ts";
-import { appUrl } from "../appUrl.ts";
+import { siteUrl } from "../app/siteUrl.ts";
 
 // Scène OBS « K-OS Club » : overlay du fond, vtuber, overlay de devant (de bas
 // en haut). Créée seulement quand Kashiro clique ; rien n'est jamais supprimé.
@@ -16,7 +16,7 @@ export interface ClubCheck {
 }
 
 /** Adresse de l'overlay d'un plan du Club. base : adresse de overlay.html (pour les tests). */
-export function clubUrl(actorId: string, plan: "fond" | "devant", base = appUrl("overlay.html")): string {
+export function clubUrl(actorId: string, plan: "fond" | "devant", base = siteUrl("overlay.html")): string {
   return `${base}?u=${encodeURIComponent(actorId)}&plan=${plan}`;
 }
 

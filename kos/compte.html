@@ -116,6 +116,11 @@
               <span>État</span><span id="tw-state">…</span>
             </div>
             <p class="tw-warn" id="tw-warn" hidden></p>
+            <div id="tw-attente" hidden>
+              <p class="tw-hint" role="status">Twitch s'ouvre dans ton navigateur : accepte là-bas, puis reviens ici. Si Twitch demande un code : <b id="tw-code"></b></p>
+              <a class="btn btn-sm" id="tw-ouvrir" target="_blank" rel="noopener">Rouvrir Twitch</a>
+              <button class="btn-sm" id="tw-annuler" type="button">Annuler</button>
+            </div>
             <div class="btn-row" style="margin-top:14px">
               <button class="primary btn-sm" id="tw-login" type="button" hidden>Se connecter à Twitch</button>
               <button class="danger btn-sm" id="tw-logout" type="button" hidden>Déconnecter Twitch</button>

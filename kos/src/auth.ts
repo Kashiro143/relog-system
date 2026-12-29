@@ -1,6 +1,7 @@
 import {
   onAuthStateChanged,
   signOut as fbSignOut,
+  signInWithCredential,
   signInWithPopup,
   GoogleAuthProvider,
   type User,
@@ -8,7 +9,10 @@ import {
 import { ref, get, set, remove, update, onValue, serverTimestamp, type Unsubscribe } from "firebase/database";
 import { auth, db } from "./firebase";
 import { appUrl } from "./appUrl";
+import { siteUrl } from "./app/siteUrl";
 import { mountBars, mountShell } from "./ui/shell";
+import { invoke } from "@tauri-apps/api/core";
+import { randomString } from "./twitch/oauth";
 
 // Connexion par compte Google : l'adresse vérifiée est liée au membre.
 // Kashiro invite une adresse depuis la page Membres : auth/invites/{emailKey} = { actorId, email }.
@@ -87,6 +91,12 @@ export async function signInWithGoogle() {
   const provider = new GoogleAuthProvider();
   provider.setCustomParameters({ prompt: "select_account" });
   await signInWithPopup(auth, provider);
+}
+
+/** Dans le programme : on choisit son compte dans son navigateur habituel (google.html). */
+export async function signInParNavigateur() {
+  const jeton = await invoke<string>("google_navigateur", { secret: randomString() });
+  await signInWithCredential(auth, GoogleAuthProvider.credential(jeton));
 }
 
 export function signOut() {
@@ -219,7 +229,7 @@ export function inviteCodeState(c: InviteCode, now = Date.now()): InviteCodeStat
 }
 
 export function inviteLink(code: string): string {
-  return `${appUrl("rejoindre.html")}?code=${code}`;
+  return `${siteUrl("rejoindre.html")}?code=${code}`;
 }
 
 /** Code aléatoire de 16 caractères (lettres et chiffres sans ambiguïté). */

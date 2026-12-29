@@ -7,6 +7,7 @@ import { renderMasterSignalPanel } from "../modules/terminal/masterSignal";
 import { renderPokemmoMasterPanel } from "../modules/pokemmo/masterPanel";
 import { requireMember } from "../auth";
 import { IDLE_MODE } from "../kernel";
+import { dansProgramme } from "../app/programme";
 import { panic, unmute } from "../relog/overlayControl";
 import { watchRooms, type RoomMeta } from "../relog/room";
 import { SOURCE_LABELS, sourceOf, watchParties, watchVideo, type PartyMeta, type RoomVideo } from "../relog/watch";
@@ -383,7 +384,12 @@ if (me) {
 
 // ---------- Données ----------
 
-if (!owner) $("dash-intro").textContent = "Ton stream en un coup d'œil : ton module, ton équipe, ton bouton panique et les signaux vers le groupe.";
+// Dans le programme, l'état du stream et « Tout couper » sont déjà dans le tableau de bord : ici, c'est la régie du groupe.
+if (dansProgramme()) {
+  document.querySelector(".page-head h1")!.textContent = "Régie";
+  $("dash-intro").textContent = owner ? "Les modules, les signaux et les accès du groupe." : "Ton module, ton équipe et les signaux vers le groupe.";
+  for (const id of ["t-net", "quick", "me-panic"]) $(id).style.display = "none";
+} else if (!owner) $("dash-intro").textContent = "Ton stream en un coup d'œil : ton module, ton équipe, ton bouton panique et les signaux vers le groupe.";
 
 function renderAll() {
   renderStatus();

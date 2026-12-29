@@ -4,6 +4,7 @@ import { db } from "../firebase";
 import { requireMember } from "../auth";
 import { watchActors } from "../registry";
 import { watchRooms } from "../relog/room";
+import { HORS_PROGRAMME, dansProgramme } from "../app/programme";
 import { CATALOG, TOOL_GROUPS, type ToolId, type ToolState } from "../tools";
 import { setTool, watchMyTools } from "../toolsLive";
 import type { Actor } from "../types";
@@ -29,7 +30,7 @@ if (me) {
     head.textContent = `// ${g.label.toUpperCase()}`;
     const grid = document.createElement("div");
     grid.className = "tiles";
-    for (const t of CATALOG.filter((x) => x.group === g.id)) {
+    for (const t of CATALOG.filter((x) => x.group === g.id && !(dansProgramme() && HORS_PROGRAMME.includes(x.id)))) {
       const b = document.createElement("button");
       b.type = "button";
       b.className = "tile-t";

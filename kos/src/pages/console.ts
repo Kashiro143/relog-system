@@ -1,5 +1,6 @@
 import "../theme.css";
 import { requireMember, blockPage } from "../auth";
+import { quandJePilote } from "../app/moteurLive";
 import { serverNow } from "../relog/serverTime";
 import { appUrl } from "../appUrl";
 import {
@@ -235,6 +236,8 @@ async function once(key: string, value: unknown, write: () => Promise<unknown>) 
 }
 
 const closing = new Set<string>();
+/** Cette page a la main : elle seule compte et corrige. */
+let pilote = false;
 
 function crackState(m: Mission) {
   const code = all.secret?.mid === m.id ? all.secret.code : undefined;
@@ -283,6 +286,7 @@ async function close(m: Mission, extra: Partial<Mission> = {}) {
 }
 
 async function serve() {
+  if (!pilote) return;
   const m = all.mission;
   // Classement (toutes missions).
   const board = buildBoard(all.pts ?? {}, all.agents ?? {}, all.banned ?? {});
@@ -429,6 +433,11 @@ watchAll(actor, (a) => {
   display = { ...DEFAULT_DISPLAY, ...(a.display ?? {}) };
   renderDisplay();
   renderAll();
+  void serve();
+});
+
+quandJePilote(actor, "live", () => {
+  pilote = true;
   void serve();
 });
 

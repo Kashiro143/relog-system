@@ -21,6 +21,7 @@ import {
   notifFromMessage,
   parseCommand,
   sameName,
+  setCurrent,
 } from "./model.ts";
 
 const item = (name: string, id = name) => ({ id, name });
@@ -237,4 +238,30 @@ test("normalizeBarre : la création à jouer, seulement si sa clé est valide", 
     assert.equal(ev(bad).text, "fakead");
     assert.equal("creation" in ev(bad), false);
   }
+});
+
+test("setCurrent : le jeu choisi quitte la suite, où qu'il soit", () => {
+  const s = setCurrent(prog("A", ["Lost Ark", "Game"]), "game", "dock");
+  assert.deepEqual(s.current, { name: "Game", from: "dock" });
+  assert.deepEqual(s.next.map((i) => i.name), ["Lost Ark"]);
+  assert.deepEqual(setCurrent(prog("A", ["Lost Ark"]), "Minecraft", "dock").next.map((i) => i.name), ["Lost Ark"]);
+});
+
+test("categoryChange : un jeu plus loin dans la suite en sort aussi", () => {
+  const s = categoryChange(prog("A", ["X", "Lost Ark"]), "A", "Lost Ark");
+  assert.deepEqual(s?.current, { name: "Lost Ark", from: "twitch" });
+  assert.deepEqual(s?.next.map((i) => i.name), ["X"]);
+});
+
+test("parseCommand : !jeu garde le nom long, qui sert à chercher", () => {
+  assert.deepEqual(parseCommand("!jeu Lost Ark"), { op: "set", name: "Lost Ark" });
+  assert.equal(parseCommand("!jeu"), null);
+  assert.equal(parseCommand("!jeux"), null);
+  const long = parseCommand("!jeu " + "a".repeat(60));
+  assert.equal(long?.op === "set" && long.name.length, 60);
+});
+
+test("categoryChange : une catégorie de plus de 40 lettres n'est pas un changement à chaque relevé", () => {
+  const long = "The Legend of Zelda: Breath of the Wild, Edition";
+  assert.equal(categoryChange(prog("A", []), long, long), null);
 });

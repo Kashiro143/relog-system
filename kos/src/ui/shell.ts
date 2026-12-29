@@ -6,6 +6,7 @@ import { watchActors } from "../registry";
 import type { Member } from "../auth";
 import { allowed, toolOfPage, watchAccess } from "../access";
 import { watchMyTools } from "../toolsLive";
+import { dansProgramme } from "../app/programme";
 import { CATALOG, type ToolId } from "../tools";
 import { familyTarget, navFamilies, navPlace, type NavFamily, type NavPage, type NavViewer } from "../nav";
 
@@ -120,7 +121,7 @@ function guardAccess(member: Member, page: string): Promise<boolean> {
     if (closed && !screen) {
       screen = document.createElement("div");
       screen.className = "kos-closed";
-      screen.innerHTML = `<div class="panel"><h3>Accès fermé</h3><p></p><a class="btn" href="${appUrl("master.html")}">Retour au tableau de bord</a></div>`;
+      screen.innerHTML = `<div class="panel"><h3>Accès fermé</h3><p></p><a class="btn" href="${appUrl(dansProgramme() ? "app.html" : "master.html")}">Retour au tableau de bord</a></div>`;
       screen.querySelector("p")!.textContent = `L'outil « ${tool!.label} » n'est pas ouvert pour toi en ce moment. Demande à Kashiro de l'activer.`;
       document.body.appendChild(screen);
     } else if (!closed && screen) {
@@ -220,8 +221,8 @@ export function mountBars() {
   tabs.className = "kos-tabs";
   bars = { nav, tabs };
   const page = currentPage();
-  // Le Cockpit a sa propre barre, et la fournit aux pages de ses onglets.
-  if (page === "cockpit") return bars;
+  // Le Cockpit et le programme ont leur propre barre, et la fournissent aux pages de leurs cadres.
+  if (page === "cockpit" || page === "app") return bars;
   if (inCockpit()) document.documentElement.classList.add("kos-in-cockpit");
   else document.documentElement.classList.add("kos-framed");
   const memo = readMemo();
@@ -285,7 +286,7 @@ function routeLinksToCockpit() {
     if (url.origin !== location.origin || !url.pathname.startsWith(import.meta.env.BASE_URL)) return;
     if (url.pathname === location.pathname && url.search === location.search && url.hash) return;
     e.preventDefault();
-    window.parent.postMessage({ kos: "cockpit-open", href: url.pathname + url.search }, location.origin);
+    window.parent.postMessage({ kos: "cockpit-open", href: url.pathname + url.search + url.hash }, location.origin);
   });
 }
 
@@ -324,7 +325,7 @@ export function mountShell(member: Member, onSignOut: () => void): Promise<boole
   if (page === "compte") nav.querySelector(".acct")?.setAttribute("aria-current", "page");
   if (me) watchPrefs(me);
   const access = guardAccess(member, page);
-  if (!embedded && page !== "cockpit") mountStatusBar(member);
+  if (!embedded && page !== "cockpit" && page !== "app") mountStatusBar(member);
   if (!embedded) bootSequence(member);
 
   const name = nav.querySelector<HTMLElement>(".name")!;

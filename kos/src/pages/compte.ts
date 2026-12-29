@@ -2,9 +2,10 @@ import "../theme.css";
 import { ref, update } from "firebase/database";
 import { db } from "../firebase";
 import { requireMember, blockPage, signOut } from "../auth";
+import { dansProgramme } from "../app/programme";
 import { watchActors } from "../registry";
 import { THEMES, onPrefs, savePrefs, type Prefs } from "../prefs";
-import { current, finishLogin, missingTwitchScopes, logout as logoutTwitch, onTwitchChange, startLogin, validate, type LoginResult, type TwitchSession } from "../twitch/auth";
+import { attendreConnexion, current, demanderConnexion, finishLogin, missingTwitchScopes, logout as logoutTwitch, onTwitchChange, peutChangerChaine, startLogin, validate, type LoginResult, type TwitchSession } from "../twitch/auth";
 
 const member = await requireMember();
 const me = member.actorId;
@@ -49,12 +50,15 @@ $("logout").addEventListener("click", () => signOut());
 
 const TW_TYPES: Record<string, string> = { partner: "partenaire", affiliate: "affilié·e" };
 
+/** Connexion en attente d'accord dans le navigateur (programme seulement). */
+let attente: object | null = null;
+
 function renderTwitch(s: TwitchSession | null) {
   const state = $("tw-state");
   const warn = $("tw-warn");
   const missing = missingTwitchScopes(s);
   const login = $<HTMLButtonElement>("tw-login");
-  login.hidden = !!s && !missing.length;
+  login.hidden = attente !== null || (!!s && !missing.length && peutChangerChaine(s));
   login.textContent = s ? "Reconnecter Twitch" : "Se connecter à Twitch";
   $("tw-logout").hidden = !s;
   if (!s) {
@@ -66,6 +70,11 @@ function renderTwitch(s: TwitchSession | null) {
   if (missing.length) {
     warn.hidden = false;
     warn.textContent = "Reconnexion nécessaire : K-OS demande de nouveaux droits Twitch. Clique sur « Reconnecter Twitch » et accepte.";
+    return;
+  }
+  if (!peutChangerChaine(s)) {
+    warn.hidden = false;
+    warn.textContent = "Pour changer ton jeu et ton titre depuis K-OS, reconnecte Twitch. Le reste marche déjà.";
     return;
   }
   warn.hidden = !!TW_TYPES[s.type];
@@ -80,8 +89,40 @@ const TW_RESULTS: Record<Exclude<LoginResult, "none">, [ "ok" | "err", string ]>
 };
 
 $("tw-login").addEventListener("click", () => {
+  if (dansProgramme()) return void connecterParNavigateur();
   startLogin().catch(() => feedback("tw-fb", "err", "Impossible d'ouvrir Twitch."));
 });
+
+/** Dans le programme : on accepte dans son navigateur habituel, K-OS attend la réponse. */
+async function connecterParNavigateur() {
+  const moi = (attente = {});
+  const mien = () => attente === moi;
+  const lien = $<HTMLAnchorElement>("tw-ouvrir");
+  $("tw-login").hidden = true;
+  let r: Awaited<ReturnType<typeof attendreConnexion>>;
+  try {
+    const demande = await demanderConnexion();
+    if (!mien()) return;
+    $("tw-code").textContent = demande.code;
+    lien.href = demande.adresse;
+    $("tw-attente").hidden = false;
+    window.open(demande.adresse, "_blank");
+    r = await attendreConnexion(demande, () => !mien());
+  } catch {
+    r = "failed";
+  }
+  if (!mien()) return;
+  finirAttente();
+  if (r === "expired") feedback("tw-fb", "err", "Pas de réponse de Twitch : réessaie.");
+  else if (r !== "cancelled") feedback("tw-fb", ...TW_RESULTS[r]);
+}
+function finirAttente() {
+  attente = null;
+  $("tw-attente").hidden = true;
+  renderTwitch(current());
+}
+$("tw-annuler").addEventListener("click", finirAttente);
+
 $("tw-logout").addEventListener("click", () => {
   logoutTwitch().then(() => feedback("tw-fb", "ok", "Twitch déconnecté."));
 });

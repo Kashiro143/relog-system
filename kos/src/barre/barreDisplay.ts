@@ -209,6 +209,8 @@ export interface BarreDisplay {
   stop(): void;
   /** Créations acceptées. Une création retirée pendant qu'elle passe s'arrête aussitôt. */
   creations(pool: Pool): void;
+  /** Tout couper : plus rien des viewers ne s'affiche, jusqu'à la reprise. */
+  coupe(on: boolean): void;
   son: SonEngine;
 }
 
@@ -305,7 +307,10 @@ export function mountBarre(root: HTMLElement, actorId: string, opts: { live?: bo
   let shownNotif: Notif | null = null;
   let holdUntil = 0;
 
+  let coupee = false;
+
   const flashVeil = () => {
+    if (coupee) return;
     const hard = !reduced() && guard.take();
     veil.classList.toggle("fade", !hard);
     veil.classList.add("on");
@@ -318,6 +323,7 @@ export function mountBarre(root: HTMLElement, actorId: string, opts: { live?: bo
 
   /** Pop-up « ouverte depuis le coin » à (x, y). Renvoie une fonction qui la referme. */
   const popup = (n: Notif, x: number, y: number, title?: string): (() => void) => {
+    if (coupee) return () => {};
     const el = document.createElement("div");
     el.className = "pop";
     el.style.setProperty("--nc", n.color);
@@ -398,6 +404,7 @@ export function mountBarre(root: HTMLElement, actorId: string, opts: { live?: bo
   };
 
   const notify = (n: Notif) => {
+    if (coupee) return;
     queue.push(n);
     if (!busy) nextNotif();
   };
@@ -421,6 +428,7 @@ export function mountBarre(root: HTMLElement, actorId: string, opts: { live?: bo
   const effects: Partial<Record<BugId, Effect>> = { ...EFFECTS, popups: faultsUi.localPopups, captcha: faultsUi.localCaptcha };
 
   const bug = async (id: BugId, user: string, o?: RunOpts) => {
+    if (coupee) return;
     preload(id);
     const effect = effects[id];
     if (!effect) return;
@@ -439,10 +447,19 @@ export function mountBarre(root: HTMLElement, actorId: string, opts: { live?: bo
     for (const id of runner.creations()) if (!pool[id]) runner.stopCreation(id);
   };
 
+  const coupe = (on: boolean) => {
+    coupee = on;
+    if (!on) return;
+    while (queue.shift());
+    stop();
+    root.querySelectorAll(".pop").forEach((p) => p.remove());
+    emptyCorner();
+  };
+
   apply(state);
   if (opts.live !== false && actorId) {
     firebaseAtelier(actorId).watchPool(creations);
     listenBarreSources(actorId, { onNotif: notify, onBug: (id, user, o) => void bug(id, user, o), onBlocked: blocked, onState: apply });
   }
-  return { apply, notify, bug, blocked, stop, creations, son };
+  return { apply, notify, bug, blocked, stop, creations, coupe, son };
 }

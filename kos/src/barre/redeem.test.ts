@@ -263,3 +263,30 @@ test("BugRedeemer : canFull attend 2 minutes après un bug plein écran", () => 
   s.now += 1_000;
   assert.ok(red.canFull);
 });
+
+test("Tout couper : les achats en attente sont remboursés, aucun ne part", async () => {
+  const { red, s, acts } = setup();
+  await red.setRewards(REWARDS);
+  s.busy = true;
+  for (const id of ["a", "b"]) await red.handle(r("R1", id));
+  s.busy = false;
+  red.sawFull(s.now);
+  await red.handle(r("RB", "c"));
+  await red.setCoupe(true);
+  assert.deepEqual(acts().sort(), ["CANCELED R1 a", "CANCELED R1 b", "CANCELED RB c"]);
+  await red.release();
+  assert.equal(acts().length, 3);
+});
+
+test("Tout couper : un achat pendant la coupure est remboursé une fois, jamais joué à la reprise", async () => {
+  const { red, acts } = setup();
+  await red.setRewards(REWARDS);
+  await red.setCoupe(true);
+  await red.handle(r("R1", "a"));
+  await red.handle(r("RI", "i"));
+  await red.setCoupe(false);
+  await red.release();
+  assert.deepEqual(acts(), ["CANCELED R1 a", "CANCELED RI i"]);
+  await red.handle(r("R1", "b"));
+  assert.deepEqual(acts().slice(2), ["fire crash Bob", "FULFILLED R1 b"]);
+});

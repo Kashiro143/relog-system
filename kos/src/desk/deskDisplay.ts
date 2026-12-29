@@ -120,6 +120,7 @@ const STYLE = `
 /* Petit voile plein écran pour l'arrivée du virus (flash compté par le garde-fou). */
 .kd .veil { position: absolute; inset: 0; z-index: 39; background: #ff5470; opacity: 0; pointer-events: none; }
 .kd .veil.on { opacity: .28; }
+.kd.coupe :is(.bsod, .veil, .alert, .win.virus) { display: none; }
 .kd .veil.fade { transition: opacity .4s; }
 /* Intensité réduite : ni tremblements ni glitchs. */
 .kd.reduced .win.shake, .kd.reduced .win.glitch, .kd.reduced .alert.on.shake { animation: none; }
@@ -220,6 +221,8 @@ export interface DeskDisplay {
   alert(a: DeskAlert): void;
   /** La Barre K-OS prend le relais : barre des tâches masquée, alertes du chat coupées. */
   setHandover(on: boolean): void;
+  /** Tout couper : virus, écran bleu et alertes masqués, plus rien ne se joue. */
+  setCoupe(on: boolean): void;
 }
 
 export function mountDesk(root: HTMLElement, actorId: string, opts: { live?: boolean } = {}): DeskDisplay {
@@ -316,7 +319,8 @@ export function mountDesk(root: HTMLElement, actorId: string, opts: { live?: boo
   // ---------- État ----------
   // Relais de la Barre K-OS : elle affiche le programme et les notifications à la place du Bureau.
   let handover = false;
-  const chatAlerts = () => state.alerts && !handover;
+  let coupe = false;
+  const chatAlerts = () => state.alerts && !handover && !coupe;
   const render = (s: DeskState) => {
     const prev = state;
     state = s;
@@ -368,6 +372,7 @@ export function mountDesk(root: HTMLElement, actorId: string, opts: { live?: boo
     }, 6500);
   };
   const pushAlert = (a: DeskAlert) => {
+    if (coupe) return;
     if (queue.length >= 20) queue.shift();
     queue.push(a);
     if (!showing) nextAlert();
@@ -468,6 +473,7 @@ export function mountDesk(root: HTMLElement, actorId: string, opts: { live?: boo
   };
 
   const play = (e: DeskEvent) => {
+    if (coupe) return;
     switch (e.kind) {
       case "bluescreen":
         return bluescreen();
@@ -577,5 +583,9 @@ export function mountDesk(root: HTMLElement, actorId: string, opts: { live?: boo
     handover = on;
     render(state);
   };
-  return { apply: render, play, alert: pushAlert, setHandover };
+  const setCoupe = (on: boolean) => {
+    coupe = on;
+    root.classList.toggle("coupe", on);
+  };
+  return { apply: render, play, alert: pushAlert, setHandover, setCoupe };
 }

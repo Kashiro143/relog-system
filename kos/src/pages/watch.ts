@@ -1,5 +1,5 @@
 import "../theme.css";
-import { appUrl } from "../appUrl";
+import { siteUrl } from "../app/siteUrl";
 import { ref, onValue } from "firebase/database";
 import { db } from "../firebase";
 import { requireMember, blockPage } from "../auth";
@@ -173,7 +173,7 @@ armConfirmDelete(
 $("room-share").addEventListener("click", async () => {
   if (!myRoom) return;
   const btn = $<HTMLButtonElement>("room-share");
-  const url = appUrl(`voir.html?wp=${encodeURIComponent(myRoom)}`);
+  const url = siteUrl(`voir.html?wp=${encodeURIComponent(myRoom)}`);
   try {
     await navigator.clipboard.writeText(url);
     btn.textContent = "Lien copié ✓";

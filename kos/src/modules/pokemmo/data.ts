@@ -54,6 +54,11 @@ export function updateSlotFields(actorId: string, slotId: number, patch: Partial
   return update(ref(db, `${base(actorId)}/team/${slotId}`), patch);
 }
 
+/** Libère l'emplacement. */
+export function clearSlot(actorId: string, slotId: number) {
+  return set(ref(db, `${base(actorId)}/team/${slotId}`), null);
+}
+
 export async function getSlot(actorId: string, slotId: number): Promise<Slot | undefined> {
   const snap = await get(ref(db, `${base(actorId)}/team/${slotId}`));
   return snap.val() ?? undefined;

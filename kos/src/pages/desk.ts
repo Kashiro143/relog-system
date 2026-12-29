@@ -1,3 +1,4 @@
+import { watchCoupe } from "../app/coupeLive";
 import { mountDesk } from "../desk/deskDisplay";
 import { DEFAULT_DESK, normalizeDesk } from "../desk/model";
 import { announceDesk } from "../layout/deskSignal";
@@ -16,6 +17,7 @@ const desk = mountDesk(document.getElementById("desk")!, actorId, { live: !demo 
 // n'affiche rien, et ne fait plus passer l'overlay sur sa disposition « Bureau ».
 let bureauOn = true;
 if (!demo) {
+  watchCoupe(actorId, (on) => desk.setCoupe(on));
   announceDesk(actorId, () => bureauOn);
   watchActorTools(actorId, (active) => {
     bureauOn = active("bureau");

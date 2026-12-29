@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>K-OS // STARTING SOON</title>
+    <link rel="stylesheet" href="/src/theme.css" />
+    <style>
+      .page { max-width: 1240px; }
+      .layout { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 22px; align-items: start; }
+      @media (max-width: 980px) { .layout { grid-template-columns: 1fr; } }
+      .stack { display: grid; gap: 22px; }
+      .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; }
+      .row input, .row select { flex: 1; min-width: 140px; }
+      .pills { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+      .pill { font: 12px var(--font-mono); padding: 3px 10px; border: 1px solid var(--border-strong); color: var(--text-dim); }
+      .big { font: 28px var(--font-mono); letter-spacing: 3px; margin: 6px 0 10px; }
+      .prof { border: 1px solid var(--border); margin: 10px 0; }
+      .prof > header { display: flex; align-items: center; gap: 8px; padding: 8px 10px; background: var(--panel-bg-alt); }
+      .prof > header input { flex: 1; min-width: 0; }
+      .prof .kind { font: 11px var(--font-mono); letter-spacing: 2px; color: var(--text-dim); text-transform: uppercase; }
+      .prof.lit > header { box-shadow: inset 3px 0 0 var(--accent-neon); }
+      .msg { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; padding: 8px 10px; border-top: 1px solid rgba(140, 165, 255, 0.12); }
+      .msg textarea { width: 100%; min-height: 64px; font: 13px var(--font-mono); resize: vertical; box-sizing: border-box; }
+      .msg .tools { display: grid; gap: 4px; align-content: start; font-size: 12px; }
+      .msg .tools label { display: flex; gap: 4px; align-items: center; }
+      .add { padding: 8px 10px; }
+      .share { display: flex; gap: 6px; }
+      .share input { flex: 1; min-width: 0; font: 11px var(--font-mono); }
+      .help { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.6; color: var(--text-dim); }
+      textarea#legacy { width: 100%; min-height: 80px; font: 12px var(--font-mono); box-sizing: border-box; }
+      [hidden] { display: none !important; }
+    </style>
+  </head>
+  <body>
+    <main class="page">
+      <header class="page-head">
+        <h1>⏳ Starting soon</h1>
+        <p>L'écran d'attente de ton live. Il écrit tout seul ce que tu vas streamer, montre les viewers qui arrivent dans le chat, puis joue l'intro du K-OS et passe à ta scène de jeu.</p>
+      </header>
+
+      <div class="layout">
+        <div class="stack">
+          <section class="panel">
+            <h4>Live</h4>
+            <div class="pills">
+              <span class="pill" id="p-now">en cours : …</span>
+              <span class="pill" id="p-next">ensuite : …</span>
+            </div>
+            <p class="hint">Le jeu en cours et la suite viennent de la <a href="barre-dock.html">Barre</a>.</p>
+            <label class="hint" for="guest">Invité (vide : personne)</label>
+            <div class="row">
+              <input id="guest" maxlength="40" list="members" placeholder="Saitho" />
+              <datalist id="members"></datalist>
+              <button class="btn btn-sm" id="guest-save">Enregistrer</button>
+            </div>
+            <div class="big" id="left">—</div>
+            <label class="hint" for="minutes">Démarrer dans (minutes) ou à une heure</label>
+            <div class="row">
+              <input id="minutes" type="number" min="1" max="180" value="5" />
+              <input id="hour" type="time" />
+              <button class="btn btn-sm" id="set">Régler</button>
+            </div>
+            <div class="row">
+              <button class="btn" id="go">▶ Lancer maintenant</button>
+              <button class="btn btn-sm" id="plus">+2 min</button>
+              <button class="btn btn-sm" id="new">Nouveau live</button>
+            </div>
+            <p class="hint">« Régler » et « Nouveau live » commencent un nouveau live : les viewers déjà affichés pourront se « connecter » de nouveau. Ta touche Stream Deck « Lancer le live » et « +2 min » font la même chose que ces boutons.</p>
+          </section>
+
+          <section class="panel">
+            <h4>Profils</h4>
+            <p class="hint">Général tourne toujours. Un profil Jeu s'allume tout seul quand c'est le jeu en cours, un profil Invité quand c'est l'invité. Un Événement s'allume à la main.</p>
+            <div id="profiles"></div>
+            <div class="row">
+              <select id="new-kind">
+                <option value="general">Général</option>
+                <option value="jeu">Jeu</option>
+                <option value="invite">Invité</option>
+                <option value="event">Événement</option>
+              </select>
+              <input id="new-name" maxlength="40" placeholder="Nom (ex. Lost Ark, Saitho, Raid)" />
+              <button class="btn btn-sm" id="new-prof">+ Profil</button>
+            </div>
+          </section>
+        </div>
+
+        <div class="stack">
+          <section class="panel">
+            <h4>Source OBS</h4>
+            <p class="hint"><label for="url">Dans la scène « Start », mets cette adresse dans la source « Starting soon terminal » (1920 × 1080). Ta vidéo de fond reste en dessous.</label></p>
+            <div class="share"><input id="url" readonly /><button class="btn btn-sm" id="copy">Copier</button></div>
+            <ul class="help">
+              <li>Dans les propriétés de cette source, règle « Permissions de la page » sur « Accès avancé à OBS ». Sinon OBS ne pourra pas passer tout seul à la scène de jeu.</li>
+            </ul>
+            <label class="hint" for="scene">Scène de jeu après l'intro</label>
+            <div class="row"><input id="scene" maxlength="80" /></div>
+            <label class="hint" for="skin">Style</label>
+            <div class="row">
+              <select id="skin"><option value="classic">Classique (terminal cyan)</option><option value="techwear">Techwear</option></select>
+              <label class="hint" for="hold">Secondes par message</label>
+              <input id="hold" type="number" min="2" max="30" style="max-width: 80px" />
+            </div>
+            <div class="row"><button class="btn btn-sm" id="obs-save">Enregistrer</button></div>
+          </section>
+
+          <section class="panel">
+            <h4>Reprendre mes textes</h4>
+            <p class="hint">Dans l'ancien panneau Starting soon d'OBS, copie ta sauvegarde, puis colle-la ici.</p>
+            <textarea id="legacy" placeholder="Colle ta sauvegarde ici"></textarea>
+            <div class="row"><button class="btn btn-sm" id="import">Reprendre</button><span class="hint" id="import-out"></span></div>
+          </section>
+        </div>
+      </div>
+    </main>
+    <script type="module" src="/src/pages/soon.ts"></script>
+  </body>
+</html>

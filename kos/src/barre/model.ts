@@ -154,16 +154,25 @@ export function normalizeBarre(raw: unknown): BarreState {
   return out;
 }
 
-export type Command = { op: "add"; name: string } | { op: "skip" } | { op: "remove"; name: string };
+export type Command = { op: "add"; name: string } | { op: "skip" } | { op: "remove"; name: string } | { op: "set"; name: string };
 
 export function parseCommand(text: string): Command | null {
-  const m = /^!(ensuite|passer|retirer)\b\s*(.*)$/i.exec(text.trim());
+  const m = /^!(ensuite|passer|retirer|jeu)\b\s*(.*)$/i.exec(text.trim());
   if (!m) return null;
   const op = m[1].toLowerCase();
   if (op === "passer") return { op: "skip" };
+  // Le nom entier sert à chercher le jeu sur Twitch ; la barre le coupe ensuite.
+  if (op === "jeu") return m[2].trim() ? { op: "set", name: m[2].replace(/\s+/g, " ").trim().slice(0, 100) } : null;
   const name = cleanName(m[2]);
   if (!name) return null;
   return op === "ensuite" ? { op: "add", name } : { op: "remove", name };
+}
+
+/** Met un jeu en cours. S'il était prévu ensuite, il quitte la suite et garde le nom qu'on lui avait donné. */
+export function setCurrent(s: Program, name: string, from: "twitch" | "dock"): Program {
+  const nom = cleanName(name);
+  const prevu = s.next.find((i) => sameName(i.name, nom));
+  return { current: { name: prevu?.name ?? nom, from }, next: s.next.filter((i) => i !== prevu) };
 }
 
 export function applyCommand(s: Program, c: Command, newId: () => string): Program {
@@ -175,6 +184,7 @@ export function applyCommand(s: Program, c: Command, newId: () => string): Progr
     if (!s.next.length) return s;
     return { current: { name: s.next[0].name, from: "dock" }, next: s.next.slice(1) };
   }
+  if (c.op === "set") return setCurrent(s, c.name, "dock");
   return { current: s.current, next: s.next.filter((i) => !sameName(i.name, c.name)) };
 }
 
@@ -186,13 +196,11 @@ export function applyCommand(s: Program, c: Command, newId: () => string): Progr
 export function categoryChange(s: Program, prevCategory: string | null, category: string): Program | null {
   const cat = cleanName(category);
   if (!cat) return null;
-  if (prevCategory !== null && sameName(prevCategory, cat)) return null;
+  if (prevCategory !== null && sameName(cleanName(prevCategory), cat)) return null;
   // Premier relevé (dock qui démarre) : on ne connaît pas la catégorie d'avant, on ne touche
   // à rien sauf si la barre est vide. Sinon un !passer serait annulé à chaque rechargement.
   if (prevCategory === null && s.current.name) return null;
-  const i = s.next.findIndex((x) => sameName(x.name, cat));
-  if (i === 0) return { current: { name: s.next[0].name, from: "twitch" }, next: s.next.slice(1) };
-  return { current: { name: cat, from: "twitch" }, next: s.next };
+  return setCurrent(s, cat, "twitch");
 }
 
 // ---------- Notifications ----------

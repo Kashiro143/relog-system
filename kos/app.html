@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>K-OS</title>
+    <link rel="stylesheet" href="/src/theme.css" />
+    <link rel="stylesheet" href="/src/app/lignes.css" />
+    <link rel="stylesheet" href="/src/app/app.css" />
+  </head>
+  <body class="app">
+    <header class="ap-top">
+      <span class="ap-brand">K-OS<b>///</b></span>
+      <div class="ap-pills" id="pills" role="status" aria-label="État des connexions"></div>
+      <button type="button" id="coupe" class="ap-coupe" disabled>TOUT COUPER</button>
+    </header>
+    <nav class="ap-nav" id="nav" aria-label="Outils"></nav>
+    <main class="ap-stage" id="stage">
+      <section class="ap-view on" id="view-live" aria-label="Live"><p class="ap-wait">Chargement…</p></section>
+      <section class="ap-view" id="view-tester" aria-label="Tester"></section>
+      <section class="ap-view" id="view-reglages" aria-label="Réglages"></section>
+      <section class="ap-view ap-autre" id="autre" hidden></section>
+    </main>
+    <dialog class="ap-dialog" id="fermer" aria-labelledby="fermer-t">
+      <p id="fermer-t"></p>
+      <div class="btn-row"><button type="button" class="primary" id="rester">Rester</button><button type="button" id="reprendre-partir">Reprendre puis fermer</button><button type="button" class="danger" id="partir">Fermer</button></div>
+    </dialog>
+    <script type="module" src="/src/pages/app.ts"></script>
+  </body>
+</html>

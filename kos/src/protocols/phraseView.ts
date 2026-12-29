@@ -1,3 +1,4 @@
+import type { Voix } from "./voix";
 import type { LivingElement } from "./elements";
 import { AVATARS, DEFAULT_VOICE, type Protocol, type Trigger, type Who } from "./model";
 import { MOVES, moveStateId, type MoveId } from "./moves";
@@ -23,7 +24,7 @@ export interface PhraseDraft {
 }
 export interface PhraseContext {
   names(): PhraseNames;
-  voices(): SpeechSynthesisVoice[];
+  voices(): Voix[];
   /** null = Twitch pas connecté, ou liste refusée. */
   rewards(): Promise<PhraseReward[] | null>;
   /** Attend que la récompense soit utilisée ; null si le chat n'est pas connecté. Renvoie « annuler ». */
@@ -46,19 +47,20 @@ export interface PhraseContext {
 }
 
 const STYLE = `
-.phr { display: grid; gap: 14px; padding: 16px; margin-top: 14px; border: 1px dashed var(--border-strong); }
+.phr { display: grid; gap: 14px; }
 .phr[hidden] { display: none; }
 .phr .phr-body, .phr .phr-opts { display: grid; gap: 12px; }
-.phr .phr-line { display: grid; gap: 8px; padding: 10px 12px; background: var(--panel-bg-alt); border-left: 2px solid var(--accent-neon); }
+.phr .phr-line { position: relative; display: grid; gap: 8px; padding: 14px 16px; background: var(--panel-bg); border: 1px solid var(--border); }
 .phr .phr-body > button { justify-self: start; }
 .phr .phr-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; min-width: 0; }
-.phr .phr-row > b { min-width: 58px; font-size: 14px; }
+.phr .phr-row > b { min-width: 66px; color: var(--text-strong); font-size: 16px; }
 .phr .phr-row select, .phr .phr-row input:not([type="checkbox"]) { flex: 0 1 auto; max-width: 100%; min-width: 0; }
-.phr .phr-row label { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; }
+.phr .phr-row label { display: inline-flex; gap: 8px; align-items: center; color: var(--text-dim); font: 400 14px var(--font-ui); letter-spacing: 0; text-transform: none; }
 .phr .phr-row input[type="number"] { width: 84px; }
-.phr .phr-row .push { margin-left: auto; }
-.phr .phr-warn { color: var(--warn); font-size: 12px; }
-.phr summary { cursor: pointer; font-size: 13px; color: var(--text-dim); }
+.phr .phr-line:has(.push) { padding-right: 62px; }
+.phr .phr-row .push { position: absolute; top: 15px; right: 14px; }
+.phr .phr-warn { color: var(--warn); font-size: 14px; }
+.phr summary { width: fit-content; cursor: pointer; font-size: 14px; font-weight: 600; color: var(--text-dim); }
 `;
 function injectStyleOnce() {
   if (document.getElementById("phrase-style")) return;
@@ -170,7 +172,7 @@ export function mountPhrase(box: HTMLElement, start: Protocol, blocks0: PhraseBl
   const foot = h("div", "btn-row");
   foot.append(
     saveBtn,
-    button("▶ Essayer", () => {
+    button("Essayer", () => {
       // Le déclencheur n'est pas utile pour essayer.
       const m = missing({ kind: "command", command: "!essai", who: "all" }, blocks, names());
       if (m) return complain(m);
@@ -178,7 +180,7 @@ export function mountPhrase(box: HTMLElement, start: Protocol, blocks0: PhraseBl
       say(t.ok ? "ok" : "err", t.text);
     }, ""),
     button("Annuler", () => ctx.close(), ""),
-    button("Voir la recette", () => ctx.openRecipe(draft()), "btn-sm", "Ouvrir l'éditeur détaillé, avec tous les blocs"),
+    button("Recette détaillée", () => ctx.openRecipe(draft()), "btn-sm", "Ouvrir l'éditeur détaillé, avec tous les blocs"),
   );
   box.classList.add("phr");
   box.replaceChildren(body, opts, foot, note);
@@ -287,7 +289,7 @@ export function mountPhrase(box: HTMLElement, start: Protocol, blocks0: PhraseBl
       row.append(
         h("span", "hint", rewards === undefined ? "Lecture de tes récompenses…" : linked ? `Liée à « ${linked} » ✓` : "Pas encore liée."),
         first(
-          button("🎯 La reconnaître", () => {
+          button("La reconnaître", () => {
             endCapture();
             stopCapture = ctx.capture((id, title) => {
               stopCapture = null;
@@ -350,7 +352,7 @@ export function mountPhrase(box: HTMLElement, start: Protocol, blocks0: PhraseBl
     else if (b.type === "scene") {
       const all = Object.values(n.scenes).filter((s) => !s.loop || s.id === b.scene).sort((x, y) => x.name.localeCompare(y.name));
       row.append(first(select(`scene${i}`, "Scène", [["", all.length ? "— choisir —" : "— aucune scène : crée-en une dans À l'écran —"], ...lost(b.scene, all, "scène supprimée"), ...all.map((s): [string, string] => [s.id, s.name])], b.scene, (v) => (b.scene = v))));
-      if (ctx.names().scenes[b.scene]) row.append(button("✎ Studio", () => ctx.openScene(b.scene)));
+      if (ctx.names().scenes[b.scene]) row.append(button("Ouvrir le studio", () => ctx.openScene(b.scene)));
     }
     if (blocks.length > 1)
       row.append(
@@ -395,7 +397,7 @@ export function mountPhrase(box: HTMLElement, start: Protocol, blocks0: PhraseBl
     const own = e.states.find((x) => x.id === b.state);
     const tools = h("div", "phr-row");
     const act = (fn: (el: string, st: string) => Promise<void>) => () => void fn(b.element, b.state).catch((err) => say("err", (err as Error).message || "Transmission refusée."));
-    tools.append(button("✎ Personnaliser", act(ctx.customize), "btn-sm", "Modifier ce mouvement dans le studio"));
+    tools.append(button("Personnaliser", act(ctx.customize), "btn-sm", "Modifier ce mouvement dans le studio"));
     if (own && !own.move && b.state.startsWith("mv-")) tools.append(button("Revenir au mouvement de base", act(ctx.resetMove)));
     const used = ctx.usage(b.element, b.state);
     if (used) tools.append(h("span", "hint", `utilisé par ${used} réaction${used > 1 ? "s" : ""}`));
@@ -484,7 +486,7 @@ export function mountPhrase(box: HTMLElement, start: Protocol, blocks0: PhraseBl
     const a = document.activeElement as HTMLInputElement | null;
     const key = a && box.contains(a) ? a.dataset.k : undefined;
     const sel = key && a && (a.type === "text" || a.type === "") ? [a.selectionStart, a.selectionEnd] : null;
-    const add = button("+ Et aussi…", () => {
+    const add = button("Ajouter une action", () => {
       blocks.push(newAction("sound"));
       render();
     });

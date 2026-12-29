@@ -1,5 +1,5 @@
 import type { ObsClient } from "../obs/obsClient";
-import { appUrl } from "../appUrl";
+import { siteUrl } from "../app/siteUrl";
 import { canonicalUrl, partOfUrl } from "../obs/installer";
 import { H, LAYOUT_MS, SLIDE_TOTAL, W, easeInOut, holeOf, layoutRects, lerpRect, slideOffset, type LayoutId, type Rect } from "./model";
 
@@ -9,7 +9,7 @@ import { H, LAYOUT_MS, SLIDE_TOTAL, W, easeInOut, holeOf, layoutRects, lerpRect,
 export const DESK_SCENE = "K-OS · Bureau";
 export const DESK_INPUT = "K-OS · Bureau (fond)";
 
-export const deskUrl = (actorId: string) => `${appUrl("desk.html")}?u=${encodeURIComponent(actorId)}`;
+export const deskUrl = (actorId: string) => `${siteUrl("desk.html")}?u=${encodeURIComponent(actorId)}`;
 
 export interface InputInfo {
   name: string;

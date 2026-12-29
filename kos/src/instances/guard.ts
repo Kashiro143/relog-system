@@ -1,3 +1,4 @@
+import { noterManuel } from "../app/coupeLive";
 import { connectChat, type ChatConnection, type ChatMessage } from "../twitch/chat";
 import { current as twitchSession } from "../twitch/auth";
 import { onEventSubStatus, onRedemption, type EventSubStatus, type Redemption } from "../twitch/eventsub";
@@ -32,8 +33,6 @@ export interface Guard {
   /** Le prochain achat du diffuseur enregistre la récompense. */
   capture(on: boolean): void;
   readonly capturing: boolean;
-  /** Achats en file qui seront remboursés tout seuls s'ils disparaissent (pour le journal de Tout couper). */
-  refundable(uid: string): boolean;
   /** Pour les tests de bout en bout (développement seulement). */
   handle(m: ChatMessage): void;
   redeem(r: Redemption): void;
@@ -69,9 +68,19 @@ export function startGuard(actor: string, channel: string, log: (l: GuardLog) =>
   const pauseKey = `kos.inst.pausedAt.${actor}`;
   let pausedAt = Number(localStorage.getItem(pauseKey)) || 0;
   let first = true;
+  let file: NonNullable<InstAll["queue"]> = {};
+  // Avant watchAllInst : quand la page a déjà les données, il appelle aussitôt.
+  const waiting = new Map<string, Ref & { name: string }>(); // uid en file -> achat à rembourser s'il disparaît
 
   const offAll = watchAllInst(actor, (a) => {
     all = a;
+    // Retiré de la file sans s'ouvrir : un achat lu dans le chat ne peut être remboursé qu'à la main.
+    for (const uid of droppedFromQueue(Object.keys(file), a.open ?? {}, a.queue ?? {})) {
+      if (busy.has(uid) || waiting.has(uid)) continue;
+      log({ at: serverNow(), kind: "cutQueue", name: file[uid].name });
+      noterManuel(actor, file[uid].name, "Instance");
+    }
+    file = a.queue ?? {};
     for (const uid of droppedFromQueue(waiting.keys(), a.open ?? {}, a.queue ?? {})) {
       if (busy.has(uid)) continue; // pas encore inscrit dans la file
       const ref = waiting.get(uid)!;
@@ -116,13 +125,16 @@ export function startGuard(actor: string, channel: string, log: (l: GuardLog) =>
   let esStatus: EventSubStatus = "off";
   const offEsStatus = onEventSubStatus((s) => (esStatus = s));
   const seenRedemptions = new Set<string>(); // r.id déjà traités (EventSub peut renvoyer)
-  const waiting = new Map<string, Ref & { name: string }>(); // uid en file -> achat à rembourser s'il disparaît
 
   function settle(ref: Ref | undefined, status: Settle, name: string, why?: GuardLog["why"]) {
     if (!ref) return;
     resolveRedemption(ref.rewardId, ref.id, status).then(
       () => status === "CANCELED" && log({ at: serverNow(), kind: "refunded", name, refund: true, why }),
-      (e: Error) => status === "CANCELED" && log({ at: serverNow(), kind: "refunded", name, refund: e.message, why }),
+      (e: Error) => {
+        if (status !== "CANCELED") return;
+        log({ at: serverNow(), kind: "refunded", name, refund: e.message, why });
+        noterManuel(actor, name, "Instance");
+      },
     );
   }
 
@@ -130,6 +142,8 @@ export function startGuard(actor: string, channel: string, log: (l: GuardLog) =>
   type Purchase = { user: string; login: string; text: string; at: number; ref?: Ref };
 
   function purchase(p: Purchase) {
+    // Outil en pause ou coupé : rien ne peut s'ouvrir, on rembourse.
+    if (!settings.on) return p.ref ? settle(p.ref, "CANCELED", p.user, "paused") : noterManuel(actor, p.user, "Instance");
     const now = serverNow();
     const code = findCode(p.text);
     // Une demande de code écrite avant l'achat : l'heure Twitch de l'achat quand on l'a.
@@ -187,7 +201,7 @@ export function startGuard(actor: string, channel: string, log: (l: GuardLog) =>
       log({ at: serverNow(), kind: "captured", name: m.user });
       return;
     }
-    if (!settings.on || !settings.rewardId || m.rewardId !== settings.rewardId) return;
+    if (!settings.rewardId || m.rewardId !== settings.rewardId) return;
     const p = { user: m.user, login: m.login, text: m.text, at: serverNow() };
     if (esStatus !== "on") return purchase(p);
     const key = keyOf(m.login, m.text);
@@ -218,11 +232,6 @@ export function startGuard(actor: string, channel: string, log: (l: GuardLog) =>
     if (!wait && !firstTime(key, "es")) return; // déjà traité depuis le chat
     if (wait) handled.set(key, { t: Date.now(), by: "es" });
     const ref = { rewardId: r.rewardId, id: r.id };
-    // Outil en pause ou coupé : rien ne peut s'ouvrir, on rembourse.
-    if (!settings.on) {
-      settle(ref, "CANCELED", r.user, "paused");
-      return;
-    }
     purchase({ user: r.user, login: r.login, text: r.input, at: r.at, ref });
   }
   const offRedemption = onRedemption(redeem);
@@ -285,7 +294,6 @@ export function startGuard(actor: string, channel: string, log: (l: GuardLog) =>
     get capturing() {
       return capturing;
     },
-    refundable: (uid) => waiting.has(uid),
     handle,
     redeem,
   };

@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>K-OS // VISUALISEUR</title>
+    <link rel="stylesheet" href="/src/theme.css" />
+    <link rel="stylesheet" href="/src/visu/visu.css" />
+  </head>
+  <body class="vz-page">
+    <main class="vz" id="vz">
+      <section class="vz-gauche" aria-label="Ce que voit le stream">
+        <div class="vz-ecran" id="ecran" role="img" aria-label="Aperçu du stream"><span class="vz-jeu">ton jeu</span><div class="vz-couche" id="couche"></div></div>
+        <p class="vz-rien" id="rien">Rien à l'écran. Choisis un fichier dans ta liste.</p>
+        <div id="commandes" hidden>
+          <div class="vz-rang" id="lecture-rang">
+            <button type="button" class="primary" id="lecture">Pause</button>
+            <button type="button" id="moins">−10 s</button>
+            <button type="button" id="plus">+10 s</button>
+            <input type="range" id="avance" min="0" value="0" step="0.1" aria-label="Position dans la vidéo" />
+            <span class="vz-minutage" id="minutage">0:00 / 0:00</span>
+          </div>
+          <div class="vz-rang" id="son-rang">
+            <label class="vz-son">Son <input type="range" id="volume" min="0" max="100" step="5" /><output id="volume-o"></output></label>
+            <label class="vz-coche"><input type="checkbox" id="ecouter" />L'écouter ici</label>
+          </div>
+          <div class="vz-rang"><button type="button" class="danger" id="retirer">Retirer de l'écran</button></div>
+        </div>
+        <div class="vz-reglages">
+          <div class="vz-reglage"><span>Cadre</span><div class="vz-choix" role="group" aria-label="Cadre" id="cadre"></div></div>
+          <div class="vz-reglage"><span>Taille</span><div class="vz-choix" role="group" aria-label="Taille" id="taille"></div></div>
+          <div class="vz-reglage" id="place-rang"><span>Place</span><div class="vz-choix vz-cases" role="group" aria-label="Place" id="place"></div></div>
+        </div>
+      </section>
+      <aside class="vz-droite" aria-label="Ma liste">
+        <div class="vz-tete">
+          <h2>Ma liste</h2>
+          <label class="vz-coche"><input type="checkbox" id="enchainer" />Enchaîner</label>
+        </div>
+        <ol class="vz-liste" id="liste"></ol>
+        <p class="vz-vide" id="vide">Ajoute des vidéos ou des images, ou glisse-les sur la fenêtre.</p>
+        <div class="vz-rang">
+          <button type="button" id="prec">Précédent</button>
+          <button type="button" id="suiv">Suivant</button>
+        </div>
+        <div class="vz-rang">
+          <button type="button" class="primary" id="ajouter">+ Ajouter</button>
+          <button type="button" id="volee">Montrer un fichier…</button>
+        </div>
+        <p class="vz-etat" id="etat" role="status" aria-live="polite"></p>
+      </aside>
+    </main>
+    <script type="module" src="/src/pages/visualiseur.ts"></script>
+  </body>
+</html>

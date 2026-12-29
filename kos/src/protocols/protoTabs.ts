@@ -1,10 +1,10 @@
 // Onglets de la page Protocoles. Un panneau caché reste dans la page : le chat,
 // la file, OBS et la musique continuent quand on change d'onglet.
 
-export type ProtoTab = "reactions" | "ecran" | "reglages";
+export type ProtoTab = "reactions" | "ecran" | "medias" | "reglages";
 
 const KEY = "kos.protocoles.tab";
-const TABS: ProtoTab[] = ["reactions", "ecran", "reglages"];
+const TABS: ProtoTab[] = ["reactions", "ecran", "medias", "reglages"];
 
 export const parseTab = (raw: string | null): ProtoTab => (TABS.includes(raw as ProtoTab) ? (raw as ProtoTab) : "reactions");
 

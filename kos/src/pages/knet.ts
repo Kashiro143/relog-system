@@ -2,7 +2,9 @@ import "../theme.css";
 import { ref, set } from "firebase/database";
 import { db } from "../firebase";
 import { requireMember, blockPage } from "../auth";
-import { appUrl } from "../appUrl";
+import { siteUrl } from "../app/siteUrl";
+import { watchCoupe } from "../app/coupeLive";
+import { quandJePilote } from "../app/moteurLive";
 import { watchActors } from "../registry";
 import type { Actor } from "../types";
 import {
@@ -58,6 +60,18 @@ reader.onStatus = (s) => {
 // ---------- Chaîne ----------
 
 let channelLoaded = false;
+/** Le chat n'est lu que par la page (ou le programme) qui pilote. */
+let pilote = false;
+let chaine = "";
+watchCoupe(me, (on) => (reader.coupe = on));
+const lireChat = (c: string) => {
+  chaine = c;
+  if (pilote) reader.connect(c);
+};
+quandJePilote(me, "live", () => {
+  pilote = true;
+  if (chaine) reader.connect(chaine);
+});
 watchActors((a) => {
   actors = a;
   renderLists();
@@ -65,7 +79,7 @@ watchActors((a) => {
   channelLoaded = true;
   const c = a[me]?.twitch ?? "";
   $<HTMLInputElement>("chan").value = c;
-  if (c) reader.connect(c);
+  if (c) lireChat(c);
   else log({ at: Date.now(), kind: "info", text: "Indique ta chaîne Twitch pour que ton chat puisse poster." });
 });
 $("chan-save").addEventListener("click", async () => {
@@ -73,7 +87,7 @@ $("chan-save").addEventListener("click", async () => {
   $<HTMLInputElement>("chan").value = c;
   if (!/^[a-z0-9_]{3,25}$/.test(c)) return log({ at: Date.now(), kind: "error", text: "Nom de chaîne invalide." });
   await set(ref(db, `registry/users/${me}/twitch`), c).catch(() => log({ at: Date.now(), kind: "error", text: "Chaîne non enregistrée sur ton profil." }));
-  reader.connect(c);
+  lireChat(c);
 });
 
 // ---------- Réglages ----------
@@ -197,7 +211,7 @@ $("tx-send").addEventListener("click", async () => {
 
 // ---------- Lien public ----------
 
-const publicUrl = appUrl("net.html");
+const publicUrl = siteUrl("net.html");
 $<HTMLInputElement>("public-link").value = publicUrl;
 $("public-copy").addEventListener("click", async (e) => {
   const b = e.currentTarget as HTMLButtonElement;

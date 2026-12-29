@@ -22,18 +22,18 @@ export interface ElementsContext {
 
 const STYLE = `
 .elv { display: grid; gap: 12px; }
-.elv .elv-card { display: grid; gap: 10px; padding: 12px 14px; background: var(--panel-bg-alt); border-left: 2px solid var(--text-faint); }
+.elv .elv-card { display: grid; gap: 10px; padding: 14px 16px; background: var(--panel-bg); border: 1px solid var(--border); border-left: 3px solid var(--text-faint); }
 .elv .elv-card.on { border-left-color: var(--accent-neon); }
 .elv .elv-row { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; font-size: 13px; }
 .elv .elv-row > .name { flex: 1 1 130px; min-width: 0; }
 .elv input.nm { width: 100%; box-sizing: border-box; min-width: 0; }
-.elv .elv-row label { display: inline-flex; align-items: center; gap: 6px; color: var(--text-dim); font-size: 12px; }
-.elv h5 { margin: 4px 0 0; display: flex; gap: 10px; align-items: center; font: 400 11px var(--font-display, sans-serif); letter-spacing: 2px; color: var(--text-dim); text-transform: uppercase; }
+.elv .elv-row label { display: inline-flex; align-items: center; gap: 6px; color: var(--text-dim); font: 400 14px var(--font-ui); letter-spacing: 0; text-transform: none; }
+.elv h5 { margin: 4px 0 0; display: flex; gap: 10px; align-items: center; font: 600 14px var(--font-ui); color: var(--text-dim); }
 .elv .elv-state { display: grid; gap: 4px; padding-left: 10px; border-left: 1px dashed var(--border-strong); }
-.elv .elv-warn { font-size: 12px; color: var(--warn); }
-.elv summary { cursor: pointer; font-size: 12px; color: var(--text-dim); }
+.elv .elv-warn { font-size: 14px; color: var(--warn); }
+.elv summary { width: fit-content; cursor: pointer; font-size: 14px; font-weight: 600; color: var(--text-dim); }
 .elv .elv-more { display: grid; gap: 10px; margin-top: 10px; }
-.elv .elv-live { font: 12px var(--font-mono); color: var(--accent-neon); }
+.elv .elv-live { color: var(--status-online); font: 400 14px var(--font-ui); }
 `;
 
 function injectStyleOnce() {
@@ -93,7 +93,7 @@ export function mountElements(box: HTMLElement, ctx: ElementsContext): { refresh
   const adder = h("div");
   adder.style.marginTop = "12px";
   const form = h("div");
-  const add = button("+ Élément", "Créer un élément avec un nom et une image", () => {
+  const add = button("Ajouter un élément", "Créer un élément avec un nom et une image", () => {
     add.hidden = true;
     mountNewElement(form, ctx.newElement, (id) => {
       form.replaceChildren();
@@ -149,7 +149,7 @@ export function mountElements(box: HTMLElement, ctx: ElementsContext): { refresh
     s.setAttribute("aria-label", `Ajouter un mouvement à ${e.name}`);
     const left = (Object.keys(MOVES) as MoveId[]).filter((m) => !e.states.some((x) => x.id === moveStateId(m)));
     s.append(...left.map((m) => new Option(MOVES[m], m)), new Option("À faire dans le studio", "own"));
-    const add = button("+ Mouvement", "Ajouter le mouvement choisi", () => {
+    const add = button("Ajouter ce mouvement", "Ajouter le mouvement choisi", () => {
       if (s.value === "own") addState(e, "reaction");
       else edit(e.id, (c) => Object.assign(c, withMove(c, s.value as MoveId) ?? {}));
     });
@@ -192,7 +192,7 @@ export function mountElements(box: HTMLElement, ctx: ElementsContext): { refresh
     const c = h("div", `elv-card${on ? " on" : ""}`);
     const head = h("div", "elv-row");
     head.append(nameInput(e.name, "Nom de l'élément", (v) => edit(e.id, (x) => (x.name = v))));
-    if (on) head.append(h("span", "elv-live", "◉ à l'écran"), button("Remettre au repos", "Arrête le mouvement et vide l'attente", () => ctx.rest(e.id)), button("Retirer", "Enlever de l'écran", () => ctx.hide(e.id)));
+    if (on) head.append(h("span", "elv-live", "À l'écran"), button("Remettre au repos", "Arrête le mouvement et vide l'attente", () => ctx.rest(e.id)), button("Retirer", "Enlever de l'écran", () => ctx.hide(e.id)));
     else head.append(button("Mettre à l'écran", "Afficher sur ton overlay", () => ctx.show(e.id), "primary"));
     head.append(removeButton("cet élément", () => void run(ctx.remove(e.id))));
 
@@ -203,7 +203,7 @@ export function mountElements(box: HTMLElement, ctx: ElementsContext): { refresh
       b.disabled = !on;
       moves.append(b);
     }
-    if (!own.length) moves.append(h("span", "hint", "Aucun mouvement."));
+    if (!own.length) moves.append(h("span", "hint", "Aucun mouvement pour l'instant."));
     if (e.states.length < MAX_STATES) moves.append(...addMove(e));
 
     const more = h("details");

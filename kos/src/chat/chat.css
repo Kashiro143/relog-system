@@ -1,0 +1,53 @@
+/* Chat par-dessus le jeu. Mode Jeu : rien que le texte. Mode Souris : fond calme et boutons. */
+:root { color-scheme: dark; --cyan: #17e8ff; --bord: #33457f; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; margin: 0; overflow: hidden; background: transparent; }
+body { position: relative; display: flex; flex-direction: column; color: #f2f6ff; font: 600 var(--taille, 17px)/1.4 "Segoe UI", system-ui, sans-serif; }
+body[data-taille="petite"] { --taille: 14px; }
+body[data-taille="grande"] { --taille: 21px; }
+button { padding: 6px 12px; border: 1px solid var(--bord); border-radius: 0; background: #16204a; color: inherit; font: 600 14px "Segoe UI", system-ui, sans-serif; cursor: pointer; }
+button:hover { background: #22306a; }
+:focus-visible { outline: 2px solid var(--cyan); outline-offset: 1px; }
+
+header { display: none; }
+.souris { background: rgb(8 12 32 / 0.95); }
+.souris header { flex: none; display: flex; align-items: center; gap: 10px; padding: 8px 10px; background: #0f1738; border-bottom: 1px solid var(--bord); }
+#bandeau { flex: 1; padding: 6px 0; font-size: 14px; cursor: move; user-select: none; }
+#avis { flex: none; margin: 8px; padding: 6px 10px; background: #4a1626; font-size: 14px; }
+
+#liste { flex: 1; min-height: 0; padding: 6px 8px; overflow: hidden; outline: none; }
+.souris #liste { overflow-y: auto; scrollbar-width: thin; }
+/* Peu de messages : ils restent en bas. */
+#liste { display: flex; flex-direction: column; }
+#liste::before { content: ""; flex: 1 0 0; }
+.l { flex: none; padding: 2px 6px; border-left: 3px solid transparent; overflow-wrap: anywhere; text-shadow: -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000, 0 0 4px #000; }
+.l.cite { border-left-color: var(--cyan); background: rgb(23 232 255 / 0.22); }
+.l.speciale { border-left-color: #ffd166; }
+.l img { height: 1.7em; margin: -0.2em 1px; vertical-align: middle; }
+.l .pseudo { padding: 0; border: 0; background: none; font: inherit; font-weight: 700; text-shadow: inherit; overflow-wrap: anywhere; text-align: left; }
+.souris .l .pseudo:hover { text-decoration: underline; }
+.l .badge { margin-right: 4px; font-size: 0.8em; }
+.l .rep { display: block; overflow: hidden; color: #c4cdf3; font-size: 0.8em; text-overflow: ellipsis; white-space: nowrap; }
+.l a { color: #8be9ff; }
+body:not(.souris) :is(.l.passe, .l.supprime) { display: none; }
+.l.supprime .corps { opacity: 0.6; text-decoration: line-through; }
+
+#bas { position: absolute; bottom: 12px; left: 50%; translate: -50%; border-color: var(--cyan); }
+#personne { position: absolute; inset: auto 0 0; display: flex; flex-direction: column; max-height: 70%; border-top: 2px solid var(--cyan); background: #0f1738; }
+#personne .tete { display: flex; align-items: center; gap: 10px; padding: 10px; }
+#personne h2 { flex: 1; min-width: 0; margin: 0; font-size: 16px; overflow-wrap: anywhere; }
+#personne-liste { padding: 0 8px 10px; overflow-y: auto; scrollbar-width: thin; }
+body:not(.souris) :is(#bas, #personne, .poignee) { display: none; }
+
+/* Pour agrandir : la fenêtre n'a pas de bordure. */
+.poignee { position: absolute; z-index: 1; }
+.poignee[data-d="North"], .poignee[data-d="South"] { right: 10px; left: 10px; height: 6px; cursor: ns-resize; }
+.poignee[data-d="East"], .poignee[data-d="West"] { top: 10px; bottom: 10px; width: 6px; cursor: ew-resize; }
+.poignee[data-d^="North"] { top: 0; }
+.poignee[data-d^="South"] { bottom: 0; }
+.poignee[data-d$="East"] { right: 0; }
+.poignee[data-d$="West"] { left: 0; }
+.poignee:is([data-d="NorthEast"], [data-d="NorthWest"], [data-d="SouthEast"], [data-d="SouthWest"]) { width: 12px; height: 12px; }
+.poignee:is([data-d="NorthEast"], [data-d="SouthWest"]) { cursor: nesw-resize; }
+.poignee:is([data-d="NorthWest"], [data-d="SouthEast"]) { cursor: nwse-resize; }

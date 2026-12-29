@@ -1,6 +1,8 @@
 import "../theme.css";
 import { requireMember, blockPage } from "../auth";
 import { appUrl } from "../appUrl";
+import { noterManuel, watchCoupe } from "../app/coupeLive";
+import { quandJePilote } from "../app/moteurLive";
 import { watchActors } from "../registry";
 import { connectChat, type ChatConnection } from "../twitch/chat";
 import { current as twitchSession } from "../twitch/auth";
@@ -46,6 +48,10 @@ let settingsReady = false;
 let live: Live | null = null;
 let rules: Record<string, Rule> = {};
 let inbox: Record<string, Proposal> = {};
+/** Cette page a la main : elle lit le chat, reçoit les achats et conclut les défis. */
+let pilote = false;
+/** Tout couper : les nouvelles propositions payées sont remboursées, les autres ignorées. */
+let coupe = false;
 
 function say(kind: "ok" | "err" | "", text: string) {
   const el = $("fb");
@@ -329,8 +335,8 @@ watchRules(actor, (r) => {
 // Fin du chrono : on conclut le défi et on efface les règles terminées.
 setInterval(() => {
   const now = serverNow();
-  if (live?.state === "live" && live.endsAt && now >= live.endsAt) endDefi(actor, live.id, live.onZero).catch(() => {});
-  for (const [id, r] of Object.entries(rules)) if (r.endsAt && now >= r.endsAt) dropRule(actor, id).catch(() => {});
+  if (pilote && live?.state === "live" && live.endsAt && now >= live.endsAt) endDefi(actor, live.id, live.onZero).catch(() => {});
+  if (pilote) for (const [id, r] of Object.entries(rules)) if (r.endsAt && now >= r.endsAt) dropRule(actor, id).catch(() => {});
   renderNow();
   renderRules();
 }, 1000);
@@ -403,7 +409,7 @@ function pill(cls: string, text: string) {
   $("chat").className = `pill ${cls}`;
   $("chat").textContent = text;
 }
-watchActors((actors) => {
+const lireChat = () => watchActors((actors) => {
   const next = actors[actor]?.twitch ?? "";
   if (next === channel && chat) return;
   channel = next;
@@ -429,6 +435,7 @@ watchActors((actors) => {
       if (m.rewardId && esStatus === "on") return;
       const p = detectProposal(m, settings);
       if (!p) return;
+      if (coupe) return p.mod ? undefined : noterManuel(actor, p.by, p.kind === "defi" ? "Défi" : "Règle");
       // Une proposition payée en points n'est jamais perdue ; les commandes gratuites ont une limite.
       if (p.mod && Object.keys(inbox).length >= LIMITS.inbox) return;
       addProposal(actor, m.id || newId(), p).catch((e) => say("err", `Proposition non enregistrée : ${(e as Error).message}`));
@@ -449,7 +456,7 @@ onEventSubStatus((s) => {
   $("es").className = `pill ${ES_TEXT[s][0]}`.trim();
   $("es").textContent = ES_TEXT[s][1];
 });
-onRedemption((r) => {
+const lireAchats = () => onRedemption((r) => {
   if (!settingsReady) return;
   // Lier : le streamer utilise lui-même la récompense (aussi les récompenses sans texte).
   if (capture && r.userId === twitchSession()?.userId) {
@@ -463,5 +470,16 @@ onRedemption((r) => {
     return;
   }
   const p = proposalFromRedemption(r, settings);
+  if (p && coupe) {
+    resolveRedemption(r.rewardId, r.id, "CANCELED").catch(() => noterManuel(actor, r.user, r.rewardTitle));
+    return;
+  }
   if (p) addProposal(actor, r.id, p).catch((e) => say("err", `Proposition non enregistrée : ${(e as Error).message}`));
+});
+
+quandJePilote(actor, "live", () => {
+  pilote = true;
+  watchCoupe(actor, (on) => (coupe = on));
+  lireChat();
+  lireAchats();
 });

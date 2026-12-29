@@ -1,3 +1,4 @@
+import type { Voix } from "./voix";
 import Sortable from "sortablejs";
 import { actionFields, isExtraAction, speakFields, type FieldContext } from "./actionFields";
 import type { LivingElement } from "./elements";
@@ -7,7 +8,7 @@ import { BLOCK_LABELS, MAX_DEPTH, blockSummary, newBlock, type Block, type Cond,
 // pour « si / sinon », « au hasard » et « répéter ». Modifie le tableau sur place.
 
 export interface RecipeContext extends FieldContext {
-  voices: () => SpeechSynthesisVoice[];
+  voices: () => Voix[];
   scenes: () => Record<string, Scene>;
   elements: () => Record<string, LivingElement>;
   varNames: () => string[];
@@ -287,7 +288,7 @@ export function mountRecipe(box: HTMLElement, blocks: Block[], ctx: RecipeContex
           labelled("Durée (s)", secs(b.duration, 1, (v) => (b.duration = v))),
           labelled("À l'impact (s, 0 = aucun)", secs(b.impact, 0, (v) => (b.impact = v))),
           labelled("Motif", reason),
-          el("span", "hint", "La cible est le 1er mot du message. Ensuite : {cible}, {tireur}, {cri}. Le bouton Tester ne fait jamais de vrai timeout."),
+          el("span", "hint", "La cible est le 1er mot du message. Ensuite : {cible}, {tireur}, {cri}. Le bouton Essayer ne fait jamais de vrai timeout."),
         );
         break;
       }

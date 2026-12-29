@@ -1,5 +1,9 @@
 import "../theme.css";
 import { requireMember, blockPage } from "../auth";
+import { watchCoupe } from "../app/coupeLive";
+import { quandJePilote } from "../app/moteurLive";
+import { ENVOYE, type ResultatTest } from "../app/tests";
+import { appUrl } from "../appUrl";
 import { ObsClient } from "../obs/obsClient";
 import {
   DEFAULT_DESK,
@@ -20,7 +24,7 @@ import {
   type LayoutId,
   type WinId,
 } from "../desk/model";
-import { DESK_SCENE, animateLayout, animateSlide, createDeskScene, deskUrl, listVideoInputs, manualPositions, placeSources, sceneExists } from "../desk/obsDesk";
+import { DESK_SCENE, animateLayout, animateSlide, createDeskScene, listVideoInputs, manualPositions, placeSources, sceneExists } from "../desk/obsDesk";
 
 const member = await requireMember();
 const me: string = member.actorId ?? "";
@@ -73,7 +77,7 @@ for (const l of LAYOUTS) {
 // ---------- Aperçu ----------
 
 const frame = $<HTMLIFrameElement>("preview-frame");
-frame.src = deskUrl(me);
+frame.src = `${appUrl("desk.html")}?u=${encodeURIComponent(me)}`;
 const fit = () => (frame.style.transform = `scale(${$("preview").clientWidth / W})`);
 new ResizeObserver(fit).observe($("preview"));
 fit();
@@ -124,7 +128,7 @@ watchDesk(me, (s) => {
 
 // ---------- Virus ----------
 
-async function fire(kind: DeskEventKind, text?: string) {
+async function fire(kind: DeskEventKind, text?: string): Promise<ResultatTest> {
   const fb = $("virus-fb");
   let target = text;
   // Le dock choisit la fenêtre visée : l'overlay et OBS bougent la même.
@@ -137,13 +141,15 @@ async function fire(kind: DeskEventKind, text?: string) {
     await fireEvent(me, seq - 1, kind, target);
     feedback(fb, "ok", kind === "test" ? "Alerte de test envoyée." : `Virus lancé : ${kind}${target ? ` (${target})` : ""}.`);
   } catch (err) {
-    return feedback(fb, "err", `Envoi impossible : ${(err as Error).message}`);
+    const texte = `Envoi impossible : ${(err as Error).message}`;
+    feedback(fb, "err", texte);
+    return { ok: false, texte };
   }
   if (kind === "slide" && (target === "game" || target === "cam") && obsReady()) {
     animateSlide(obs, sources(), state.layout, target, seq).catch((e) => feedback($("obs-fb"), "err", (e as Error).message));
   }
+  return { ok: true, texte: ENVOYE };
 }
-
 $("v-bluescreen").addEventListener("click", () => fire("bluescreen"));
 $("v-virus").addEventListener("click", () => fire("virus"));
 $("v-glitch").addEventListener("click", () => fire("glitch"));
@@ -159,13 +165,24 @@ $("auto-every").addEventListener("change", () => {
 let autoTimer: ReturnType<typeof setTimeout> | undefined;
 let autoAt = 0;
 let autoKey = "";
+let pilote = false;
+let coupe = false;
+quandJePilote(me, "live", () => {
+  pilote = true;
+  watchCoupe(me, (on) => {
+    coupe = on;
+    scheduleAuto();
+  });
+  scheduleAuto();
+});
 function scheduleAuto() {
-  const key = `${state.auto.on}/${state.auto.every}`;
+  if (!pilote) return;
+  const key = `${state.auto.on}/${state.auto.every}/${coupe}`;
   if (key === autoKey) return;
   autoKey = key;
   clearTimeout(autoTimer);
   autoAt = 0;
-  if (!state.auto.on) return;
+  if (!state.auto.on || coupe) return;
   autoAt = Date.now() + state.auto.every * 60000;
   autoTimer = setTimeout(() => {
     const kinds: DeskEventKind[] = ["bluescreen", "virus", "glitch", "slide", "virus", "glitch"];

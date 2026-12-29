@@ -1,6 +1,8 @@
 import "../theme.css";
 import { requireMember, blockPage } from "../auth";
 import { appUrl } from "../appUrl";
+import { siteUrl } from "../app/siteUrl";
+import { quandJePilote } from "../app/moteurLive";
 import { watchActors } from "../registry";
 import { serverNow } from "../relog/serverTime";
 import { qrSvg } from "../console/qr";
@@ -25,7 +27,7 @@ if (!member.actorId) {
 const actor: string = member.actorId;
 
 const esc = (t: string) => t.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-const link = `${appUrl("instance.html")}?u=${encodeURIComponent(actor)}`;
+const link = `${siteUrl("instance.html")}?u=${encodeURIComponent(actor)}`;
 
 const dock = document.getElementById("dock")!;
 dock.innerHTML = `
@@ -119,7 +121,7 @@ let esStatus: EventSubStatus = "off";
 
 let guard: Guard | null = null;
 let channel = "";
-watchActors((actors) => {
+quandJePilote(actor, "live", () => watchActors((actors) => {
   const next = (actors[actor] as { twitch?: string } | undefined)?.twitch ?? "";
   if (next === channel && guard) return;
   channel = next;
@@ -127,7 +129,7 @@ watchActors((actors) => {
   guard = startGuard(actor, channel, addLog, (s) => setChat(s === "connected" ? "ok" : "", s === "connected" ? `chat : #${channel} lu` : "chat : connexion…"));
   if (!channel) setChat("bad", "chat : aucune chaîne Twitch sur ta fiche");
   if (import.meta.env.DEV) (window as unknown as { __instGuard: Guard }).__instGuard = guard;
-});
+}));
 
 function setChat(cls: string, text: string) {
   $("chat").className = `pill ${cls}`;
@@ -143,7 +145,7 @@ const LOG_TEXT: Record<GuardLog["kind"], [string, string]> = {
   banned: ["bad", "a payé mais est banni : à rembourser"],
   dup: ["bad", "a payé une 2e fois pendant son instance : à rembourser"],
   cut: ["", "coupé par « Tout couper »"],
-  cutQueue: ["bad", "retiré de la file par « Tout couper » : à rembourser"],
+  cutQueue: ["bad", "retiré de la file : à rembourser à la main"],
   refunded: ["ok", "remboursé tout seul"],
 };
 
@@ -288,8 +290,7 @@ $("toggle").addEventListener("click", () => saveSettings(actor, { on: !settings.
 $("kill").addEventListener("click", () => {
   const at = serverNow();
   for (const o of Object.values(all.open ?? {})) addLog({ at, kind: "cut", name: o.name });
-  // En file : remboursé tout seul par le gardien quand c'est un achat Twitch, sinon à la main.
-  for (const [uid, q] of Object.entries(all.queue ?? {})) if (!guard?.refundable(uid)) addLog({ at, kind: "cutQueue", name: q.name });
+  // La file est remboursée ou signalée par le gardien.
   killAll(actor);
 });
 $("capture").addEventListener("click", () => {

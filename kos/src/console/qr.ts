@@ -1,10 +1,10 @@
 import qrcode from "qrcode-generator";
-import { appUrl } from "../appUrl";
+import { siteUrl } from "../app/siteUrl";
 
 // QR code généré sur place (aucun service externe) : un SVG net à toute taille.
 
 export function agentUrl(actor: string): string {
-  return `${appUrl("agent.html")}?u=${encodeURIComponent(actor)}`;
+  return `${siteUrl("agent.html")}?u=${encodeURIComponent(actor)}`;
 }
 
 export function qrSvg(text: string, dark = "#00102a", light = "#ffffff"): string {

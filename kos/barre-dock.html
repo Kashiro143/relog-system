@@ -6,148 +6,243 @@
     <title>K-OS // BARRE</title>
     <link rel="stylesheet" href="/src/theme.css" />
     <link rel="stylesheet" href="/src/atelier/atelier.css" />
+    <link rel="stylesheet" href="/src/app/lignes.css" />
     <style>
-      .page { max-width: 1240px; }
-      .layout { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 22px; align-items: start; }
-      @media (max-width: 980px) { .layout { grid-template-columns: 1fr; } }
-      .stack { display: grid; gap: 22px; }
-      .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-      .row input { flex: 1; min-width: 160px; }
-      .now { display: flex; align-items: center; gap: 10px; }
-      .now input { flex: 1; font-family: var(--font-mono); text-transform: uppercase; }
-      .list { display: grid; gap: 6px; margin: 10px 0; padding: 0; list-style: none; }
-      .list li { display: flex; align-items: center; gap: 8px; padding: 6px 8px; background: var(--panel-bg-alt); border: 1px solid var(--border); font: 13px var(--font-mono); text-transform: uppercase; }
-      .list li span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-      .list li button { padding: 3px 9px; font-size: 12px; }
-      .list .empty { color: var(--text-dim); text-transform: none; background: transparent; border-style: dashed; }
-      .pills { display: flex; flex-wrap: wrap; gap: 6px; }
-      .pill { font: 12px var(--font-mono); padding: 3px 10px; border: 1px solid var(--border-strong); color: var(--text-dim); }
-      .pill.ok { color: var(--status-online); border-color: var(--status-online); }
-      .pill.bad { color: var(--status-offline, #ff6b6b); border-color: currentColor; }
-      .tests { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; }
-      .bug { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 8px; align-items: center; padding: 8px 0; border-bottom: 1px solid rgba(140, 165, 255, 0.12); }
-      .bug select { width: 150px; min-width: 0; }
-      @media (max-width: 640px) { .bug { grid-template-columns: 1fr 1fr; } .bug > div { grid-column: 1 / -1; } .bug > span:empty { display: none; } .bug select { width: 100%; } }
-      .vol { display: grid; grid-template-columns: minmax(0, 1fr) minmax(80px, 160px) 52px auto; gap: 10px; align-items: center; padding: 6px 0; font-size: 13.5px; }
-      @media (max-width: 640px) { .vol { grid-template-columns: minmax(0, 1fr) 52px auto; } .vol label { grid-column: 1 / -1; } }
-      .vol output { font: 12px var(--font-mono); text-align: right; font-variant-numeric: tabular-nums; }
-      .vol input { width: 100%; min-width: 0; }
-      .check { display: flex; gap: 8px; align-items: center; margin-bottom: 6px; }
-      .check input { width: 20px; height: 20px; }
-      .bug:last-child { border-bottom: 0; }
-      .bug b { display: block; font-size: 13.5px; }
-      .bug small { color: var(--text-dim); font-size: 12px; }
-      .seg { display: inline-flex; gap: 2px; padding: 3px; background: var(--well, rgba(0, 0, 0, 0.4)); border: 1px solid var(--border); }
-      .seg button { padding: 6px 12px; font-size: 12px; border: 0; background: transparent; box-shadow: none; }
-      .seg button.on { background: var(--accent-low); color: var(--text-strong); box-shadow: inset 0 -2px 0 var(--accent-neon); }
+      .page a:not(.btn) { color: var(--accent-neon); }
+      .page a.btn { color: var(--text-main); text-decoration: none; }
+
       .preview { position: relative; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; background: #000 repeating-conic-gradient(#0b0f2a 0 25%, #070a1d 0 50%) 0 0 / 24px 24px; border: 1px solid var(--border); }
       .preview > div { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; }
-      .log { max-height: 180px; overflow: auto; margin: 0; padding: 0; list-style: none; font: 12px var(--font-mono); color: var(--text-dim); }
-      .log li { padding: 3px 0; border-bottom: 1px solid rgba(140, 165, 255, 0.08); }
-      .share { display: flex; gap: 6px; }
-      .share input { flex: 1; min-width: 0; font: 11px var(--font-mono); }
-      .help { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.6; color: var(--text-dim); }
-      .help code { color: var(--accent-neon); font-family: var(--font-mono); }
-      [hidden] { display: none !important; }
+      .tests { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+      #prog { min-width: 0; margin: 0; padding: 0; border: 0; }
+      #prog:disabled { opacity: 0.6; }
+      .cours { justify-content: flex-start; flex-wrap: nowrap; }
+      .cours .rg-texte { flex: 1 1 0; }
+      .cours h3 { overflow-wrap: anywhere; }
+      .mot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 8px; }
+      .mot .feedback { margin: 0; }
+      .choix { display: grid; gap: 12px; padding: 14px 16px; }
+      .choix > :is(p, div):empty { display: none; }
+      .choix > button { justify-self: start; }
+      .jeux { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 6px; }
+      .jeu, .jeu-libre { min-width: 0; display: flex; align-items: center; gap: 6px; }
+      .jeu-libre { grid-column: 1 / -1; }
+      .rg-page .page .jeu-b { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: flex-start; gap: 10px; padding: 5px 8px; border: 1px solid var(--border); background: transparent; box-shadow: none; clip-path: none; color: var(--text-strong); font: 600 14px/1.25 var(--font-ui); letter-spacing: 0; text-align: left; text-transform: none; }
+      .rg-page .page .jeu-b:hover:enabled { background: rgba(var(--accent-rgb), 0.12); }
+      .jeu-b span:last-child { min-width: 0; overflow-wrap: anywhere; }
+      .choix [hidden] { display: none; }
+      .titre-tete { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+      .titre-actuel, .titre-complet { min-width: 0; margin: 0; color: var(--text-strong); font: 600 15px/1.4 var(--font-ui); overflow-wrap: anywhere; }
+      .choix > .feedback { margin: 0; }
+      .titres { display: grid; gap: 12px; }
+      .titre-ligne { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid var(--border); }
+      .titre-ligne .hint:empty { display: none; }
+      .titre-controles { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+      .titre-controles > input { flex: 1 1 200px; min-width: 0; }
+      .pas { display: flex; align-items: center; gap: 6px; color: var(--text-strong); font: 600 14px var(--font-ui); font-variant-numeric: tabular-nums; }
+      .pas output { min-width: 84px; text-align: center; }
+      .titre-form { display: grid; gap: 10px; justify-items: start; }
+      .titre-form .champ { width: 100%; color: var(--text-dim); font: 600 14px/1.4 var(--font-ui); letter-spacing: 0; text-transform: none; }
+      .titre-lier { display: flex; align-items: center; gap: 10px; color: var(--text-strong); font: 400 14px var(--font-ui); letter-spacing: 0; text-transform: none; }
+      .jeu-img { flex: none; width: 30px; height: 40px; display: grid; place-items: center; object-fit: cover; background: var(--ink); color: var(--ink-text); font: 600 15px var(--font-ui); }
+      .list { margin: 0; padding: 0; list-style: none; }
+      .list li { display: flex; align-items: center; gap: 6px; padding: 10px 16px; border-bottom: 1px solid var(--border); }
+      .list li span { flex: 1; min-width: 0; overflow: hidden; color: var(--text-strong); font: 600 15px var(--font-ui); text-overflow: ellipsis; white-space: nowrap; }
+      .list .empty { color: var(--text-dim); font: 400 14px/1.45 var(--font-ui); }
+
+      .bug .btn-row { flex: 1 1 100%; }
+      .bug .cout { color: var(--text-dim); font-weight: 400; }
+      .rg-page .bug select { width: 190px; }
+      .bug .btn-row > :is([data-create], .pill) { margin-left: auto; }
+
+      .vol { display: grid; grid-template-columns: minmax(0, 1fr) minmax(80px, 170px) 48px 76px; gap: 12px; align-items: center; padding: 10px 16px; border-top: 1px solid var(--border); color: var(--text-strong); font: 600 15px var(--font-ui); }
+      .vol label { font: inherit; letter-spacing: 0; text-transform: none; color: inherit; }
+      .vol output { color: var(--text-dim); font: 400 14px var(--font-ui); text-align: right; font-variant-numeric: tabular-nums; }
+      .vol input { width: 100%; min-width: 0; }
+
+      .seg { display: inline-flex; gap: 2px; padding: 3px; background: var(--well, rgba(0, 0, 0, 0.4)); border: 1px solid var(--border); }
+      .rg-page .seg button { padding: 6px 12px; border: 0; background: transparent; box-shadow: none; clip-path: none; color: var(--text-dim); font: 600 13px var(--font-ui); letter-spacing: 0; text-transform: none; }
+      .rg-page .seg button.on { background: var(--accent-low); color: var(--text-strong); box-shadow: inset 0 -2px 0 var(--accent-neon); }
+
+      .share { flex: 1 1 100%; min-width: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+      .share input { flex: 1 1 160px; min-width: 0; font: 12px var(--font-mono); }
+      .help { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; color: var(--text-dim); font: 400 14px/1.45 var(--font-ui); }
+      .help code { color: var(--text-strong); font: 600 13px var(--font-mono); }
+      .log { max-height: 200px; overflow: auto; margin: 0; padding: 0; list-style: none; color: var(--text-dim); font: 400 14px/1.45 var(--font-ui); }
+      .log li { padding: 8px 16px; }
+      .log li + li { border-top: 1px solid var(--border); }
+      .log:empty::before { content: "Rien pour l'instant."; display: block; padding: 12px 16px; }
+
+      @media (max-width: 820px) {
+        .cote > :first-child { order: -1; }
+        .preview { max-width: 420px; }
+      }
+      @media (max-width: 520px) {
+        .vol { grid-template-columns: minmax(0, 1fr) 48px 76px; }
+        .vol label { grid-column: 1 / -1; }
+      }
     </style>
   </head>
-  <body>
+  <body class="rg-page">
     <main class="page">
-      <header class="page-head">
-        <h1>▭ Barre K-OS</h1>
-        <p>La barre des tâches de ton stream : ce que tu fais, ce qui vient ensuite, et les notifications (subs, bits, raids, !lurk, bugs payés). Garde ce dock ouvert pendant le live : il suit ta catégorie Twitch, lit les commandes des modos et lance les bugs achetés. Ouvre-le à un seul endroit à la fois (le Cockpit ou un dock OBS, pas les deux).</p>
-      </header>
+      <h1 class="rg-titre">Barre</h1>
+      <p class="hint">Ce que tu fais, ce qui vient ensuite et les notifications, en bas de ton stream.</p>
+      <p class="hint" id="note-dock">Garde cette page ouverte pendant le live, à un seul endroit à la fois (le Cockpit ou un dock OBS).</p>
+      <div class="pills">
+        <span class="pill" id="p-worker" hidden></span>
+        <span class="pill" id="p-cat" hidden></span>
+        <span class="pill" id="p-chat" hidden></span>
+        <span class="pill" id="p-es" hidden></span>
+      </div>
 
       <div class="layout">
-        <div class="stack">
-          <section class="panel">
-            <h4>Programme</h4>
-            <div class="pills" style="margin-bottom: 10px">
-              <span class="pill" id="p-worker">…</span>
-              <span class="pill" id="p-cat">catégorie Twitch : …</span>
-              <span class="pill" id="p-chat">chat : …</span>
-              <span class="pill" id="p-es">achats : …</span>
-            </div>
-            <label class="hint" for="now">En cours <small id="now-from"></small></label>
-            <div class="now">
-              <input id="now" maxlength="40" placeholder="Just Chatting" />
-              <button class="btn btn-sm" id="now-save">Enregistrer</button>
-            </div>
-            <ul class="list" id="next"></ul>
-            <div class="row">
-              <input id="add" maxlength="40" placeholder="Ajouter ensuite… (ex. Lost Ark)" />
-              <button class="btn btn-sm" id="add-btn">Ajouter</button>
-              <button class="btn btn-sm" id="skip">Passer →</button>
-            </div>
-            <p class="feedback" id="prog-fb"></p>
-          </section>
+        <div>
+          <div class="onglets" role="tablist" aria-label="Réglages de la barre">
+            <button type="button" role="tab" id="t-programme" aria-controls="o-programme">Programme</button>
+            <button type="button" role="tab" id="t-bugs" aria-controls="o-bugs">Bugs</button>
+            <button type="button" role="tab" id="t-son" aria-controls="o-son">Son</button>
+            <button type="button" role="tab" id="t-obs" aria-controls="o-obs">Dans OBS</button>
+          </div>
 
-          <section class="panel">
-            <h4>Bugs payés (points de chaîne)</h4>
-            <p class="hint">Chaque bug est une récompense Twitch créée par K-OS. Quand un viewer l'achète, la notification s'ouvre puis le bug se lance sur ton écran. <a href="recompenses.html">Changer les prix</a></p>
-            <div class="row" style="margin-bottom: 6px">
-              <span class="pill" id="p-defense">Défense : …</span>
-              <a class="btn btn-sm" id="open-defense" href="defense.html" target="_blank" rel="noopener">Ouvrir K-OS Défense ↗</a>
-              <button class="btn btn-sm" id="stop-all">Tout arrêter</button>
-            </div>
-            <p class="hint">Avec K-OS Défense ouverte (la page ou le programme Windows), tu as 15 s pour fermer les pop-ups ou réussir le captcha, et un gros bouton pour réparer les autres bugs. Sans elle, tout se répare seul, mais l'intrusion, la surcharge et la corruption sont remboursées. Deux bugs plein écran (écran bleu, mise à jour, surcharge) sont séparés de 2 minutes : le second attend son tour.</p>
-            <p class="hint" id="shields" hidden></p>
-            <div id="bugs"></div>
-            <p class="feedback" id="bug-fb"></p>
-          </section>
-
-          <section class="panel" id="atelier"></section>
-
-          <section class="panel">
-            <h4>Son des bugs</h4>
-            <p class="hint">Il sort de la source OBS qui est à l'écran. Pour l'entendre toi aussi, règle-le dans le mixeur audio d'OBS.</p>
-            <label class="check"><input type="checkbox" id="son-on" checked /> Son activé</label>
-            <div class="vol"><label for="vol"><b>Volume général</b></label><input type="range" id="vol" min="0" max="100" step="5" /><output for="vol"></output><span></span></div>
-            <div id="son-bugs"></div>
-            <p class="feedback" id="son-fb" role="status"></p>
-            <p class="hint"><a href="credits.html" target="_blank" rel="noopener">Origine des sons ↗</a></p>
-          </section>
-
-          <section class="panel">
-            <h4>Tester</h4>
-            <p class="hint">Joue une notification sur la source OBS (et l'aperçu), sans vrai viewer.</p>
-            <div class="tests" id="tests"></div>
-            <div class="row" style="margin-top: 14px">
-              <span class="hint" style="margin: 0">Effets</span>
-              <div class="seg" id="intensity">
-                <button data-v="normal">Normaux</button>
-                <button data-v="reduced">Réduits (sans tremblements ni flash)</button>
+          <div role="tabpanel" id="o-programme" aria-labelledby="t-programme">
+          <fieldset id="prog" disabled>
+            <section class="rg-part">
+              <h2>En cours</h2>
+              <div class="rg-liste">
+                <div class="rg-ligne cours">
+                  <span id="now-img"></span>
+                  <div class="rg-texte"><h3 id="now"></h3><p class="hint" id="now-from"></p></div>
+                  <button type="button" class="btn btn-sm" id="skip">Passer au suivant</button>
+                </div>
               </div>
-            </div>
-          </section>
+              <div class="mot"><p class="feedback" id="prog-fb" role="status"></p><button type="button" class="btn btn-sm" id="prog-act" hidden></button></div>
+            </section>
+            <section class="rg-part">
+              <h2>Ensuite</h2>
+              <div class="rg-liste">
+                <ul class="list" id="next"></ul>
+              </div>
+            </section>
+            <section class="rg-part">
+              <h2>Choisir un jeu</h2>
+              <div class="rg-liste choix" id="jeux"></div>
+            </section>
+            <section class="rg-part">
+              <h2>Titre du stream</h2>
+              <div class="rg-liste choix" id="titres"></div>
+            </section>
+            <section class="rg-part">
+              <h2>Depuis le chat, pour toi et tes modos</h2>
+              <div class="rg-liste">
+                <div class="rg-ligne">
+                  <ul class="help">
+                    <li><code>!jeu Lost Ark</code> change le jeu de la barre et ta catégorie Twitch</li>
+                    <li><code>!ensuite Lost Ark</code> ajoute à la suite</li>
+                    <li><code>!passer</code> passe au suivant, sur Twitch aussi</li>
+                    <li><code>!retirer Lost Ark</code> retire de la liste</li>
+                  </ul>
+                </div>
+              </div>
+            </section>
+            <section class="rg-part">
+              <h2>Ce qui vient de se passer</h2>
+              <div class="rg-liste"><ul class="log" id="log"></ul></div>
+            </section>
+          </fieldset>
+          </div>
+
+          <div role="tabpanel" id="o-bugs" aria-labelledby="t-bugs" hidden>
+            <section class="rg-part">
+              <h2>Pendant le live</h2>
+              <div class="rg-liste">
+                <div class="rg-ligne">
+                  <div class="rg-texte">
+                    <h3>K-OS Défense</h3>
+                    <p class="pill" id="p-defense">…</p>
+                    <p class="hint">Ouverte, elle te laisse 15 s pour fermer les pop-ups ou réussir le captcha, et réparer les autres bugs. Sans elle, tout se répare seul, mais l'intrusion, la surcharge et la corruption sont remboursées.</p>
+                  </div>
+                  <div class="btn-row">
+                    <a class="btn btn-sm" id="open-defense" href="defense.html" target="_blank" rel="noopener">Ouvrir</a>
+                    <button type="button" class="btn btn-sm" id="stop-all">Arrêter tous les bugs</button>
+                  </div>
+                </div>
+                <div class="rg-ligne">
+                  <div class="rg-texte"><h3>Effets</h3><p class="hint">Réduits : sans tremblements ni flash</p></div>
+                  <div class="seg" id="intensity" role="group" aria-label="Effets">
+                    <button type="button" data-v="normal">Normaux</button>
+                    <button type="button" data-v="reduced">Réduits</button>
+                  </div>
+                </div>
+              </div>
+            </section>
+            <section class="rg-part">
+              <h2>Bugs que les viewers peuvent acheter</h2>
+              <p class="hint" style="margin-bottom: 10px">Crée la récompense pour la mettre en vente sur Twitch. Entre deux bugs plein écran (écran bleu, mise à jour, surcharge), K-OS attend 2 minutes. <a href="recompenses.html">Changer les prix</a></p>
+              <p class="hint" id="shields" hidden></p>
+              <div class="rg-liste" id="bugs"></div>
+            </section>
+            <section class="panel" id="atelier"></section>
+          </div>
+
+          <div role="tabpanel" id="o-son" aria-labelledby="t-son" hidden>
+            <section class="rg-part">
+              <h2>Son des bugs</h2>
+              <div class="rg-liste">
+                <div class="rg-ligne">
+                  <div class="rg-texte"><h3><label for="son-on">Son activé</label></h3><p class="hint">Il sort de la scène affichée dans OBS. Pour l'entendre toi aussi, règle-le dans le mixeur audio d'OBS.</p></div>
+                  <input type="checkbox" id="son-on" checked />
+                </div>
+                <div class="vol"><label for="vol">Volume général</label><input type="range" id="vol" min="0" max="100" step="5" /><output for="vol"></output><span></span></div>
+              </div>
+            </section>
+            <section class="rg-part">
+              <h2>Volume de chaque bug</h2>
+              <div class="rg-liste" id="son-bugs"></div>
+              <p class="feedback" id="son-fb" role="status"></p>
+              <p class="hint"><a href="credits.html" target="_blank" rel="noopener">Origine des sons</a></p>
+            </section>
+          </div>
+
+          <div role="tabpanel" id="o-obs" aria-labelledby="t-obs" hidden>
+            <section class="rg-part">
+              <h2>Adresses à copier</h2>
+              <p class="hint" style="margin-bottom: 10px">Dans OBS, ajoute une source navigateur en 1920 × 1080, tout en haut de ta scène, et colle l'adresse.</p>
+              <div class="rg-liste">
+                <div class="rg-ligne">
+                  <div class="rg-texte"><h3><label for="url">Avec la barre</label></h3><p class="hint">À la place de ton footer</p></div>
+                  <div class="share"><input id="url" readonly /><button type="button" class="btn btn-sm" id="copy">Copier</button></div>
+                </div>
+                <div class="rg-ligne">
+                  <div class="rg-texte"><h3><label for="url-jeu">Sans la barre</label></h3><p class="hint">Pour un jeu en plein écran : seulement les notifications et les bugs</p></div>
+                  <div class="share"><input id="url-jeu" readonly /><button type="button" class="btn btn-sm" id="copy-jeu">Copier</button></div>
+                </div>
+              </div>
+              <p class="hint" id="url-prive" hidden>Ces adresses contiennent la clé de tes images : ne les montre pas en stream.</p>
+            </section>
+            <section class="rg-part">
+              <h2>Pour toi</h2>
+              <div class="rg-liste">
+                <div class="rg-ligne">
+                  <div class="rg-texte"><h3>Fenêtre de notifications</h3><p class="hint">Les mêmes notifications, dans une petite fenêtre à garder près de toi</p></div>
+                  <a class="btn btn-sm" href="#" id="open-notifs">Ouvrir</a>
+                </div>
+              </div>
+            </section>
+          </div>
         </div>
 
-        <div class="stack">
-          <section class="panel">
-            <h4>Aperçu</h4>
+        <aside class="cote">
+          <section class="rg-part">
+            <h2>Aperçu</h2>
             <div class="preview" id="preview"><div id="preview-root"></div></div>
+            <p class="feedback" id="bug-fb" role="status"></p>
           </section>
-          <section class="panel">
-            <h4>Source OBS</h4>
-            <p class="hint">Sources navigateur 1920 × 1080, à mettre tout en haut de tes scènes.</p>
-            <p class="hint"><label for="url">Avec la barre, à la place de ton footer :</label></p>
-            <div class="share"><input id="url" readonly /><button class="btn btn-sm" id="copy">Copier</button></div>
-            <p class="hint"><label for="url-jeu">Jeu en plein écran, sans la barre, seulement les notifications et les bugs :</label></p>
-            <div class="share"><input id="url-jeu" readonly /><button class="btn btn-sm" id="copy-jeu">Copier</button></div>
-            <p class="hint" id="url-prive" hidden>Ces adresses contiennent la clé de tes images : ne les montre pas en stream.</p>
-            <p class="hint"><a href="#" id="open-notifs">Ouvrir ma fenêtre de notifications ↗</a></p>
+          <section class="rg-part">
+            <h2>Essayer une notification</h2>
+            <p class="hint">Elle s'affiche aussi dans OBS.</p>
+            <div class="tests" id="tests"></div>
           </section>
-          <section class="panel">
-            <h4>Commandes des modos</h4>
-            <ul class="help">
-              <li><code>!ensuite Lost Ark</code> ajoute à la suite</li>
-              <li><code>!passer</code> passe au suivant</li>
-              <li><code>!retirer Lost Ark</code> retire de la liste</li>
-            </ul>
-            <p class="hint">Toi et tes modos seulement. Quand tu changes de catégorie sur Twitch, la barre suit toute seule.</p>
-            <ul class="log" id="log"></ul>
-          </section>
-        </div>
+        </aside>
       </div>
     </main>
     <script type="module" src="/src/pages/barreDock.ts"></script>

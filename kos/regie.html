@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>K-OS // RÉGIE</title>
+    <link rel="stylesheet" href="/src/theme.css" />
+    <link rel="stylesheet" href="/src/app/lignes.css" />
+    <link rel="stylesheet" href="/src/regie/regie.css" />
+  </head>
+  <body class="rg-page">
+    <main class="page">
+      <h1 class="rg-titre">Régie Re:Log</h1>
+      <div class="cols">
+        <section id="gauche" aria-label="Activités"></section>
+        <aside>
+          <section class="rg-part" id="groupe">
+            <h2>Le groupe</h2>
+            <div class="rg-liste" id="gens"></div>
+            <div class="rang"><button type="button" id="acces" hidden>Accès de chacun</button></div>
+          </section>
+          <section class="rg-part">
+            <h2>Envoyer au groupe</h2>
+            <div class="envoi">
+              <select id="vers" aria-label="Destinataire"></select>
+              <textarea id="msg" rows="2" aria-label="Message" placeholder="Ton message, affiché sur le stream choisi"></textarea>
+              <details id="options">
+                <summary>Options du message</summary>
+                <label class="coche"><input type="checkbox" id="alerte" />Version alerte rouge</label>
+                <select id="archives" aria-label="Reprendre un message enregistré"></select>
+              </details>
+              <div class="rang">
+                <button type="button" class="primary" id="envoyer">Envoyer</button>
+                <button type="button" id="gif">Choisir un GIF</button>
+                <button type="button" id="effacer" hidden>Effacer le message affiché</button>
+              </div>
+            </div>
+          </section>
+          <p class="dit" id="dit" role="status"></p>
+        </aside>
+      </div>
+    </main>
+    <script type="module" src="/src/pages/regie.ts"></script>
+  </body>
+</html>

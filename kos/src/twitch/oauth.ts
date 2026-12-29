@@ -1,6 +1,13 @@
 // Fonctions pures de la connexion Twitch (PKCE, client public). Testées par oauth.test.ts.
 // Aucune dépendance au navigateur hormis Web Crypto (présent aussi dans Node).
 
+/** Droits sans lesquels K-OS ne marche pas. En ajouter un coupe les achats jusqu'à la reconnexion. */
+export const TWITCH_SCOPES = ["channel:manage:redemptions", "moderator:manage:banned_users"];
+/** Changer la catégorie et le titre du stream. */
+export const SCOPE_CHAINE = "channel:manage:broadcast";
+/** Demandés à la connexion, mais leur absence ne bloque rien d'autre. */
+export const TWITCH_FACULTATIFS = [SCOPE_CHAINE];
+
 export interface Stored {
   access: string;
   refresh: string;

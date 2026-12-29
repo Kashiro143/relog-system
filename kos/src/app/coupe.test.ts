@@ -93,10 +93,10 @@ test("toutCouper : base muette et OBS absent, le message dit quoi faire", async 
   assert.ok(b.rate.includes("Rien n'a pu être coupé dans OBS : masque tes sources K-OS à la main."));
 });
 
-test("toutCouper : tant que le site public ignore la coupure, ses sources sont masquées quand même", async () => {
+test("toutCouper : le site public connaît la coupure, ses sources se coupent seules, rien n'est masqué", async () => {
   const { s, ctx } = setup({ sources: [src({ id: 1 }), src({ id: 3, url: `${SITE_PUBLIC}barre.html?u=K` })] });
   await toutCouper(ctx);
-  assert.deepEqual(s.avant!.masques, [{ scene: "Jeu", id: 3 }]);
+  assert.deepEqual(s.avant!.masques, []);
 });
 
 test("deux Tout couper puis Reprendre : l'état d'avant, exactement", async () => {

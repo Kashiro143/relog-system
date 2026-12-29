@@ -3,10 +3,10 @@
 
 export const SITE_PUBLIC = "https://kashiro143.github.io/relog-system/";
 /**
- * Le site en ligne ne connaît pas encore relog/coupe : ses sources resteraient
- * allumées. À passer à true quand cette version sera en ligne.
+ * Le site en ligne connaît relog/coupe depuis le 29/12 : ses sources se coupent
+ * seules au signal. À false, K-OS les masquerait aussi dans OBS.
  */
-const SITE_PUBLIC_A_JOUR = false;
+const SITE_PUBLIC_A_JOUR = true;
 
 export interface SourceObs {
   scene: string;

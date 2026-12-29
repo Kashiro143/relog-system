@@ -39,7 +39,7 @@ export const DEFAULT_SOON: SoonConfig = {
   liveId: "",
   startAt: null,
   guest: "",
-  gameScene: "Gameplay full screen",
+  gameScene: "Chat",
   profiles: [{ id: "general", name: "Général", kind: "general", on: false, messages: DEFAULT_MESSAGES }],
   cmd: null,
 };

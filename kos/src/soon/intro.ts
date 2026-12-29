@@ -1,4 +1,3 @@
-import type { IntroSon } from "./introSon";
 
 // Intro « le courant » (piste D de la maquette) : on appuie sur le bouton
 // d'alimentation, le courant court dans les pistes du circuit, allume BARRE,
@@ -31,7 +30,7 @@ const POWER = (s: number, c = "var(--cy)") => `<svg width="${s}" height="${s}" v
 const MODULES: [string, number, number][] = [["BARRE", 170, 150], ["DÉFENSE", 1500, 150], ["CHAT", 170, 860], ["ATELIER", 1500, 860]];
 
 /** Joue l'intro (environ 14 s) ; se résout quand elle est finie et retirée. */
-export function startIntro(root: HTMLElement, jeu: string, son: IntroSon): Promise<void> {
+export function startIntro(root: HTMLElement, jeu: string): Promise<void> {
   const el = document.createElement("div");
   el.className = "st-intro";
   root.append(el);
@@ -48,14 +47,12 @@ export function startIntro(root: HTMLElement, jeu: string, son: IntroSon): Promi
   // le bouton physique
   const btn = add(`<div class="btn">${POWER(130, "#3a3f4e")}</div>`);
   at(1.2, () => {
-    son.click();
     btn.style.transform = "translate(-50%,-50%) scale(.93)";
   });
   at(1.35, () => {
     btn.style.transform = "translate(-50%,-50%)";
     btn.innerHTML = POWER(130);
     btn.style.boxShadow = "0 0 60px var(--cy), 0 30px 80px #000";
-    son.hum(3000);
   });
 
   // pistes de circuit qui partent du bouton vers les bords
@@ -75,7 +72,6 @@ export function startIntro(root: HTMLElement, jeu: string, son: IntroSon): Promi
       p.getBoundingClientRect();
       p.style.strokeDashoffset = "0";
     });
-    son.hum(2000);
   });
 
   // les modules s'allument au bout des pistes
@@ -83,13 +79,11 @@ export function startIntro(root: HTMLElement, jeu: string, son: IntroSon): Promi
     const m = add(`<div class="mod dis" style="left:${x}px;top:${y}px">${n}</div>`);
     at(3.4 + i * 0.35, () => {
       m.classList.add("on");
-      son.ok();
     });
   });
 
   // tout converge : flash, puis le logo et le module du jeu
   at(5.8, () => {
-    son.hum(1400);
     svg.style.transition = "opacity 1s";
     svg.style.opacity = ".25";
     btn.style.transition = "transform 1.4s cubic-bezier(.6,0,.2,1)";
@@ -97,7 +91,6 @@ export function startIntro(root: HTMLElement, jeu: string, son: IntroSon): Promi
     btn.classList.add("pulse");
   });
   at(7.3, () => {
-    son.impact();
     el.innerHTML = "";
     const f = add(`<div class="L" style="background:#fff;z-index:40;transition:opacity .8s"></div>`);
     setTimeout(() => (f.style.opacity = "0"), 60);

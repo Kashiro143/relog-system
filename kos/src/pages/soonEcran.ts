@@ -8,7 +8,6 @@ import { DEFAULT_SOON, isJoinVisible, playlist, type SoonConfig } from "../soon/
 import { PLUS_MS, formatLeft, freshLocal, markSeen, screenPhase, syncLocal, viewOf, type LocalLive, type ScreenPhase } from "../soon/clock";
 import { TERMINAL_STYLE, mountTerminal } from "../soon/terminal";
 import { INTRO_STYLE, startIntro, switchScene } from "../soon/intro";
-import { createIntroSon } from "../soon/introSon";
 
 // Source OBS « Starting soon » du K-OS : soon-ecran.html?u={membre}, 1920 × 1080,
 // fond transparent (la vidéo de fond reste une source OBS en dessous).
@@ -88,13 +87,10 @@ function startLoop() {
   term.run(lines, () => cfg.holdSeconds * 1000);
 }
 
-const son = createIntroSon();
-// Hors d'OBS, le navigateur attend un clic avant le premier son.
-if (!("obsstudio" in window)) addEventListener("pointerdown", () => son.unlock());
 
 /** L'intro, puis le passage à la scène de jeu. */
 async function afterLaunch(jeu: string, scene: string): Promise<void> {
-  await startIntro(root, jeu, son);
+  await startIntro(root, jeu);
   if (demo) return;
   if (!(await switchScene(scene))) console.warn("Starting soon : OBS n'a pas changé de scène. Dans la source, « Permissions de la page » doit être sur « Accès avancé à OBS ».");
 }

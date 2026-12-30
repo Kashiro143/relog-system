@@ -1,4 +1,5 @@
 import { cleanName, sameName } from "../barre/model.ts";
+import { remplir } from "./messages.ts";
 
 // Starting soon du K-OS : les profils de textes (comme les groupes de l'ancien
 // panneau starting-soon/controller.html) et les lignes écrites toutes seules
@@ -90,7 +91,7 @@ export function normalizeSoon(raw: unknown): SoonConfig {
 export type Line = { text: string; raid: boolean };
 
 /** Les messages à faire tourner, dans l'ordre : programme, invité, puis les profils allumés. */
-export function playlist(cfg: SoonConfig, now: string, next: string, guest: string): Line[] {
+export function playlist(cfg: SoonConfig, now: string, next: string, guest: string, heure = ""): Line[] {
   const jeu = cleanName(now), ensuite = cleanName(next), invite = cleanName(guest);
   const out: Line[] = [];
   const prog = [jeu && `[CHARGEMENT] ${jeu}`, ensuite && `[ENSUITE] ${ensuite}`].filter(Boolean).join("\n");
@@ -99,7 +100,11 @@ export function playlist(cfg: SoonConfig, now: string, next: string, guest: stri
   for (const p of cfg.profiles) {
     const lit = p.kind === "general" || (p.kind === "jeu" && !!jeu && sameName(p.name, jeu)) || (p.kind === "invite" && !!invite && sameName(p.name, invite)) || (p.kind === "event" && p.on);
     if (!lit) continue;
-    for (const m of p.messages) if (m.active && m.text.trim()) out.push({ text: m.text, raid: m.raid });
+    for (const m of p.messages) {
+      if (!m.active) continue;
+      const text = remplir(m.text, { jeu, ensuite, invite, heure });
+      if (text.trim()) out.push({ text, raid: m.raid });
+    }
   }
   if (out.length) return out;
   return DEFAULT_MESSAGES.map((m) => ({ text: m.text, raid: m.raid }));

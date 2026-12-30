@@ -7,28 +7,75 @@
     <link rel="stylesheet" href="/src/theme.css" />
     <style>
       .page { max-width: 1240px; }
-      .layout { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 22px; align-items: start; }
-      @media (max-width: 980px) { .layout { grid-template-columns: 1fr; } }
       .stack { display: grid; gap: 22px; }
       .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; }
       .row input, .row select { flex: 1; min-width: 140px; }
-      .pills { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
-      .pill { font: 12px var(--font-mono); padding: 3px 10px; border: 1px solid var(--border-strong); color: var(--text-dim); }
-      .big { font: 28px var(--font-mono); letter-spacing: 3px; margin: 6px 0 10px; }
-      .prof { border: 1px solid var(--border); margin: 10px 0; }
-      .prof > header { display: flex; align-items: center; gap: 8px; padding: 8px 10px; background: var(--panel-bg-alt); }
-      .prof > header input { flex: 1; min-width: 0; }
-      .prof .kind { font: 11px var(--font-mono); letter-spacing: 2px; color: var(--text-dim); text-transform: uppercase; }
-      .prof.lit > header { box-shadow: inset 3px 0 0 var(--accent-neon); }
-      .msg { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; padding: 8px 10px; border-top: 1px solid rgba(140, 165, 255, 0.12); }
-      .msg textarea { width: 100%; min-height: 64px; font: 13px var(--font-mono); resize: vertical; box-sizing: border-box; }
-      .msg .tools { display: grid; gap: 4px; align-content: start; font-size: 12px; }
-      .msg .tools label { display: flex; gap: 4px; align-items: center; }
-      .add { padding: 8px 10px; }
+
+      /* Ce live */
+      .live { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 18px 28px; align-items: center; }
+      @media (max-width: 860px) { .live { grid-template-columns: 1fr; } }
+      .prog { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font: 14px var(--font-mono); color: var(--text-dim); }
+      .prog b { color: var(--text-strong); font-weight: 600; }
+      .prog input { width: 160px; min-width: 0; }
+      .big { font: 44px var(--font-mono); letter-spacing: 3px; color: var(--text-strong); }
+      .big small { display: block; font: 13px var(--font-ui); letter-spacing: 0; color: var(--text-dim); }
+      .actions { display: grid; gap: 8px; justify-items: start; }
+      .actions .row { margin: 0; }
+      .actions .row input { flex: 0 0 auto; min-width: 0; width: 110px; }
+
+      /* Textes + aperçu */
+      .duo { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 22px; align-items: start; }
+      @media (max-width: 980px) { .duo { grid-template-columns: 1fr; } }
+      .prof { border: 1px solid var(--border); margin: 8px 0; }
+      .prof > button.line { all: unset; box-sizing: border-box; width: 100%; display: grid; grid-template-columns: 12px minmax(0, auto) minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 9px 12px; cursor: pointer; }
+      .prof > button.line:hover, .prof.open > button.line { background: var(--panel-bg-alt); }
+      .prof > button.line:focus-visible { outline: 1px solid var(--accent-neon); }
+      .dot { width: 10px; height: 10px; border-radius: 50%; border: 1px solid var(--text-faint); }
+      .prof.lit .dot { background: var(--accent-neon); border-color: var(--accent-neon); box-shadow: 0 0 8px var(--accent-neon); }
+      .pname { font-weight: 600; color: var(--text-strong); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .why, .count { font-size: 13px; color: var(--text-dim); }
+      .body { padding: 4px 12px 12px; border-top: 1px solid var(--border); }
+      .msg { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; gap: 8px; align-items: start; margin: 6px 0; padding: 6px 0; border-bottom: 1px solid rgba(140, 165, 255, 0.10); }
+      .msg.off .lines, .msg.off .apercu { opacity: .45; }
+      .msg.drag { opacity: .4; }
+      .msg.over { box-shadow: 0 -2px 0 var(--accent-neon); }
+      .handle { cursor: grab; color: var(--text-faint); font-size: 13px; line-height: 30px; user-select: none; text-align: center; }
+      .lines { display: grid; gap: 3px; }
+      .lig { display: grid; grid-template-columns: 118px minmax(0, 1fr); gap: 6px; }
+      .lig input { width: 100%; box-sizing: border-box; font: 13px var(--font-mono); }
+      select.tag { font: 11px var(--font-mono); letter-spacing: 1px; padding: 2px 4px; color: var(--text-dim); }
+      select.tag[data-tag="INFO"], select.tag[data-tag="SYSTEM"], select.tag[data-tag="SCAN"], select.tag[data-tag="CHARGEMENT"] { color: #5ff; }
+      select.tag[data-tag="READY"], select.tag[data-tag="STATUS"] { color: #6f9; }
+      select.tag[data-tag="ALERTE"], select.tag[data-tag="ERREUR"] { color: #ff5c7a; }
+      select.tag[data-tag="LOG"], select.tag[data-tag="IDLE"], select.tag[data-tag="ENSUITE"] { color: #b9a7ff; }
+      select.tag[data-tag="INVITÉ"] { color: #ffd166; }
+      .apercu { margin-top: 4px; padding: 4px 8px; font: 12px var(--font-mono); color: #8ff; background: rgba(0, 20, 30, .6); border-left: 2px solid #0ff; white-space: pre-wrap; }
+      .chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; }
+      .chip { font: 12px var(--font-mono); padding: 3px 10px; border: 1px solid var(--border-strong); background: transparent; color: var(--text-main); cursor: pointer; }
+      .chip:hover { border-color: var(--accent-neon); color: var(--text-strong); }
+      .chip.mot { color: #8ff; }
+      .prets { grid-column: 1 / -1; }
+      .tools { display: flex; gap: 4px; align-items: center; font-size: 12px; color: var(--text-dim); }
+      .tools label { display: flex; gap: 3px; align-items: center; cursor: pointer; }
+      .tools .btn { padding: 2px 7px; }
+      .foot { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin-top: 10px; }
+      .cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 10px; }
+      @media (max-width: 700px) { .cards { grid-template-columns: 1fr; } }
+      .card { border: 1px solid var(--border-strong); padding: 10px 12px; display: grid; gap: 8px; align-content: start; }
+      .card h5 { margin: 0; font-size: 14px; color: var(--text-strong); }
+      .card p { margin: 0; font-size: 13px; color: var(--text-dim); }
+      .card input { width: 100%; box-sizing: border-box; }
+      .preview { position: relative; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; background: #050814; border: 1px solid var(--border); }
+      .preview iframe { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; border: 0; transform-origin: 0 0; pointer-events: none; color-scheme: normal; }
+
+      /* Réglages */
+      details.panel > summary { cursor: pointer; font-weight: 600; color: var(--text-strong); }
+      details.panel[open] > summary { margin-bottom: 10px; }
+      .reglages { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; }
+      @media (max-width: 860px) { .reglages { grid-template-columns: 1fr; } }
       .share { display: flex; gap: 6px; }
       .share input { flex: 1; min-width: 0; font: 11px var(--font-mono); }
-      .help { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.6; color: var(--text-dim); }
-      textarea#legacy { width: 100%; min-height: 80px; font: 12px var(--font-mono); box-sizing: border-box; }
+      textarea#legacy { width: 100%; min-height: 70px; font: 12px var(--font-mono); box-sizing: border-box; }
       [hidden] { display: none !important; }
     </style>
   </head>
@@ -36,82 +83,99 @@
     <main class="page">
       <header class="page-head">
         <h1>⏳ Starting soon</h1>
-        <p>L'écran d'attente de ton live. Il écrit tout seul ce que tu vas streamer, montre les viewers qui arrivent dans le chat, puis joue l'intro du K-OS et passe à ta scène de jeu.</p>
+        <p>L'écran d'attente de ton live : il écrit tes textes, montre les viewers qui arrivent, puis lance l'intro du K-OS.</p>
       </header>
 
-      <div class="layout">
-        <div class="stack">
-          <section class="panel">
-            <h4>Live</h4>
-            <div class="pills">
-              <span class="pill" id="p-now">en cours : …</span>
-              <span class="pill" id="p-next">ensuite : …</span>
-            </div>
-            <p class="hint">Le jeu en cours et la suite viennent de la <a href="barre-dock.html">Barre</a>.</p>
-            <label class="hint" for="guest">Invité (vide : personne)</label>
-            <div class="row">
-              <input id="guest" maxlength="40" list="members" placeholder="Saitho" />
+      <div class="stack">
+        <section class="panel">
+          <h4>Ce live</h4>
+          <div class="live">
+            <div class="prog">
+              <span>en cours : <b id="p-now">…</b></span>
+              <span>→ ensuite : <b id="p-next">…</b></span>
+              <span>· invité :</span>
+              <input id="guest" maxlength="40" list="members" placeholder="personne" title="Vide : pas d'invité" />
               <datalist id="members"></datalist>
-              <button class="btn btn-sm" id="guest-save">Enregistrer</button>
+              <a class="hint" href="barre-dock.html">changer le jeu dans la Barre</a>
             </div>
             <div class="big" id="left">—</div>
-            <label class="hint" for="minutes">Démarrer dans (minutes) ou à une heure</label>
-            <div class="row">
-              <input id="minutes" type="number" min="1" max="180" value="5" />
-              <input id="hour" type="time" />
-              <button class="btn btn-sm" id="set">Régler</button>
+            <div class="actions">
+              <div class="row">
+                <button class="btn" data-min="5">5 min</button>
+                <button class="btn" data-min="10">10 min</button>
+                <button class="btn" data-min="15">15 min</button>
+                <button class="btn btn-sm" id="plus">+2 min</button>
+              </div>
+              <div class="row">
+                <button class="btn btn-primary" id="go">▶ Lancer maintenant</button>
+                <span class="hint">ou à une heure précise :</span>
+                <input id="hour" type="time" />
+                <button class="btn btn-sm" id="set-hour">OK</button>
+              </div>
             </div>
-            <div class="row">
-              <button class="btn" id="go">▶ Lancer maintenant</button>
-              <button class="btn btn-sm" id="plus">+2 min</button>
-              <button class="btn btn-sm" id="new">Nouveau live</button>
-            </div>
-            <p class="hint">« Régler » et « Nouveau live » commencent un nouveau live : les viewers déjà affichés pourront se « connecter » de nouveau. Ta touche Stream Deck « Lancer le live » et « +2 min » font la même chose que ces boutons.</p>
-          </section>
+          </div>
+        </section>
 
+        <div class="duo">
           <section class="panel">
-            <h4>Profils</h4>
-            <p class="hint">Général tourne toujours. Un profil Jeu s'allume tout seul quand c'est le jeu en cours, un profil Invité quand c'est l'invité. Un Événement s'allume à la main.</p>
+            <h4>Textes</h4>
             <div id="profiles"></div>
-            <div class="row">
-              <select id="new-kind">
-                <option value="general">Général</option>
-                <option value="jeu">Jeu</option>
-                <option value="invite">Invité</option>
-                <option value="event">Événement</option>
-              </select>
-              <input id="new-name" maxlength="40" placeholder="Nom (ex. Lost Ark, Saitho, Raid)" />
-              <button class="btn btn-sm" id="new-prof">+ Profil</button>
+            <div class="foot">
+              <button class="btn btn-sm" id="new-prof">+ Nouveau profil</button>
             </div>
-          </section>
-        </div>
-
-        <div class="stack">
-          <section class="panel">
-            <h4>Source OBS</h4>
-            <p class="hint"><label for="url">Dans la scène « Start », mets cette adresse dans la source « Starting soon terminal » (1920 × 1080). Ta vidéo de fond reste en dessous.</label></p>
-            <div class="share"><input id="url" readonly /><button class="btn btn-sm" id="copy">Copier</button></div>
-            <ul class="help">
-              <li>Dans les propriétés de cette source, règle « Permissions de la page » sur « Accès avancé à OBS ». Sinon OBS ne pourra pas passer tout seul à la scène de jeu.</li>
-            </ul>
-            <label class="hint" for="scene">Scène après l'intro</label>
-            <div class="row"><input id="scene" maxlength="80" /></div>
-            <label class="hint" for="skin">Style</label>
-            <div class="row">
-              <select id="skin"><option value="classic">Classique (terminal cyan)</option><option value="techwear">Techwear</option></select>
-              <label class="hint" for="hold">Secondes par message</label>
-              <input id="hold" type="number" min="2" max="30" style="max-width: 80px" />
+            <div class="cards" id="cards" hidden>
+              <div class="card">
+                <h5>Pour un jeu</h5>
+                <p>S'allume quand tu joues à ce jeu.</p>
+                <input id="c-jeu" maxlength="40" list="games" placeholder="Choisis le jeu" />
+                <datalist id="games"></datalist>
+                <button class="btn btn-sm" data-kind="jeu">Créer</button>
+              </div>
+              <div class="card">
+                <h5>Pour un invité</h5>
+                <p>S'allume quand cette personne est l'invité.</p>
+                <input id="c-invite" maxlength="40" list="members" placeholder="Choisis le membre" />
+                <button class="btn btn-sm" data-kind="invite">Créer</button>
+              </div>
+              <div class="card">
+                <h5>Pour un moment</h5>
+                <p>Tu l'allumes à la main (raid, annonce…).</p>
+                <input id="c-event" maxlength="40" placeholder="Nom (ex. Raid)" />
+                <button class="btn btn-sm" data-kind="event">Créer</button>
+              </div>
+              <div class="chips prets" id="prets"><span class="hint">Ou prends un profil tout fait :</span></div>
             </div>
-            <div class="row"><button class="btn btn-sm" id="obs-save">Enregistrer</button></div>
           </section>
 
           <section class="panel">
-            <h4>Reprendre mes textes</h4>
-            <p class="hint">Dans l'ancien panneau Starting soon d'OBS, copie ta sauvegarde, puis colle-la ici.</p>
-            <textarea id="legacy" placeholder="Colle ta sauvegarde ici"></textarea>
-            <div class="row"><button class="btn btn-sm" id="import">Reprendre</button><span class="hint" id="import-out"></span></div>
+            <h4>Aperçu</h4>
+            <div class="preview" id="preview"><iframe id="frame" title="Écran des viewers" tabindex="-1"></iframe></div>
+            <p class="hint">Ce que voient tes viewers, en direct.</p>
           </section>
         </div>
+
+        <details class="panel">
+          <summary>Réglages (une seule fois)</summary>
+          <div class="reglages">
+            <div>
+              <p class="hint"><label for="url">Adresse de la source « Starting soon terminal » dans OBS (1920 × 1080), avec « Permissions de la page » sur « Accès avancé à OBS ».</label></p>
+              <div class="share"><input id="url" readonly /><button class="btn btn-sm" id="copy">Copier</button></div>
+              <label class="hint" for="scene">Scène après l'intro</label>
+              <div class="row"><input id="scene" maxlength="80" /></div>
+              <div class="row">
+                <select id="skin" aria-label="Style"><option value="classic">Classique (terminal cyan)</option><option value="techwear">Techwear</option></select>
+                <label class="hint" for="hold">Secondes par message</label>
+                <input id="hold" type="number" min="2" max="30" style="max-width: 80px; flex: 0 0 auto" />
+              </div>
+              <div class="row"><button class="btn btn-sm" id="obs-save">Enregistrer</button><span class="hint" id="obs-out"></span></div>
+            </div>
+            <div>
+              <p class="hint"><label for="legacy">Reprendre mes textes de l'ancien panneau : copie sa sauvegarde, puis colle-la ici.</label></p>
+              <textarea id="legacy" placeholder="Colle ta sauvegarde ici"></textarea>
+              <div class="row"><button class="btn btn-sm" id="import">Reprendre</button><span class="hint" id="import-out"></span></div>
+            </div>
+          </div>
+        </details>
       </div>
     </main>
     <script type="module" src="/src/pages/soon.ts"></script>

@@ -5,6 +5,8 @@ import { serverNow } from "../relog/serverTime";
 import { watchBarre } from "../barre/data";
 import { watchSoon } from "../soon/data";
 import { DEFAULT_SOON, isJoinVisible, playlist, type SoonConfig } from "../soon/model";
+import { heureDe, remplir } from "../soon/messages";
+import { cleanName } from "../barre/model";
 import { PLUS_MS, formatLeft, freshLocal, markSeen, screenPhase, syncLocal, viewOf, type LocalLive, type ScreenPhase } from "../soon/clock";
 import { TERMINAL_STYLE, mountTerminal } from "../soon/terminal";
 import { INTRO_STYLE, startIntro, switchScene } from "../soon/intro";
@@ -85,7 +87,7 @@ function join(user: string, login: string, broadcaster: boolean) {
 let phase: ScreenPhase = "attente";
 let running = false;
 
-const lines = () => playlist(cfg, program.now, program.next, cfg.guest);
+const lines = () => playlist(cfg, program.now, program.next, cfg.guest, heureDe(cfg.startAt));
 function startLoop() {
   if (running || phase !== "attente") return;
   running = true;
@@ -147,7 +149,7 @@ function applyConfig(c: SoonConfig) {
   if (c.cmd && c.cmd.seq !== lastCmd) {
     const first = lastCmd === -1;
     lastCmd = c.cmd.seq;
-    if (!first && phase === "attente") void term.typeNow(c.cmd.text, c.cmd.raid);
+    if (!first && phase === "attente") void term.typeNow(remplir(c.cmd.text, { jeu: cleanName(program.now), ensuite: cleanName(program.next), invite: cleanName(cfg.guest), heure: heureDe(cfg.startAt) }) || c.cmd.text, c.cmd.raid);
   }
   if (lastCmd === -1) lastCmd = c.cmd?.seq ?? 0;
   loaded = true;
